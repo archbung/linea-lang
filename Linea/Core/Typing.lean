@@ -13,7 +13,7 @@ namespace Linea.Core
 abbrev Context (k : Nat) := Fin k → Term k
 
 def Context.push {k} (Γ : Context k) (a : Term k) : Context (k+1) :=
-  Fin.cases a.weaken (fun i => (Γ i).weaken)
+  Slot.cons a.weaken (fun i => (Γ i).weaken)
 
 /-- A choice head takes an erased prefix and then at least two alternative
 methods. The count excludes the first two methods and the trailing arguments. -/
