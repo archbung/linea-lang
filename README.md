@@ -207,9 +207,10 @@ linear caller. Using x again for the tag still type-checks, but requires
 
 [Extension.conservative](Linea/Core/Extension.lean) says conversion agrees
 in both directions for any two open terms from a loaded library when the
-extended library passes admission. Growing the declaration table keeps
-the old levels fixed and moves the locals. Normality and strong normalization
-also agree for each old term. [HasType.extend](Linea/Core/ExtendTyping.lean)
+extended library passes admission. [Growing the table](Linea/Core/Scope.lean)
+shifts old declaration indices while preserving declaration levels and
+local indices. Normality and strong normalization also agree for each
+old term. [HasType.extend](Linea/Core/ExtendTyping.lean)
 carries typing forward when both libraries load. Reflection of typing
 remains open.
 
