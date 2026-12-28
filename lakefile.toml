@@ -1,0 +1,22 @@
+name = "linea-core"
+defaultTargets = ["Linea", "core", "cliTests"]
+testDriver = "CoreTests"
+
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "Linea"
+roots = ["Linea.Core"]
+
+[[lean_lib]]
+name = "CoreTests"
+
+[[lean_exe]]
+name = "core"
+root = "CoreDemo"
+
+[[lean_exe]]
+name = "cliTests"
+root = "CliTests"
+needs = ["core"]
