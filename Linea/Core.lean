@@ -1,3 +1,3 @@
-import Linea.Core.Scope
+import Linea.Core.Usage
 
-/-! Public entry point for grades, scoped syntax and substitution. -/
+/-! Public entry point for scoped syntax, static typing and usage checking. -/
