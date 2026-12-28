@@ -19,9 +19,17 @@ private theorem rigid (hj : find ds j = none) (xs : Args (d+n)) (v) :
   rw [hj] at k
   contradiction
 
+/-- Even a partially installed table can have disjoint heads. -/
+structure Separated (ds : Library d) : Prop where
+  rigid : ∀ {D : Family d}, D ∈ ds → ∀ {c : D.Ctor}, c ∈ D.ctors → find ds c.key.level = none
+
+theorem Library.separated (ok : ds.load = true) : Separated ds :=
+  ⟨fun {D} hd {_} hc => disjoint ok hd (.tail _
+    (List.mem_map_of_mem (f := fun c : D.Ctor => c.key.level) hc))⟩
+
 /-- The operator preceding scrutiny is too short to fire. The constructor
 cannot dispatch. Thus parallel reduction leaves both graded spines intact. -/
-private theorem residual (ok : ds.load = true) {t}
+private theorem residual (ok : Separated ds) {t}
     (r : step ds (.app q f x) = some t) (pf : Par ds f g) (px : Par ds x y) :
     ∃ v, step ds (.app q g y) = some v ∧ Par ds t v := by
   obtain ⟨D,c,xs,ys,h,eq,rfl⟩ := parts r
@@ -34,8 +42,7 @@ private theorem residual (ok : ds.load = true) {t}
     cases Option.some.inj (h.elim.symm.trans z)
     rw [← h.methods, List.length_map] at e
     omega
-  have sep := disjoint ok (List.mem_of_find?_eq_some h.elim)
-    (.tail _ (List.mem_map_of_mem (List.mem_of_find?_eq_some h.ctor)))
+  have sep := ok.rigid (List.mem_of_find?_eq_some h.elim) (List.mem_of_find?_eq_some h.ctor)
   obtain ⟨us,rfl,l⟩ := pf.spine_inv short
   obtain ⟨vs,rfl,k⟩ := px.spine_inv (fun zs _ => rigid sep zs)
   have match' : Match ds D c us vs :=
@@ -45,7 +52,7 @@ private theorem residual (ok : ds.load = true) {t}
 /-- Join function and argument independently. If one side contracts,
 the residual condition contracts the same root after that join. If both
 contract, determinism identifies the two resulting targets. -/
-theorem Par.diamond (H : ds.load = true) (h : Par ds a c) (e : Par ds a x) : ∃ y, Par ds c y ∧ Par ds x y := by
+theorem Par.diamond_of_separated (H : Separated ds) (h : Par ds a c) (e : Par ds a x) : ∃ y, Par ds c y ∧ Par ds x y := by
   induction h with
   | var => cases e; exact ⟨_, .var, .var⟩
   | univ => cases e; exact ⟨_, .univ, .univ⟩
@@ -111,6 +118,9 @@ theorem Par.diamond (H : ds.load = true) (h : Par ds a c) (e : Par ds a x) : ∃
       rw [Option.some.inj (l.symm.trans k)] at q
       exact ⟨_, p, q⟩
 
+theorem Par.diamond (H : ds.load = true) (h : Par ds a c) (e : Par ds a x) :
+    ∃ y, Par ds c y ∧ Par ds x y := h.diamond_of_separated (Library.separated H) e
+
 theorem steps_app (q : Grade) (h : Steps ds a c) (e : Steps ds x y) :
     Steps ds (.app q a x) (.app q c y) :=
   (h.map (S := Step ds) (fun t => .app q t x) .appL).trans (e.map (Term.app q c) .appR)
@@ -152,29 +162,38 @@ theorem steps (h : Path (Par ds) a c) : Steps ds a c := by
   | nil => exact .nil
   | snoc _ g ih => exact ih.trans g.steps
 
-theorem strip (H : ds.load = true) (h : Path (Par ds) a c) (e : Par ds a x) :
+private theorem stripSeparated (H : Separated ds) (h : Path (Par ds) a c) (e : Par ds a x) :
     ∃ y, Par ds c y ∧ Path (Par ds) x y := by
   induction h with
   | nil => exact ⟨_, e, .nil⟩
   | snoc _ g ih =>
     obtain ⟨_, r, s⟩ := ih
-    obtain ⟨_, t, u⟩ := g.diamond H r
+    obtain ⟨_, t, u⟩ := g.diamond_of_separated H r
     exact ⟨_, t, s.snoc u⟩
 
-theorem join (H : ds.load = true) (h : Path (Par ds) a c) (e : Path (Par ds) a x) :
+private theorem joinSeparated (H : Separated ds) (h : Path (Par ds) a c) (e : Path (Par ds) a x) :
     ∃ y, Path (Par ds) c y ∧ Path (Par ds) x y := by
   induction e with
   | nil => exact ⟨_, .nil, h⟩
   | snoc _ g ih =>
     obtain ⟨_, r, s⟩ := ih
-    obtain ⟨_, t, u⟩ := strip H s g
+    obtain ⟨_, t, u⟩ := stripSeparated H s g
     exact ⟨_, r.snoc t, u⟩
 
-theorem confluence (H : ds.load = true) (h : Steps ds a c) (e : Steps ds a x) : ∃ y, Steps ds c y ∧ Steps ds x y := by
-  obtain ⟨_, r, s⟩ := join H (parallel h) (parallel e)
+theorem strip (H : ds.load = true) (h : Path (Par ds) a c) (e : Par ds a x) :
+    ∃ y, Par ds c y ∧ Path (Par ds) x y := stripSeparated (Library.separated H) h e
+
+theorem join (H : ds.load = true) (h : Path (Par ds) a c) (e : Path (Par ds) a x) :
+    ∃ y, Path (Par ds) c y ∧ Path (Par ds) x y := joinSeparated (Library.separated H) h e
+
+theorem Separated.confluence (H : Separated ds) (h : Steps ds a c) (e : Steps ds a x) : ∃ y, Steps ds c y ∧ Steps ds x y := by
+  obtain ⟨_, r, s⟩ := joinSeparated H (parallel h) (parallel e)
   exact ⟨_, steps r, steps s⟩
 
-theorem Conv.join (H : ds.load = true) (h : Conv ds a c) : ∃ y, Steps ds a y ∧ Steps ds c y := by
+theorem confluence (H : ds.load = true) (h : Steps ds a c) (e : Steps ds a x) :
+    ∃ y, Steps ds c y ∧ Steps ds x y := (Library.separated H).confluence h e
+
+theorem Conv.join_of_separated (H : Separated ds) (h : Conv ds a c) : ∃ y, Steps ds a y ∧ Steps ds c y := by
   induction h with
   | refl => exact ⟨_, .nil, .nil⟩
   | red r => exact ⟨_, .snoc .nil r, .nil⟩
@@ -184,10 +203,13 @@ theorem Conv.join (H : ds.load = true) (h : Conv ds a c) : ∃ y, Steps ds a y �
   | trans _ _ ih jh =>
     obtain ⟨_, r, s⟩ := ih
     obtain ⟨_, t, u⟩ := jh
-    obtain ⟨_, v, w⟩ := confluence H s t
+    obtain ⟨_, v, w⟩ := H.confluence s t
     exact ⟨_, r.trans v, u.trans w⟩
 
-private theorem pathPi (h : Steps ds (.pi q a b) x) :
+theorem Conv.join (H : ds.load = true) (h : Conv ds a c) : ∃ y, Steps ds a y ∧ Steps ds c y :=
+  h.join_of_separated (Library.separated H)
+
+theorem pathPi (h : Steps ds (.pi q a b) x) :
     ∃ c e, x = .pi q c e ∧ Conv ds a c ∧ Conv ds b e := by
   induction h with
   | nil => exact ⟨_, _, rfl, .refl _, .refl _⟩
