@@ -1,0 +1,152 @@
+import Linea.Core.Recovery
+import Linea.Core.UsagePreservation
+
+/-! Preservation for a single loaded library, including under binders.
+Typing and payment use the same generated signature. No termination or
+positivity premise is needed for finite reduction. -/
+namespace Linea.Core
+open Dispatch
+variable {d n k : Nat} {ds : Library d} {D : Family d} {Γ : Context (d+n)}
+  {s : Subst (d+k) (d+n)} {x y A : Term (d+n)}
+
+/-- First recover the result index from the constructor. Defer the method
+application until family injectivity reconciles the two parameter lists. -/
+theorem Ready.recover (w : Ready ds Γ) {F : Term (d+k)} {c : Term (d+n)}
+    {xs : Args (d+n)} {fs : Fields d D.index.isSome k}
+    (pr : Principal ds Γ c ((fs.ctor F).subst s))
+    (h : Typed ds Γ (applyArgs c xs) A) (ok : xs.map Prod.fst = fieldGrades fs) :
+    ∃ i : Index d D.index.isSome n, Conv ds (indexed (F.subst s) i) A ∧
+      ∀ {t : Subst (d+k) (d+n)} {G c' r P f : Term (d+n)}, Related ds s t →
+      Conv ds (F.subst s) G → Conv ds c c' →
+      RecursiveCall D ds Γ r (F.subst s) P → Typed ds Γ f (D.method G P c' t fs) →
+      ∃ Y, Typed ds Γ (supply D r f s fs xs) Y ∧
+        Conv ds Y (.app .zero (indexed P i) (applyArgs c xs)) := by
+  induction fs generalizing c xs with
+  | result i =>
+    cases xs with
+    | cons => contradiction
+    | nil =>
+      rw [Fields.ctor,Index.opened] at pr
+      refine ⟨i.eval s,by rw [Index.eval_eq]; exact pr.unique h,?_⟩
+      intro t G c' r P f rel _ ec _ hf
+      rw [Index.eval_eq]
+      exact ⟨_,hf,.app _ (rel.index i (.refl P)).symm ec.symm⟩
+  | field q a fs ih =>
+    cases xs with
+    | nil => contradiction
+    | cons p xs =>
+      obtain ⟨_,x⟩ := p
+      obtain ⟨rfl,tail⟩ := List.cons.inj ok
+      rw [Fields.ctor,Term.subst] at pr
+      have H : Has ds Γ (applyArgs (.app _ c x) xs) := ⟨_,h⟩
+      obtain ⟨X,next⟩ := pr.advance w H.head
+      rw [Term.open_sub] at next
+      obtain ⟨i,e,cont⟩ := ih next h tail
+      have wk : F.weaken.subst (Slot.cons x s) = F.subst s := by
+        rw [Term.weaken,Term.subst_rename]; rfl
+      rw [wk] at e cont
+      refine ⟨i,e,?_⟩
+      intro t G c' r P f rel eF ec recs hf
+      rw [Family.method] at hf
+      have M := w.apply hf X (rel.sub a)
+      rw [Family.open_method] at M
+      exact cont (rel.push (.refl x)) eF (.app _ ec (.refl x)) recs M
+  | child q j fs ih =>
+    cases xs with
+    | nil => contradiction
+    | cons p xs =>
+      obtain ⟨_,x⟩ := p
+      obtain ⟨rfl,tail⟩ := List.cons.inj ok
+      rw [Fields.ctor,Term.subst,Index.opened] at pr
+      have H : Has ds Γ (applyArgs (.app _ c x) xs) := ⟨_,h⟩
+      obtain ⟨X,next⟩ := pr.advance w H.head
+      rw [Term.open_sub] at next
+      obtain ⟨i,e,cont⟩ := ih next h tail
+      have wk : F.weaken.subst (Slot.cons x s) = F.subst s := by
+        rw [Term.weaken,Term.subst_rename]; rfl
+      rw [wk] at e cont
+      refine ⟨i,e,?_⟩
+      intro t G c' r P f rel eF ec recs hf
+      rw [Family.method] at hf
+      have M := w.apply hf X (rel.index j eF)
+      rw [Term.open_pi,Term.open_app,Term.instantiate_weaken,Term.open_var,Term.subst_weaken] at M
+      have U := recs (j.eval s) x (by rw [Index.eval_eq]; exact X)
+      rw [Index.eval_eq,Index.eval_eq] at U
+      have N := w.apply M U (.app _ (rel.index j (.refl P)) (.refl x))
+      rw [Term.instantiate_weaken] at N
+      change Typed ds Γ _ ((D.method (n := n+1) _ _ _ _ fs).instantiate x) at N
+      rw [Family.open_method] at N
+      exact cont (rel.push (.refl x)) eF (.app _ ec (.refl x)) recs N
+
+theorem Ready.iota (w : Ready ds Γ) (h : Typed ds Γ x A) (e : step ds x = some y) :
+    Typed ds Γ y A := by
+  obtain ⟨D,c,ps,qs,P,ms,j,xs,f,hd,hc,hp,hq,len,ok,pick,rfl,rfl⟩ := decompose e
+  have mem := List.mem_of_find?_eq_some hd
+  have ctor := List.mem_of_find?_eq_some hc
+  have entry : ∀ {z}, z ∈ D.entries → z ∈ ds.entries :=
+    fun h => List.mem_flatMap.mpr ⟨_,mem,h⟩
+  have elim : (D.elim,D.eliminatorType) ∈ ds.entries := entry (by simp [Family.entries])
+  have cons : (c.key,D.constructorType c) ∈ ds.entries :=
+    entry (.tail _ (List.mem_append_left _ (List.mem_map_of_mem ctor)))
+  let s := env D.arity qs
+  let t := env D.arity ps
+  have p : Fixed s := env_fixed _
+  have q : Fixed t := env_fixed _
+  have psEq : D.params.values t = ps := D.params.back _ hp
+  have qsEq : D.params.values s = qs := D.params.back _ hq
+  have B : Has ds Γ (block D ps P ms) := Has.index (Has.fn ⟨_,h⟩)
+  unfold block at B
+  unfold Family.eliminatorType at elim
+  have pr := D.params.principal w q elim (by rw [psEq]; exact B.head.fn)
+  rw [psEq,Term.subst] at pr
+  have next := (pr.advance w B.head).2
+  rw [Family.open_methods] at next
+  obtain ⟨base,choose⟩ := next.methods w B len
+  have M := choose (fun a => a.key.level.val == c.key.level.val) hc pick
+  rw [Family.result_eq] at base
+  obtain ⟨X,E⟩ := base.suffix w j h
+  have U : Has ds Γ (applyArgs (many .zero c.key.term qs) xs) := ⟨_,X⟩
+  unfold Family.constructorType Family.constructorBody at cons
+  have cp := D.params.principal w p cons (by rw [qsEq]; exact U.head)
+  rw [qsEq] at cp
+  obtain ⟨i,J,cont⟩ := w.recover (D := D) cp X ok
+  obtain ⟨rel,conv⟩ := D.inject w.load mem p q J
+  have ec := rel.sub (D.head c.key)
+  rw [D.head_sub _ p,qsEq] at ec
+  have recs : RecursiveCall D ds Γ (block D ps P ms) ((D.head D.key).subst s) P :=
+    fun i _ hx => w.recurse i rel (rel.sub _) (D.principal w mem p) base.ty hx
+  obtain ⟨_,F,K⟩ := cont rel (rel.sub _) ec recs M
+  obtain ⟨_,ha⟩ := h.regular w.valid
+  exact .conv F ha (K.trans ((Conv.app _ (conv P) (.refl _)).trans E))
+
+theorem HasType.steps (w : Ready ds Γ) (h : Typed ds Γ x A) (e : Steps ds x y) :
+    Typed ds Γ y A := by
+  induction e with
+  | nil => exact h
+  | snoc _ r ih => exact w.preserve (fun w => w.iota) ih r
+
+variable {l : Locals d n} {u : Budget n}
+
+/-- Every finite compatible path retains the original expected type and
+supplied budget, even for loaded libraries that fail admission. -/
+theorem Checks.preserve (ok : ds.load = true) (h : Checks ds.signature (Conv ds) l x A u)
+    (e : Steps ds x y) : Checks ds.signature (Conv ds) l y A u :=
+  ⟨h.1,h.2.1.steps (h.1.ready ok) e,h.2.2.steps ok e⟩
+
+theorem Program.preserve (p : Program d) (h : Checks p.signature (Conv p.families) l x A u)
+    (e : Steps p.families x y) : Checks p.signature (Conv p.families) l y A u :=
+  h.preserve (Library.loaded p.admitted) e
+
+/-- Two paths following substitution join at the substituted expected
+type and the transported allowance. The allowance need not be least. -/
+theorem Checks.join {m} {r : Locals d m} {s : Subst (d+n) (d+m)} {M : Matrix n m}
+    {a b : Term (d+m)} (ok : ds.load = true) (h : Checks ds.signature (Conv ds) l x A u)
+    (v : r.Valid ds.signature (Conv ds)) (p : Fixed s)
+    (k : Images ds (l.context ds.signature) (r.context ds.signature) s)
+    (pay : Usage.Rows ds.signature s M u) (left : Steps ds (x.subst s) a)
+    (right : Steps ds (x.subst s) b) :
+    ∃ y, Steps ds a y ∧ Steps ds b y ∧ Checks ds.signature (Conv ds) r y (A.subst s) (M.act u) := by
+  obtain ⟨y,g,f⟩ := confluence ok left right
+  exact ⟨y,g,f,(h.subst v p k pay).preserve ok (left.trans g)⟩
+
+end Linea.Core
