@@ -1,10 +1,10 @@
 # Linea
 
 Linea is an experimental programming language with quantitative dependent
-types. Its Lean library defines typing and decides resource usage for
-scoped terms. It verifies finite typing certificates on open terms. It generates and checks inductive families and computes
-eliminator steps. The demo checks the sharing rule on two examples.
-There is no general parser or automatic type checker yet.
+types. Its Lean library generates and checks inductive families, verifies
+finite typing certificates and checks open terms with bounded search.
+The demo checks the sharing rule on two examples. The input interface uses
+scoped Lean data. There is no general parser yet.
 
 ## How does a variable survive substitution?
 
@@ -135,6 +135,48 @@ Both checks ask the same question. Only the first plan supplies the conversion.
 exactly when the library passes admission and `Checks` holds. Completeness
 uses confluence to replace any conversion by a join. No normalization
 hypothesis is needed to check finite evidence.
+
+## How do I check a term without a plan?
+
+Use [Checker.tryCheck and Checker.tryEqual](Linea/Core/Checker.lean).
+Both check admission and local validity. The first checks a term against
+its proposed type and allowance. The second checks two terms at a common
+type and compares them by conversion, independently of usage.
+
+```lean
+import Linea.Core
+open Linea.Core Checker
+
+def exampleLocals : Locals 0 1 := .push .empty (.univ 0)
+def computed : Term (0+1) := .app .one (.lam .one (.univ 1) (.var 0)) (.univ 0)
+def ask (fuel : Nat) (a : Term (0+1)) :=
+  verdict (tryCheck [] fuel exampleLocals (.var 0) a (Budget.single 0))
+
+#guard ask 1 computed == .exhausted
+#guard ask 2 computed == .accepted
+#guard ask 2 (.univ 1) == .rejected
+```
+
+Fuel counts [probes](Linea/Core/Normalize.lean) per normalization, including
+the final check for a normal form. The computed type needs one β step.
+An exhausted call returns `none`, leaving the question open. Every
+`some` contains a Lean decision proving or refuting the judgment.
+By `Checker.certificate_iff`, rejection excludes every certificate.
+
+[Inference](Linea/Core/Inference.lean) visits the syntax and normalizes
+types after proving that they inhabit a universe. Regularity and preservation
+justify replacing an inferred type by its normal form. Uniqueness up to
+conversion and confluence justify rejection when normal types disagree.
+An erased argument still needs a derivation.
+
+For an admitted library, `decideCheck` takes strong normalization of
+universe-typed terms in valid open contexts (`SortedSN`). `decideEqual`
+uses strong normalization of all statically typed terms (`TypedSN`).
+Neither requires callers to establish the proposed typing judgments.
+`sorted_iff` proves the premises equivalent under loading. Apply an
+erasing constant function returning a universe to any typed argument.
+The application is sorted and compatible reduction visits its argument.
+Deriving these premises from admission alone remains open.
 
 ## How does a declaration become a program?
 
