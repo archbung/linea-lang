@@ -175,7 +175,7 @@ theorem load_iff :
     rw [sorted, scope, Literal.complete deriv]
     rfl
 
-private theorem full_scope {k : Nat} (u : Term k) (p : Fin k → Bool) (hp : ∀ i, p i = true) :
+theorem full_scope {k : Nat} (u : Term k) (p : Fin k → Bool) (hp : ∀ i, p i = true) :
     Literal.inScope p u = true := by
   induction u with
   | var => exact hp _
