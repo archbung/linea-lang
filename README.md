@@ -203,6 +203,36 @@ two orders. They also pass a choice with x in both methods through a
 linear caller. Using x again for the tag still type-checks, but requires
 ω instead of 1.
 
+## Can a new declaration change an old equation?
+
+[Extension.conservative](Linea/Core/Extension.lean) says conversion agrees
+in both directions for any two open terms from a loaded library when the
+extended library passes admission. Growing the declaration table keeps
+the old levels fixed and moves the locals. Normality and strong normalization
+also agree for each old term. [HasType.extend](Linea/Core/ExtendTyping.lean)
+carries typing forward when both libraries load. Reflection of typing
+remains open.
+
+At a fixed table size, [Support.no_new_elim](Linea/Core/Restriction.lean)
+only needs admission of the concatenation and absence of new eliminator
+levels from **both** endpoints, including erased arguments and annotations.
+A conversion can expand through new declarations. Joining first gives
+two forward paths, which use only old rules. Admission ensures even the
+child indices used in dispatch refer back to earlier declarations.
+
+The [singleton example](CoreTests/Conversion.lean) shows why both endpoints
+matter. A new eliminator returns an old value. Before the extension that
+call is stuck. Both terms have the old type in the extended library.
+
+## What does a closed normal value look like?
+
+[canonical](Linea/Core/Canonical.lean) assumes a loaded library and a closed
+term typed at an application of a declared family in its generated context.
+If no step is possible anywhere, the term is a fully applied constructor
+of that family. Its [argument grades](Linea/Core/Shape.lean) match in order,
+including erased parameters. Changing a linear child to ω breaks this
+condition. The theorem does not produce a normal form.
+
 ## Run and verify
 
 Use the [pinned Lean toolchain](lean-toolchain) with Lake. Run these

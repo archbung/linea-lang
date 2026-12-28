@@ -103,29 +103,34 @@ theorem step_head (r : step ds (applyArgs (head j) xs) = some y) :
   obtain ⟨rfl,rfl⟩ := head_inj eq
   exact ⟨_,h.elim,by simp [← h.methods]⟩
 
+def keys (B : Family d) := B.entries.map (fun p => p.1.level.val)
+
+theorem layout (B : Family d) : keys B =
+    (B.key.level.val :: B.ctors.map (fun c => c.key.level.val)) ++ [B.elim.level.val] := by
+  simp [keys,Family.entries,List.map_map,Function.comp_def]
+
+theorem nodup (ok : ds.load = true) : (ds.flatMap keys).Nodup := by
+  unfold keys
+  rw [← List.map_flatMap]
+  have eq := (Library.layout ok).1
+  unfold Library.entries at eq
+  rw [eq]
+  suffices ∀ k : Nat, (List.range k).Nodup from this d
+  intro k
+  induction k with
+  | zero => exact .nil
+  | succ k ih =>
+    rw [List.range_succ,List.nodup_append]
+    refine ⟨ih,by simp,?_⟩
+    intro i hi j hj eq
+    have lt := List.mem_range.mp hi
+    have same := List.mem_singleton.mp hj
+    omega
+
 /-- Loading makes family and constructor levels disjoint from all eliminators. -/
 theorem disjoint (ok : ds.load = true) (hd : D ∈ ds)
     (hj : j ∈ D.key.level :: D.ctors.map (fun c => c.key.level)) : find ds j = none := by
-  let keys (B : Family d) := B.entries.map (fun p => p.1.level.val)
-  have layout (B : Family d) : keys B =
-      (B.key.level.val :: B.ctors.map (fun c => c.key.level.val)) ++ [B.elim.level.val] := by
-    simp [keys,Family.entries,List.map_map,Function.comp_def]
-  have nd : (ds.flatMap keys).Nodup := by
-    rw [← List.map_flatMap]
-    have eq := (Library.layout ok).1
-    unfold Library.entries at eq
-    rw [eq]
-    suffices ∀ k : Nat, (List.range k).Nodup from this d
-    intro k
-    induction k with
-    | zero => exact .nil
-    | succ k ih =>
-      rw [List.range_succ,List.nodup_append]
-      refine ⟨ih,by simp,?_⟩
-      intro i hi j hj eq
-      have lt := List.mem_range.mp hi
-      have same := List.mem_singleton.mp hj
-      omega
+  have nd := nodup ok
   have m : j.val ∈ D.key.level.val :: D.ctors.map (fun c => c.key.level.val) := by
     simpa [List.map_map,Function.comp_def] using List.mem_map_of_mem (f := Fin.val) hj
   apply List.find?_eq_none.mpr
