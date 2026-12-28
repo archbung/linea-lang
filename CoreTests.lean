@@ -1,4 +1,5 @@
 import Linea.Core
+import CoreTests.Declarations
 
 /-! Check the public operations against the allowed pairs of branch demands. -/
 namespace Tests

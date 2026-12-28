@@ -2,7 +2,8 @@
 
 Linea is an experimental programming language with quantitative dependent
 types. Its Lean library defines typing and decides resource usage for
-scoped terms. The demo checks the sharing rule on two examples.
+scoped terms. It generates and checks inductive families and computes
+eliminator steps. The demo checks the sharing rule on two examples.
 There is no general parser or automatic type checker yet.
 
 ## How does a variable survive substitution?
@@ -71,8 +72,9 @@ open Linea.Core
 typing derivation and a usage budget. All three refer to the same term
 scope and [signature](Linea/Core/Typing.lean). The signature supplies
 declaration types in the full prefix and identifies choice heads by level.
-The caller is responsible for the types and the agreement of method
-groups with computation. Every declaration has unrestricted allowance.
+A hand-built signature leaves the types and method groups to the caller.
+[Installing a library](#how-does-a-declaration-become-a-program) generates
+both from the declarations. Every declaration has unrestricted allowance.
 
 The universe at level `i` inhabits level `i + 1`. A graded Π lives at the
 maximum of the domain and codomain levels. There is no cumulativity.
@@ -104,6 +106,69 @@ on every raw term. The scanner reads applications from the head outwards.
 cost. `Cost.sound` and `Use.principal` prove that inference succeeds with
 the least admissible budget whenever one exists. This establishes agreement
 with the usage rules independently of evaluation or preservation.
+
+## How does a declaration become a program?
+
+A [family](Linea/Core/Family.lean) specifies a universe, erased uniform
+parameters, an optional erased index and constructors with graded fields.
+The generator supplies the family type, constructor types and a dependent
+eliminator whose motive returns at the family level. For example, Unit
+needs three slots in declaration order.
+
+```lean
+import Linea.Core
+open Linea.Core
+
+def unitBlock : Family 3 :=
+  ⟨⟨20, 0⟩, 0, .nil, none, 0, [⟨⟨9, 1⟩, .result .none⟩], ⟨33, 2⟩, true⟩
+
+#guard Library.resolve [unitBlock] 9 == some 1
+#guard (Library.install [unitBlock]).isSome
+```
+
+Each key pairs an external number with a level. Names may be sparse.
+Allocate one slot per entry, starting at level zero. Within each block
+put the family first, its constructors next and its eliminator last.
+Annotations use [scoped terms](Linea/Core/Scope.lean) with the whole
+table allocated and the indicated number of locals. Use `Key.term` to
+refer to a declaration underneath binders.
+
+[Loading and admission](Linea/Core/Admission.lean) have different jobs.
+
+- `Library.load_iff` checks distinct names, the level order and formation
+  of every generated type using only earlier entries. [Literal inference](Linea/Core/Literal.lean)
+  requires syntactically equal argument types and matching grades.
+  It can reject a term that would type-check after β reduction.
+- `Library.admit_iff` also checks that annotations refer only to earlier
+  blocks and local binders. The constructor body after opening parameters
+  must inhabit the family universe. Even an erased field of type U₀
+  rules out a family in U₀. Erased scrutiny requires one nullary constructor.
+- Use `.child` for direct recursion. It preserves parameters and supplies
+  the new index when required. An ordinary field cannot mention its own
+  family, even through a positive callback. Mutual and nested recursion
+  are outside this format. [Library.positive](Linea/Core/Positivity.lean)
+  proves syntactic strict positivity of each admitted constructor type.
+
+`Library.install` returns a `Program` only after admission. Its signature
+and [root ι operation](Linea/Core/Dispatch.lean) use the same declarations.
+Nonrecursive choices share methods. Recursive methods have grade ω.
+Following the elimination scheme in [Dybjer, Inductive Families](https://doi.org/10.1007/BF01211308),
+a method gets the original child and the recursive answer. Here the
+child is erased and the answer carries the field grade.
+
+`Program.step` requires a saturated eliminator and a matching saturated
+constructor with the generated grades. It returns `none` on a neutral
+scrutinee, wrong head, wrong grade or wrong arity. It does no type checking.
+The recursive call retains the eliminator parameters and computes its
+index from the constructor arguments. `Program.step_subst` proves successful
+steps survive substitution fixing the declarations. Substitution may expose
+a new step where none was possible before.
+
+[Tests](CoreTests/Declarations.lean) include a declaration with an
+unrestricted field of type D ⊸ Empty. It loads and admits a typed loop
+at Empty in the raw table. One ι and one β step return to the same term.
+Admission rejects the declaration. These formation and positivity results
+leave preservation and normalization open.
 
 ## Run and verify
 

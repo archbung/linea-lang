@@ -28,9 +28,26 @@ abbrev Subst (n m : Nat) := Fin n → Term m
 
 variable {n m : Nat}
 
+/-- Extend an environment with a constant-time lookup. Recursing through
+all smaller indices at each binder makes nested lookups expensive. -/
+def Slot.cons {α : Type} (x : α) (xs : Fin n → α) : Fin (n+1) → α
+  | ⟨0, _⟩ => x
+  | ⟨i+1, h⟩ => xs ⟨i, Nat.lt_of_succ_lt_succ h⟩
+
+theorem Slot.cons_eq {α : Type} (x : α) (xs : Fin n → α) :
+    Slot.cons x xs = Fin.cases x xs := by
+  funext i
+  cases i using Fin.cases <;> rfl
+
+@[simp] theorem Slot.cons_zero {α : Type} (x : α) (xs : Fin n → α) :
+    Slot.cons x xs 0 = x := rfl
+
+@[simp] theorem Slot.cons_succ {α : Type} (x : α) (xs : Fin n → α) (i : Fin n) :
+    Slot.cons x xs i.succ = xs i := rfl
+
 /-- Bind a fresh variable on both sides of a renaming. -/
 def Ren.lift (r : Ren n m) : Ren (n+1) (m+1) :=
-  Fin.cases 0 (fun i => (r i).succ)
+  Slot.cons 0 (fun i => (r i).succ)
 
 /-- Rename all free slots, retaining universe levels and grades. -/
 def Term.rename {n m : Nat} (r : Ren n m) : Term n → Term m
@@ -45,7 +62,7 @@ def Term.weaken (t : Term n) : Term (n+1) := t.rename Fin.succ
 
 /-- Keep the bound variable and shift each old image past it, avoiding capture. -/
 def Subst.lift (s : Subst n m) : Subst (n+1) (m+1) :=
-  Fin.cases (.var 0) (fun i => (s i).weaken)
+  Slot.cons (.var 0) (fun i => (s i).weaken)
 
 /-- Simultaneously replace free slots. Images are already in the target scope. -/
 def Term.subst {n m : Nat} (s : Subst n m) : Term n → Term m
