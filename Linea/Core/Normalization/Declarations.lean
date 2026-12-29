@@ -1,0 +1,112 @@
+import Linea.Core.Normalization.Interpretation
+import Linea.Core.Normalization.Formation
+import Linea.Core.Normalization.Payload
+import Linea.Core.Normalization.Constructors
+import Linea.Core.Normalization.Eliminators
+
+namespace Linea.Core.Reducibility.Computability
+open Dispatch Indexed
+
+variable {d n m : Nat} {ds : Library d} {D : Family d}
+
+theorem stable (M : Atoms ds) : Stable ds (fun {_} => Application.interpret M) where
+  conv e := (Application.compatible M).conv e
+  move p h := Comp.move h p
+
+abbrev actual (h : ds.admit = true) := model (Library.loaded h)
+
+/-- The only recursive requests concern ordinary domains. Their derivations
+are produced by literal formation from earlier slots and computable parameters.
+The child case of covers quantifies over every value, without assuming the goal. -/
+theorem readGraph (h : ds.admit = true) (hd : D ∈ ds) (p : Prior (actual h) D)
+    (s : Subst (d+D.arity) (d+n)) (hs : Fixed s) (hp : ParamComp (actual h) D.params s)
+    (i : Index d D.index.isSome n) :
+    G (actual h) (· < D.universeLevel) (indexed (HeadAt D s) i)
+      (Data ds D (Application.interpret (actual h)) (HeadAt D s) i) := by
+  let R : Rel d := fun {_} => G (actual h) (· < D.universeLevel)
+  have ci : AllFields D s (fun {_} => Application.interpret (actual h)) R :=
+    fun r hr _ hc => covers h hd hc p (fixedMove hs hr) (hp.move hr)
+  have a : Node ds R (indexed (HeadAt D s) i)
+      (Data ds D (Application.interpret (actual h)) (HeadAt D s) i) :=
+    .data hd hs (stable (actual h)) ci (.refl _)
+  exact G.baseOf (R := R) a (fun v => v)
+
+theorem reads (h : ds.admit = true) (hd : D ∈ ds) (p : Prior (actual h) D) :
+    Reads (actual h) D := by
+  intro n s hs hp i x
+  exact Comp.read ((readGraph h hd p s hs hp i).raise (fun _ _ => trivial))
+
+theorem entryAction (h : ds.admit = true) {key : Key d} {A : Term d}
+    (mem : (key,A) ∈ ds.entries)
+    (prior : ∀ i : Fin d, i.rev.val < key.level.val →
+      Comp (actual h) (n := 0) (.var i) (ds.types i))
+    (g : ∃ P, Top (actual h) (n := 0) A P) :
+    Comp (actual h) (n := 0) key.term A := by
+  have ok := Library.loaded h
+  obtain ⟨D,hd,row⟩ := List.mem_flatMap.mp mem
+  rw [Family.entries,List.mem_append,List.mem_cons] at row
+  rcases row with (e|r)|r
+  · cases e
+    exact familyComp _ hd (fun s hs hp i => ⟨_,readGraph h hd prior s hs hp i⟩) g
+  · obtain ⟨c,hc,e⟩ := List.mem_map.mp r
+    cases e
+    have p : Prior (actual h) D :=
+      fun i lt => prior i (Nat.lt_trans lt (family_lt_ctor ok hd hc))
+    refine introParams _ D.params (D.constructorBody c) c.key g ?_
+      (ctorComp _ hd hc (reads h hd p) (indices h hd p))
+    intro j _ r f
+    rw [disjoint ok hd (.tail _ (List.mem_map.mpr ⟨c,hc,rfl⟩))] at f
+    contradiction
+  · obtain ⟨r,hr,e⟩ := List.mem_map.mp r
+    unfold Rule.entry at e
+    cases e
+    have p : Prior (actual h) D :=
+      fun i lt => prior i (Nat.lt_trans lt (family_lt_rule ok hd hr))
+    apply elimComp (found ok hd hr) _ g
+    apply exposeRule
+    all_goals rw [D.owns hr]
+    · exact hd
+    · exact reads h hd p
+    · exact indices h hd p
+
+theorem allSlots (h : ds.admit = true) : Declarations (actual h) := by
+  let M := actual h
+  have ok := Library.loaded h
+  suffices all : ∀ k, ∀ i : Fin d, i.rev.val < k →
+      Comp M (n := 0) (.var i) (ds.types i) from fun i => all d i i.rev.isLt
+  intro k
+  induction k with
+  | zero => exact fun _ lt => (Nat.not_lt_zero _ lt).elim
+  | succ k ih =>
+    intro i lt
+    have prior : ∀ l : Fin d, l.rev.val < i.rev.val →
+        Comp M (n := 0) (.var l) (ds.types l) :=
+      fun l h => ih l (Nat.lt_of_lt_of_le h (Nat.le_of_lt_succ lt))
+    obtain ⟨scope,j,typed⟩ := Library.sorted_entry ok i
+    have v : Restricted M (n := 0) (m := 0) ds.types Term.var (earlier i.rev) := by
+      intro l p
+      rw [Term.subst_var]
+      exact prior l ((Library.earlier_slot i.rev l).mp p)
+    have t := literal (Literal.derives (d := d) (n := 0) typed) scope v
+    rw [Term.subst_var,Term.subst_var] at t
+    obtain ⟨key,U,mem,e⟩ := covers_level ok i.rev
+    have atSlot : Slot.decl (n := 0) key.level = i := by
+      rw [e]
+      apply Fin.ext
+      simp [Fin.rev,Slot.decl]
+      omega
+    have ty : ds.types i = U := atSlot ▸ (show ds.types (Slot.decl (n := 0) key.level) = U from Library.entry ok mem)
+    rw [ty] at t ⊢
+    have p := entryAction h mem (by rw [e]; exact prior) ⟨_,t.graph.raise (fun _ _ => trivial)⟩
+    unfold Key.term at p
+    rw [atSlot] at p
+    exact p
+
+theorem admittedSN (h : ds.admit = true) : Checker.TypedSN ds := typedSN (allSlots h)
+
+theorem admittedBoth (h : ds.admit = true) {l : Locals d n} {t A : Term (d+n)}
+    (v : Checker.Valid ds l) (a : Checker.Typing ds l t A) :
+    StronglyNormalizing ds t ∧ StronglyNormalizing ds A :=
+  normalizeBoth (allSlots h) v a
+
+end Linea.Core.Reducibility.Computability
