@@ -2,6 +2,7 @@ import CoreTests.Reducibility
 import CoreTests.PartialEliminator
 import CoreTests.Diagnostics
 import CoreTests.FoldNat
+import CoreTests.Choice
 import CoreTests.PreludeEquations
 import CoreTests.PreludeConversion
 import CoreTests.Data
