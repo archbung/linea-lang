@@ -587,6 +587,36 @@ two orders. They also pass a choice with x in both methods through a
 linear caller. Using x again for the tag still type-checks, but requires
 ω instead of 1.
 
+## Why test an eliminator on its arguments?
+
+A partial application of an eliminator can be normal without ever
+reducing to a lambda. Supplying a constructor can still expose a method.
+In a [raw example](CoreTests/PartialEliminator.lean), the method applies
+its argument to itself. After dispatch, one more argument makes a β loop.
+The method is deliberately ill-typed.
+
+[`FunctionAt`](Linea/Core/Reducibility/Candidate.lean) tests the action
+on every computable argument under renamings that keep locals local and
+fix declarations. A map fixing declarations alone can turn a local head
+into the eliminator in that example. `LocalRen.origin` reflects each
+compatible step under the stronger condition.
+
+[`ListShape.Loaded.eliminate`](Linea/Core/Reducibility/List.lean)
+proves conditional computability of a generated List elimination. It
+requires a loaded table with the specified List shape, a selected rule,
+normalization of the parameter, motive and step method, a conversion-stable
+interpretation with candidates at the applied motive, computable base
+and method action, and membership of the scrutinee in the List candidate.
+Membership accounts for every reachable constructor and its actual tail.
+Deriving these premises from typing for arbitrary admitted libraries
+remains open.
+
+The [open tail](CoreTests/Reducibility.lean) substitutes a constructor
+for a neutral scrutinee. The parameter on the constructor still has a β
+step. Dispatch followed by three β steps returns the original tail.
+The example checks static typing and all-path termination separately.
+The linear projection uses the erased child, so it makes no usage claim.
+
 ## Can a new declaration change an old equation?
 
 [Extension.conservative](Linea/Core/Extension.lean) says conversion agrees

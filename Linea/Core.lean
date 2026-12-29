@@ -1,3 +1,4 @@
+import Linea.Core.Reducibility
 import Linea.Core.Generate
 import Linea.Core.Checker
 import Linea.Core.Certificate
