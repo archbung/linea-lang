@@ -27,6 +27,32 @@ the Ur wrapper once and uses its unrestricted field twice. Forming
 `MkUr A x` requires permission to reuse x. A linear x alone will fail.
 Qualify `List.Cons` and `Vec.Cons` even when the expected type is known.
 
+### Fold a natural number
+
+Use `foldNat` to consume a seed once while repeating a step. Run
+`lake exe surface --prelude examples/fold-nat.linea` to check this
+[addition example](examples/fold-nat.linea).
+
+```linea
+add : %1 Nat -> %1 Nat -> Nat
+add x y = foldNat Nat x (\_ acc -> Succ acc) y
+```
+
+The step receives the erased predecessor and the linear recursive
+answer. It can run many times, so it cannot capture a linear seed.
+The generated `Nat.elim` also requires a reusable base case. In the
+[prelude](Prelude.linea), `foldNat` builds a function of type `%1 A -> A`.
+The base is the identity. Each successor composes the step with the
+previous function. The final function takes the seed once.
+
+Two anonymous proofs use `Refl` to check the equations for any seed
+`z`, step `s` and predecessor `k`. At zero the result is `z`. At
+`Succ k` it is `s k (foldNat A z s k)`. The proofs use erased
+parameters. [Usage tests](CoreTests/FoldNat.lean) check the live
+definition separately and reject a missing seed allowance.
+
+### Check the library from Lean
+
 For Lean clients, import [`Linea.Library`](Linea/Library.lean). Lake tracks
 the prelude as a build input. `Linea.Library.preludeFile` loads the source
 with its admission evidence. `Linea.Library.check` checks signed clients

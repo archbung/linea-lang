@@ -1,4 +1,5 @@
 import CoreTests.Diagnostics
+import CoreTests.FoldNat
 import CoreTests.PreludeEquations
 import CoreTests.PreludeConversion
 import CoreTests.Data
