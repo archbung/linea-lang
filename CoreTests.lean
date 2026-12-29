@@ -1,3 +1,5 @@
+import CoreTests.PreludeEquations
+import CoreTests.PreludeConversion
 import CoreTests.Data
 import CoreTests.Generate
 import CoreTests.Unrestricted

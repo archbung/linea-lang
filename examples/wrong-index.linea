@@ -1,0 +1,2 @@
+bad : Vec Bit Zero
+bad = singleton Bit Off

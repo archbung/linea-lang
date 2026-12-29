@@ -6,6 +6,43 @@ finite typing certificates and checks open terms with bounded search.
 The demo checks the sharing rule on two examples. A small surface
 checker accepts data declarations and signed definitions with explicit arguments.
 
+## Use the standard library
+
+[Prelude.linea](Prelude.linea) declares Empty, Unit, Bit, Nat, Sigma,
+Id, Ur, List, Vec, Fin and Tree. Check the file itself with
+`lake exe surface Prelude.linea`. To use it, write signed definitions in
+a separate file and run `lake exe surface --prelude examples/prelude.linea`.
+
+```linea
+twoBits : Pair Bit Bit
+twoBits = dup Bit (MkUr Bit On)
+
+oneBit : Vec Bit (Succ Zero)
+oneBit = singleton Bit Off
+```
+
+`Pair A B` specializes Sigma to the constant family returning B.
+`mkPair` uses Pack. Neither needs its own declaration slot. `dup` consumes
+the Ur wrapper once and uses its unrestricted field twice. Forming
+`MkUr A x` requires permission to reuse x. A linear x alone will fail.
+Qualify `List.Cons` and `Vec.Cons` even when the expected type is known.
+
+For Lean clients, import [`Linea.Library`](Linea/Library.lean). Lake tracks
+the prelude as a build input. `Linea.Library.preludeFile` loads the source
+with its admission evidence. `Linea.Library.check` checks signed clients
+and returns their entries in the same environment. The flag prints only
+the client names. Plain `surface FILE` still starts empty. The Core target
+`lake build Linea.Core` remains independent.
+
+[Signature tests](CoreTests/Prelude.lean) compare all 51 generated types
+and names in order. [Open equations](CoreTests/PreludeEquations.lean)
+check 34 distinct eliminator and constructor pairs with certificates at
+both endpoints. Empty contributes no equation. [Conversion tests](CoreTests/PreludeConversion.lean)
+distinguish transport along Refl from a neutral proof, and check index
+errors, branch usage and replay addresses. These are finite regressions.
+The declaration checker alone would also admit a different Vec whose
+Cons preserves the length.
+
 ## Write a function
 
 Run `lake exe surface examples/binders.linea` to check the
