@@ -12,6 +12,7 @@ import CoreTests.Checker
 import CoreTests.Certificate
 import Linea.Core
 import CoreTests.Conversion
+import CoreTests.LiteralStrengthening
 
 /-! Check the public operations against the allowed pairs of branch demands. -/
 namespace Tests

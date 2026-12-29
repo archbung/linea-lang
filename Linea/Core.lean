@@ -5,5 +5,6 @@ import Linea.Core.Preservation
 import Linea.Core.Canonical
 import Linea.Core.ExtendTyping
 import Linea.Core.Positivity
+import Linea.Core.LiteralStrengthening
 
 /-! Public entry point for scoped syntax, typing, usage, inductive families, certificates and checking. -/
