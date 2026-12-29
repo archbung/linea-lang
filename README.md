@@ -465,6 +465,18 @@ an empty family and a constructor with one erased field.
   are outside this format. [Library.positive](Linea/Core/Positivity.lean)
   proves syntactic strict positivity of each admitted constructor type.
 
+For admitted constructors, [`Library.independent`](Linea/Core/LiteralStrengthening.lean)
+shows that ordinary field types, child indices and the result index omit
+all earlier recursive children. The scope check alone permits those
+variables. Literal typing rules them out because the type of a child
+has the family at its head, and the family is unavailable in annotations.
+This result concerns stored syntax before substituting for parameters.
+
+For example, a [two-child constructor](CoreTests/LiteralStrengthening.lean)
+binds `x : A`, a child at `x`, a function `f : A → A` and another child at
+`f x`. Its result index can use `f x` even after both children. Using the
+second child itself as that index passes the scope check and fails admission.
+
 `Library.install` returns a `Program` only after admission. Its signature
 and [root ι operation](Linea/Core/Dispatch.lean) use the same
 [rule lookup](Linea/Core/Admission.lean). `Dispatch.find` selects by
