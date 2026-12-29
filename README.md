@@ -491,6 +491,18 @@ an empty family and a constructor with one erased field.
   are outside this format. [Library.positive](Linea/Core/Positivity.lean)
   proves syntactic strict positivity of each admitted constructor type.
 
+For admitted constructors, [`Library.independent`](Linea/Core/LiteralStrengthening.lean)
+shows that ordinary field types, child indices and the result index omit
+all earlier recursive children. The scope check alone permits those
+variables. Literal typing rules them out because the type of a child
+has the family at its head, and the family is unavailable in annotations.
+This result concerns stored syntax before substituting for parameters.
+
+For example, a [two-child constructor](CoreTests/LiteralStrengthening.lean)
+binds `x : A`, a child at `x`, a function `f : A → A` and another child at
+`f x`. Its result index can use `f x` even after both children. Using the
+second child itself as that index passes the scope check and fails admission.
+
 `Library.install` returns a `Program` only after admission. Its signature
 and [root ι operation](Linea/Core/Dispatch.lean) use the same
 [rule lookup](Linea/Core/Admission.lean). `Dispatch.find` selects by
@@ -635,6 +647,27 @@ If no step is possible anywhere, the term is a fully applied constructor
 of that family. Its [argument grades](Linea/Core/Shape.lean) match in order,
 including erased parameters. Changing a linear child to ω breaks this
 condition. The theorem does not produce a normal form.
+
+## How can a size bound preserve the child?
+
+The optional [bounded codes](Linea/Core/BoundedCodes.lean) study a
+fragment of indexed data. A value stores its constructor tag, fields
+and exact node count. A child in a parent of size `k` must have size
+`m < k`. [`children_iff`](Linea/Core/BoundedCodes/Size.lean) proves
+that the very same value belongs to the full family and meets the bound.
+The proof of `payload_small` uses induction on size. It needs a small
+recursive code only when the guard has an inhabitant.
+
+[`Tower.decode`](Linea/Core/BoundedCodes.lean) characterizes membership
+for an admitted family at level one. A step stores an erased type,
+a child and an element of the stored type. The [tests](CoreTests/BoundedCodes.lean)
+reject a wrong payload, result index or size. `Tower.inhabited` supplies
+a value at every index. This example interprets small types as predicates
+on natural numbers. The type field requires level one. Forming the later
+field uses the stored type witness. [Indexed telescopes](Linea/Core/BoundedCodes/Fields.lean)
+take a reader for annotations and a proof about ordinary domains.
+Deriving those premises from admission and interpreting functions,
+conversion and the generated eliminators remain open. The codes ignore grades.
 
 ## Run and verify
 

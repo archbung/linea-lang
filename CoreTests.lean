@@ -7,6 +7,7 @@ import CoreTests.PreludeEquations
 import CoreTests.PreludeConversion
 import CoreTests.Data
 import CoreTests.Generate
+import CoreTests.BoundedCodes
 import CoreTests.Unrestricted
 import CoreTests.Shared
 import CoreTests.Surface
@@ -14,6 +15,7 @@ import CoreTests.Checker
 import CoreTests.Certificate
 import Linea.Core
 import CoreTests.Conversion
+import CoreTests.LiteralStrengthening
 
 /-! Check the public operations against the allowed pairs of branch demands. -/
 namespace Tests
