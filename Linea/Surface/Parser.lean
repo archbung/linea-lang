@@ -11,6 +11,10 @@ structure Token where
   text : String
   site : Span
 
+/-- An anonymous binder keeps its source token but has no lookup key. -/
+def Token.binding (t : Token) : Option String :=
+  if t.text == "_" then none else some t.text
+
 inductive Expr where
   | name (token : Token)
   | sort (site : Span)
@@ -174,7 +178,8 @@ private def expression : Nat → Parser Expr
       let a ← expression n
       expect ")"
       expect "->"
-      return .pi (start ts) (some x.text) (q.getD .many) a (← expression n)
+      let site := if x.binding.isNone then x.site else start ts
+      return .pi site x.binding (q.getD .many) a (← expression n)
     let q ← marker
     let mut head : Option Expr := none
     for _ in ts do
@@ -188,11 +193,14 @@ private def expression : Nat → Parser Expr
             expect ")"
             pure a
           | "Type" => pure (Expr.sort t.site)
+          | "_" => throw ⟨.scope,t.site,"'_' cannot be used as an expression",none⟩
           | x => do
             unless identifier x do throw (problem t.site s!"unexpected '{x}' in expression")
             if (← peek) == some "." then
               expect "."
               let y ← binderName
+              if y.binding.isNone then
+                throw ⟨.scope,y.site,"'_' cannot be used as a constructor name",none⟩
               let width := if y.site.line == t.site.line then
                   y.site.column + y.site.width - t.site.column else t.site.width
               pure (.name ⟨x ++ "." ++ y.text, {t.site with width}⟩)
@@ -273,13 +281,15 @@ structure DataDecl where
 private def header : Parser DataDecl := do
   expect "data"
   let name ← binderName
+  if name.binding.isNone then
+    throw ⟨.declaration,name.site,"expected a family name instead of '_'",none⟩
   let mut params : List (Token × Expr) := []
   for _ in (← get) do
     if (← peek) != some "(" then break
     expect "("
     expect "%0"
     let x ← binderName
-    if x.text == name.text || params.any (fun p => p.1.text == x.text) then
+    if x.binding.isSome && (x.text == name.text || params.any (fun p => p.1.text == x.text)) then
       throw (problem x.site s!"duplicate parameter '{x.text}'")
     expect ":"
     let a ← expression (← get).length
@@ -309,7 +319,7 @@ private def constructors (input : Block) : Except Diagnostic (List (Token × Exp
   for block in blocks.reverse do
     let row := block.reverse.flatten
     let x :: ⟨":",_⟩ :: ts := row | throw (problem (start row) "expected a constructor signature")
-    unless identifier x.text && !["elim", "elimW", "elim0"].contains x.text do
+    unless identifier x.text && !["_", "elim", "elimW", "elim0"].contains x.text do
       throw ⟨.declaration,x.site,s!"invalid or reserved constructor '{x.text}'",none⟩
     if let some (prior,_) := ctors.find? (fun p => p.1.text == x.text) then
       throw ⟨.declaration,x.site,s!"duplicate constructor '{x.text}'",some (prior.site,"first declared here")⟩

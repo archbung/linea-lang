@@ -121,7 +121,7 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
         pure a
       | none, some a => pure a
       | none, none => throw (failure .typing tok.site s!"missing domain for '{x}'")
-    let (b,tb) ← elaborate env (n := n+1) (extend ctx (some x) a) body result
+    let (b,tb) ← elaborate env (n := n+1) (extend ctx tok.binding a) body result
       (pending.drop 1 |>.map (Option.map Term.weaken))
     let some q := written <|> grade <|> demand env.library.signature (n := n) b
       | throw (failure .usage tok.site s!"cannot infer demand for '{x}'")
@@ -170,27 +170,29 @@ private def checkDefinitions (env : Environment d) (prior : List (String × Chec
     ctx := fun x => if x == name then some (c.term,c.type) else prev x
   let mut entries := []
   for decl in defs do
-    if (ctx decl.name.text).isSome || env.ambiguous.contains decl.name.text then
+    if decl.name.binding.isSome &&
+        ((ctx decl.name.text).isSome || env.ambiguous.contains decl.name.text) then
       throw (failure .scope decl.name.site s!"duplicate name '{decl.name.text}'")
     let checked ← (verify env ctx decl.body (some decl.signature)).mapError fun
       | .invalid d =>
         if d.site.line < decl.body.site.line then .invalid d
         else .invalid {d with note := d.note <|> some (decl.signature.site,"signature declared here")}
       | e => e
-    entries := (decl.name.text, checked) :: entries
+    let some name := decl.name.binding | continue
+    entries := (name, checked) :: entries
     let prev := ctx
-    ctx := fun x => if x == decl.name.text then some (checked.term,checked.type) else prev x
+    ctx := fun x => if x == name then some (checked.term,checked.type) else prev x
   return entries.reverse
 
-/-- Signed, nonrecursive definitions in source order. References to earlier
-definitions expand to their checked closed terms. -/
+/-- Check every signed equation in order. Only named definitions are
+returned and available for expansion in later equations. -/
 def checkFileBytes (env : Environment d) (source : ByteArray) :
     Except Error (List (String × Checked env.library)) := do
   checkDefinitions env [] (← (parseFileBytes source).mapError Error.invalid)
 
 def checkFile (env : Environment d) (source : String) := checkFileBytes env source.toUTF8
 
-/-- A checked source file keeps admission and all signed definitions
+/-- A checked source file keeps admission and the named definitions
 indexed by the very same table. -/
 structure Source where
   size : Nat
@@ -227,7 +229,7 @@ private def parameters (env : Environment d) (decl : DataDecl) : Except Error (P
   let mut p : Params d := ⟨0, .nil, initial env⟩
   for (x,e) in decl.params do
     let a ← domain env p.ctx e
-    p := ⟨p.count+1, p.params.snoc a, extend p.ctx (some x.text) a⟩
+    p := ⟨p.count+1, p.params.snoc a, extend p.ctx x.binding a⟩
   return p
 
 -- Match the fully applied family with its original parameters under

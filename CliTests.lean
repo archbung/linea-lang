@@ -30,6 +30,10 @@ def main : IO Unit := do
      "  | bad = Empty.elim0\n  |       ^^^^^^^^^^^\n" ++
      "examples/invalid-data.linea:3:7: note signature declared here\n") "surface"
   check #["--prelude","examples/prelude.linea"] 0 "checked twoBits\nchecked oneBit\n" "" "surface"
+  check #["--prelude","examples/anonymous.linea"] 0 "checked keep\n" "" "surface"
+  check #["--prelude","examples/anonymous-reference.linea"] 1 ""
+    ("examples/anonymous-reference.linea:2:11: error[scope] '_' cannot be used as an expression\n" ++
+     "  | f = \\_ -> _\n  |           ^\n") "surface"
   check #["--prelude","examples/wrong-index.linea"] 1 ""
     ("examples/wrong-index.linea:2:7: error[type] expected Vec Bit Zero, found Vec Bit (Succ Zero)\n" ++
      "  | bad = singleton Bit Off\n  |       ^^^^^^^^^\n" ++

@@ -27,6 +27,40 @@ private def poly : Term 4 := .pi .zero (.univ 0) (.pi .one (.var 0) (.var 1))
 private def identity : Term 4 := .lam .zero (.univ 0) (.lam .one (.var 0) (.var 0))
 private def signature := "(%0 A : Type) -> %1 A -> A"
 
+-- Discarding the name must still shift both the outer variable and its type.
+#guard translates "\\x _ -> x"
+  (.lam .one nat (.lam .many nat.weaken (.var 1)))
+  (.pi .one nat (.pi .many nat.weaken nat.weaken.weaken)) "%1 Nat -> Nat -> Nat"
+#guard translates "\\A x (_ : A) -> x"
+  (.lam .zero (.univ 0) (.lam .one (.var 0) (.lam .many (.var 1) (.var 1))))
+  (.pi .zero (.univ 0) (.pi .one (.var 0) (.pi .many (.var 1) (.var 2))))
+  "(%0 A : Type) -> %1 A -> (_ : A) -> A"
+#guard translates "\\(%0 _ : Nat) -> Zero"
+  (.lam .zero nat zero.weaken) (.pi .zero nat nat.weaken)
+#guard translates "\\_ -> Zero" (.lam .many nat zero.weaken) (.pi .many nat nat.weaken)
+  "Nat -> Nat"
+#guard translates "\\_ -> Zero" (.lam .zero nat zero.weaken) (.pi .zero nat nat.weaken)
+  "%0 Nat -> Nat"
+#guard translates "(\\_ -> Zero) Zero" (.app .zero (.lam .zero nat zero.weaken) zero) nat
+#guard translates "\\_x -> _x" (.lam .one nat (.var 0)) (.pi .one nat nat.weaken)
+  "%1 Nat -> Nat"
+#guard match parse "(%0 _ : Type) -> Nat" with
+  | .ok (.pi s none .zero ..) => decide (s = Span.mk 1 5 1)
+  | _ => false
+
+-- Even an external environment that supplies a binding for "_" cannot resolve it.
+#guard match check {env with names := ("_",37) :: env.names} "_" with
+  | .error (.invalid d) => decide (d.category = .scope ∧ d.site = Span.mk 1 1 1)
+  | _ => false
+
+#guard match checkFile env ("f : Nat -> Nat -> Nat\nf _ _ = Zero\n" ++
+    "_ : Nat\n_ = f Zero Zero\n_ : Nat\n_ = Zero\n" ++
+    "g : Nat -> Nat -> Nat\ng = \\_ _ -> Zero") with
+  | .ok [("f",f), ("g",g)] =>
+    f.term == .lam .many nat (.lam .many nat.weaken zero.weaken.weaken) &&
+      g.term == f.term && g.type == f.type
+  | _ => false
+
 #guard translates "\\A x -> x" identity poly signature
 #guard translates "\\B y -> y" identity poly signature
 #guard translates "\\(%0 A : Type) (%1 x : A) -> x" identity poly
