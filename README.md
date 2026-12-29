@@ -73,6 +73,59 @@ inputs. General normalization and erased execution remain separate
 questions. [Tests](CoreTests/Execution.lean) cover parsing, name resolution,
 printing and command routing. The proofs start at scoped Core terms.
 
+## Compare erased runs
+
+[Erasure](Linea/Core/Erasure.lean) keeps slot numbers, grades and binders.
+It replaces universes, Π types, annotations and erased operands with
+`univ 0`. [Dispatch](Linea/Core/ErasedDispatch.lean) restores the only
+possible tag for erased scrutiny from the actual rule head. Admission
+requires a single fieldless constructor there. Live recursion retains
+the original child where unrestricted elimination requires it.
+
+For admitted libraries and paid terms, [Runtime.forward](Linea/Core/ErasedPaths.lean)
+maps each source step to zero or one compatible target steps. The proof
+uses the scanner even partway through a shared method group. A paid
+grade-zero binder has no surviving occurrence. Under loading alone,
+`residual` preserves the allowance along **any finite target path** from
+a paid target. `result` reaches the erasure of a successful checked
+evaluation. [Neutral transport](CoreTests/Transport.lean) shows why
+source reachability cannot be recovered from erasures alone.
+
+[Runtime.observe](Linea/Core/Observe.lean) is a bounded experiment on
+open terms. Supply a strategy, a store of declaration slots and fuel.
+A read is one lookup of an original external slot. Internal β uses
+substitution. Dispatch and β have separate events in `Runtime.run`.
+The machines stop under lambdas and skip erased arguments. Strict
+evaluation visits ordinary live operands and fields left to right,
+delaying shared methods even on partial applications. Name evaluation
+only demands operands at a generated scrutinee. Each step projects to
+a stutter or target step after closing. Exhaustion returns `none`.
+A stop can be stuck. Check the actual result before interpreting a log.
+
+Run `lake build CoreTests.Reads CoreTests.Transport`. The [Bit examples](CoreTests/Reads.lean)
+check both the open program and each closed instance. For all four
+stores, `Sample` compares a source normal form with both literal machine
+results and checks zero lookups at grade zero and exactly one at grade
+one. Slot 0 holds b and slot 1 holds x, even when their values coincide.
+
+| Observation | Strict reads | Name reads |
+| --- | --- | --- |
+| Direct or passed choice | b x | b x |
+| Bind x before choice | x b | b x |
+| Return the closure, before applying it | x | none |
+| Apply that closure and observe the bit | x b | b x |
+| Erase b or fold zero or one over seed x | x | x |
+| Visit both leaves after two mirrors | b x | b x |
+| Ignore unrestricted x | x | none |
+| Request an unrestricted producer twice | x | x x |
+
+The closure row measures a prefix only. In `controls`, eagerly forcing
+both arms reads x twice. In `armEntries`, caching x hides that error
+from the lookup count. The marked arms still reveal both contractions.
+These tests and proofs cover the displayed programs. General termination,
+agreement for arbitrary runs, physical ownership and the choice of a
+backend evaluation order remain open.
+
 ## Use the standard library
 
 [Prelude.linea](Prelude.linea) declares Empty, Unit, Bit, Nat, Sigma,
