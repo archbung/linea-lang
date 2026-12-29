@@ -6,7 +6,7 @@ open Linea.Core Linea.Surface
 -- Exercise external names distinct from declaration levels.
 private def natFamily : Family 4 :=
   ⟨⟨21, 0⟩, 0, .nil, none, 0, [⟨⟨37, 1⟩, .result .none⟩,
-    ⟨⟨45, 2⟩, .child .one .none (.result .none)⟩], ⟨60, 3⟩, true, []⟩
+    ⟨⟨45, 2⟩, .child .one .none (.result .none)⟩], ⟨60, 3⟩, .one, []⟩
 
 private def env : Environment 4 :=
   { library := [natFamily], names := [("Nat",21), ("Zero",37), ("Succ",45)] }

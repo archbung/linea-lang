@@ -23,7 +23,7 @@ def Fields.grow {k} : Fields d b k → Fields e b k
 def Constructor.grow (c : Constructor d b k) : Constructor e b k :=
   ⟨c.key.grow h,c.fields.grow h⟩
 
-def growSlot (s : Key d × Bool) := (s.1.grow h,s.2)
+def growSlot (s : Key d × Grade) := (s.1.grow h,s.2)
 
 def Family.grow : Family d → Family e
   | ⟨a,k,p,none,u,cs,r,l,more⟩ =>
@@ -125,7 +125,7 @@ theorem grow_index (i : Index d b k) (f : Term (d+n)) {s : Subst (d+k) (d+n)} (p
     (i.applyTo f s).grow h = (i.grow h).applyTo (f.grow h) (Subst.grow h s) := by
   cases i <;> simp only [Index.grow,Index.applyTo,Term.grow_app,Term.grow_subst h p]
 
-theorem grow_supply {D : Family d} {E : Family e} (l : E.live = D.live)
+theorem grow_supply {D : Family d} {E : Family e} (l : E.scrut = D.scrut)
     (fs : Fields d b k) (r f : Term (d+n)) {s : Subst (d+k) (d+n)} (p : Fixed s)
     (xs : Args (d+n)) :
     (supply D r f s fs xs).grow h =
@@ -138,7 +138,7 @@ theorem grow_supply {D : Family d} {E : Family e} (l : E.live = D.live)
     | cons a xs =>
       rw [supply,ih _ (fixed_cons _ p)]
       simp only [argsGrow,List.map_cons,Fields.grow,supply,Term.grow_app,grow_index h _ _ p,
-        grow_cons,Family.scrut,Family.fieldGrade,l]
+        grow_cons,Family.childGrade,Family.fieldGrade,l]
 
 end Dispatch
 end Linea.Core
