@@ -19,7 +19,12 @@ def repeated : Library 8 := [{unit with additional := [(key 3,true)]},eqn]
 #guard !Library.allocated [{unit with additional := [(⟨102,3⟩,false)]},eqn]
 #guard !Library.allocated [{unit with additional := [(⟨103,2⟩,false)]},eqn]
 def forward : Library 8 := [
-  ⟨key 0,1,.snoc .nil (key 4).term,none,0,[⟨key 1,.result .none⟩],key 2,true,[(key 3,false)]⟩,eqn]
+  ⟨key 0,1,.snoc .nil (key 4).term,none,0,[⟨key 1,.result .none⟩],key 2,true,[(key 3,false)]⟩,
+  ⟨key 4,0,.nil,none,0,[⟨key 5,.result .none⟩],key 6,true,[(key 7,false)]⟩]
+-- Every entry sorts in the complete table. Only the dependency order fails.
+#guard (List.finRange 8).all fun i => match Literal.infer forward.types (forward.types i) with
+  | some (.univ _) => true
+  | _ => false
 #guard forward.allocated && !forward.load
 def recursive : Library 8 := [
   ⟨key 0,0,.nil,none,0,[⟨key 1,.child .one .none (.result .none)⟩],key 2,true,[(key 3,false)]⟩,eqn]
