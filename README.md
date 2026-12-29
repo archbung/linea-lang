@@ -310,8 +310,28 @@ the selected type in a loaded signature.
 
 Nonrecursive choices share methods. Recursive methods have grade ω.
 Following the elimination scheme in [Dybjer, Inductive Families](https://doi.org/10.1007/BF01211308),
-a method gets the original child and the recursive answer. Here the
-child is erased and the answer carries the field grade.
+a method gets the original child and the recursive answer. Each rule's
+`scrut` is a grade. For single-mode Lean declarations, the former
+`live` values `true` and `false` correspond to `.one` and `.zero`.
+For a field of grade q the method binders are
+
+| Scrutiny | Ordinary field | Direct child | Answer |
+| --- | --- | --- | --- |
+| Linear | q | 0 | q |
+| Unrestricted | ω × q | ω × q | ω × q |
+| Erased | 0 | 0 | 0 |
+
+Only a fieldless singleton admits the last row. The preservation proof
+also covers loaded inputs with fields. At unrestricted scrutiny, a
+method can use both the vector tail and the recursive answer. The
+length stays erased. Constructor applications keep their original grades.
+
+[Open examples](CoreTests/Unrestricted.lean) check projection, duplication
+and a linear capture in a nonrecursive method. The recursive Cons case
+explains the restriction on captures. A hypothetical linear method can
+appear once in the source, then twice in its reduct when the recursive
+call passes the method along. The usage proof charges the method separately
+from the scrutinee and uses reusability precisely at a direct child.
 
 `Program.step` requires a saturated eliminator and a matching saturated
 constructor with the generated grades. It returns `none` on a neutral

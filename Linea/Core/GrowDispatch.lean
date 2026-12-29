@@ -27,12 +27,12 @@ theorem elim_grow (D : Family d) : elimGrades (D.grow h) = elimGrades D := by
   | mk key k p i u cs r l more =>
     cases i <;> simp only [elimGrades,Family.grow,List.length_map] <;> rfl
 
-private theorem fire_grow (D : Family d) (slot : Key d × Bool) (a : Fin d) (q : Grade) (xs ys : Args (d+n)) :
+private theorem fire_grow (D : Family d) (slot : Key d × Grade) (a : Fin d) (q : Grade) (xs ys : Args (d+n)) :
     fire ((Rule.mk D slot).grow h) (a.castLE h) q (argsGrow h xs) (argsGrow h ys) =
       (fire (Rule.mk D slot) a q xs ys).map (Term.grow h) := by
   have grades (us : Args (d+n)) : (argsGrow h us).map Prod.fst = us.map Prod.fst := by
     rw [argsGrow,List.map_map]; rfl
-  have live : ((Rule.mk D slot).grow h).scheme.live = (Rule.mk D slot).scheme.live := rfl
+  have live : ((Rule.mk D slot).grow h).scheme.scrut = (Rule.mk D slot).scheme.scrut := rfl
   simp only [fire,Rule.grow,Rule.scrut,grades,elim_grow]
   have lift : ∃ g : D.Ctor → (D.grow h).Ctor, pick (D.grow h) (a.castLE h) = (pick D a).map g ∧
       ∀ c, ctorGrades (D.grow h) (g c) = ctorGrades D c ∧
@@ -57,10 +57,8 @@ private theorem fire_grow (D : Family d) (slot : Key d × Bool) (a : Fin d) (q :
   | none => rfl
   | some c =>
     have eq := (p c).2
-    have sq : (Rule.mk (D.grow h) (growSlot h slot)).scheme.scrut =
-        (Rule.mk D slot).scheme.scrut := rfl
-    simp only [Option.map_some,(p c).1,sq]
-    dsimp only [Rule.grow] at eq
+    simp only [Option.map_some,(p c).1,growSlot]
+    dsimp only [Rule.grow,growSlot] at eq
     rw [eq]
     split <;> rfl
 

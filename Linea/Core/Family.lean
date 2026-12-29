@@ -38,8 +38,8 @@ structure Family (d : Nat) where
   universeLevel : Nat
   ctors : List (Constructor d index.isSome arity)
   elim : Key d
-  live : Bool := true
-  additional : List (Key d × Bool) := []
+  scrut : Grade := .one
+  additional : List (Key d × Grade) := []
 
 variable {d n k : Nat} {b : Bool}
 
@@ -79,9 +79,9 @@ variable (D : Family d)
 abbrev Ctor := Constructor d D.index.isSome D.arity
 
 def recursive := D.ctors.any (fun c => c.fields.recursive)
-def scrut : Grade := if D.live then .one else .zero
 def methodGrade : Grade := if D.recursive then .many else .one
-def fieldGrade (q : Grade) : Grade := if D.live then q else .zero
+def fieldGrade (q : Grade) : Grade := D.scrut.times q
+def childGrade (q : Grade) : Grade := if D.scrut = .many then D.fieldGrade q else .zero
 
 def group : Option Choice :=
   if D.recursive || D.ctors.length < 2 then none
@@ -112,13 +112,13 @@ def result (s : Subst (d+D.arity) (d+n)) (p : Term (d+n)) : Term (d+n) :=
       (.app .zero (Term.app .zero p.weaken (.var 0)).weaken (.var 0)))
 
 /-- Follow the dependent elimination scheme of Dybjer, Inductive Families
-§§3.3–3.4. After an erased child, bind its graded answer. Later domains
+§§3.3–3.4. After each direct child, bind its graded answer. Later domains
 can see the child but cannot depend on the extra answer binder. -/
 def method {k n : Nat} (f p c : Term (d+n)) (s : Subst (d+k) (d+n)) : Fields d b k → Term (d+n)
   | .result i => .app .zero (i.applyTo p s) c
   | .field q a rest => .pi (D.fieldGrade q) (a.subst s)
       (method (k := k+1) (n := n+1) f.weaken p.weaken (.app q c.weaken (.var 0)) (Subst.lift s) rest)
-  | .child q i rest => .pi .zero (i.applyTo f s)
+  | .child q i rest => .pi (D.childGrade q) (i.applyTo f s)
       (.pi (D.fieldGrade q) (.app .zero (i.applyTo p s).weaken (.var 0))
         (method (k := k+1) (n := n+1) f.weaken p.weaken (.app q c.weaken (.var 0)) (Subst.lift s) rest).weaken)
 
@@ -137,13 +137,13 @@ end Family
 /-- A selected head shares its owner's parameters, index and constructors. -/
 structure Rule (d : Nat) where
   owner : Family d
-  slot : Key d × Bool
+  slot : Key d × Grade
 
 abbrev Rule.key (r : Rule d) := r.slot.1
 /-- Instantiate the elimination scheme at this head. Only the owner
 allocates entries. This projection is never reinserted into the library. -/
 abbrev Rule.scheme (r : Rule d) : Family d :=
-  { r.owner with elim := r.key, live := r.slot.2, additional := [] }
+  { r.owner with elim := r.key, scrut := r.slot.2, additional := [] }
 
 abbrev Rule.scrut (r : Rule d) := r.scheme.scrut
 def Rule.entry (r : Rule d) := (r.key, r.scheme.eliminatorType)
@@ -151,8 +151,8 @@ def Rule.entry (r : Rule d) := (r.key, r.scheme.eliminatorType)
 namespace Family
 variable (D : Family d)
 
-abbrev rule := Rule.mk D (D.elim,D.live)
-def rules := ((D.elim,D.live) :: D.additional).map (Rule.mk D)
+abbrev rule := Rule.mk D (D.elim,D.scrut)
+def rules := ((D.elim,D.scrut) :: D.additional).map (Rule.mk D)
 
 theorem owns {r : Rule d} (h : r ∈ D.rules) : r.owner = D := by
   obtain ⟨_,_,rfl⟩ := List.mem_map.mp h

@@ -27,10 +27,10 @@ namespace Collision
 -- Internal level 2 eliminates one family and constructs the next.
 -- The external names here are all distinct.
 def inner : Family 6 :=
-  ⟨⟨0,0⟩,0,.nil,none,0,[⟨⟨1,1⟩,.result .none⟩],⟨2,2⟩,true, []⟩
+  ⟨⟨0,0⟩,0,.nil,none,0,[⟨⟨1,1⟩,.result .none⟩],⟨2,2⟩,.one, []⟩
 def outer : Family 6 :=
   ⟨⟨3,3⟩,0,.nil,none,0,[⟨⟨4,2⟩,.field .zero inner.key.term
-    (.field .one inner.key.term (.field .one inner.key.term (.result .none)))⟩],⟨5,5⟩,true, []⟩
+    (.field .one inner.key.term (.field .one inner.key.term (.result .none)))⟩],⟨5,5⟩,.one, []⟩
 def bad : Library 6 := [inner,outer]
 abbrev T := Term (6+0)
 def run (j : Fin 6) (x : T) : T :=
@@ -62,9 +62,9 @@ end Collision
 namespace Units
 
 def block : Family 3 :=
-  ⟨⟨0,0⟩,0,.nil,none,0,[⟨⟨1,1⟩,.result .none⟩],⟨2,2⟩,true, []⟩
+  ⟨⟨0,0⟩,0,.nil,none,0,[⟨⟨1,1⟩,.result .none⟩],⟨2,2⟩,.one, []⟩
 def extra : Family 6 :=
-  ⟨⟨3,3⟩,0,.nil,none,0,[⟨⟨4,4⟩,.result .none⟩],⟨5,5⟩,true, []⟩
+  ⟨⟨3,3⟩,0,.nil,none,0,[⟨⟨4,4⟩,.result .none⟩],⟨5,5⟩,.one, []⟩
 def old : Library 3 := [block]
 abbrev le : 3 ≤ 6 := by decide
 def prior := old.grow le
@@ -124,7 +124,7 @@ end Units
 namespace Open
 open DeclarationTests
 def extra : Family 10 :=
-  ⟨⟨99,7⟩,0,.nil,none,0,[⟨⟨100,8⟩,.result .none⟩],⟨101,9⟩,true, []⟩
+  ⟨⟨99,7⟩,0,.nil,none,0,[⟨⟨100,8⟩,.result .none⟩],⟨101,9⟩,.one, []⟩
 abbrev le : 7 ≤ 10 := by decide
 def larger : Library 10 := ds.grow le ++ [extra]
 theorem ext : Extension le ds [extra] := ⟨Library.loaded program.admitted,by decide +kernel⟩

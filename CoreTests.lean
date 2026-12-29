@@ -1,3 +1,4 @@
+import CoreTests.Unrestricted
 import CoreTests.Shared
 import CoreTests.Surface
 import CoreTests.Checker

@@ -49,7 +49,7 @@ theorem Fields.grow_ctor (fs : Fields d b k) (f : Term (d+k)) :
     rw [ctor,Term.grow_pi,ih,Term.grow_weaken,grow_index h i f Subst.preserves_id,
       Subst.grow_id,grow,ctor]
 
-theorem Family.grow_method {D : Family d} {E : Family e} (l : E.live = D.live)
+theorem Family.grow_method {D : Family d} {E : Family e} (l : E.scrut = D.scrut)
     (fs : Fields d b k) (f P c : Term (d+n)) {s : Subst (d+k) (d+n)} (p : Fixed s) :
     (D.method f P c s fs).grow h =
       E.method (f.grow h) (P.grow h) (c.grow h) (Subst.grow h s) (fs.grow h) := by
@@ -57,7 +57,7 @@ theorem Family.grow_method {D : Family d} {E : Family e} (l : E.live = D.live)
   | result i => rw [method,Term.grow_app,grow_index h i P p,Fields.grow,method]
   | field _ _ _ ih | child _ _ _ ih =>
     simp only [method,Term.grow_pi,Term.grow_app,Term.grow_weaken,Term.grow_subst h p,
-      ih _ _ _ p.lift,Subst.grow_lift,Fields.grow,fieldGrade,l,grow_index h _ _ p]
+      ih _ _ _ p.lift,Subst.grow_lift,Fields.grow,childGrade,fieldGrade,l,grow_index h _ _ p]
     all_goals rfl
 
 theorem Family.grow_head (D : Family d) (a : Key d) :
@@ -80,15 +80,14 @@ theorem Family.grow_methods (D : Family d) :
         ((D.grow h).methods (n := n) (fun i =>
           (Subst.grow h s) (i.cast (by
             cases D with | mk _ _ _ ix _ _ _ _ more => cases ix <;> rfl))) (P.grow h) (cs.map g)) := by
-  have l : (D.grow h).live = D.live := by
+  have l : (D.grow h).scrut = D.scrut := by
     cases D with | mk _ _ _ i _ _ _ _ more => cases i <;> rfl
-  have q : (D.grow h).scrut = D.scrut := by rw [scrut,l]; rfl
   have mg := method_grow h D
   cases D with
   | mk key k a i u ct r live more =>
     cases i <;> refine ⟨Constructor.grow h,rfl,?_⟩ <;> intro cs s P p <;> induction cs with
     | nil =>
-      rw (config := {transparency := .default}) [methods,grow_result h _ _ p,methods,result_eq,q,grow_head]
+      rw (config := {transparency := .default}) [methods,grow_result h _ _ p,methods,result_eq,l,grow_head]
       rfl
     | cons c cs ih =>
       rw (config := {transparency := .default}) [methods,Term.grow_pi,Term.grow_weaken,ih,methods,mg,

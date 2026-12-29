@@ -38,7 +38,7 @@ def singleton : Bool :=
     | _ => false
 
 def modesOK : Bool := decide (D.rules.map (fun r => r.slot.2)).Nodup
-def erasedOK : Bool := D.rules.all fun r => r.slot.2 || D.singleton
+def erasedOK : Bool := D.rules.all fun r => r.slot.2 != .zero || D.singleton
 
 /-- Check after opening the parameters. Even erased fields count towards
 the universe bound. -/
@@ -198,10 +198,10 @@ theorem selected_type (ok : ds.load = true) {j : Fin d} {r : Rule d}
   exact entry ok (key := r.key) (List.mem_flatMap.mpr ⟨_,mem,row⟩)
 
 theorem erased (h : ds.admit = true) {D : Family d} (p : D ∈ ds)
-    {r : Rule d} (hr : r ∈ D.rules) (e : r.slot.2 = false) :
+    {r : Rule d} (hr : r ∈ D.rules) (e : r.slot.2 = .zero) :
     ∃ key ix, D.ctors = [⟨key, .result ix⟩] := by
   have ok := List.all_eq_true.mp (constraints h p).2.1 r hr
-  simp only [e, Bool.false_or, Family.singleton] at ok
+  simp [e, Family.singleton] at ok
   split at ok <;> try contradiction
   exact ⟨_, _, by assumption⟩
 

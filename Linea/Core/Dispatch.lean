@@ -38,7 +38,7 @@ def supply (D : Family d) {k} (recursor method : Term (d+n)) (env : Subst (d+k) 
     supply D (k := k+1) recursor (.app (D.fieldGrade q) method x) (Slot.cons x env) rest xs
   | .child q i rest, (_,x) :: xs =>
     let answer := Term.app D.scrut (i.applyTo recursor env) x
-    supply D (k := k+1) recursor (.app (D.fieldGrade q) (.app .zero method x) answer)
+    supply D (k := k+1) recursor (.app (D.fieldGrade q) (.app (D.childGrade q) method x) answer)
       (Slot.cons x env) rest xs
   | _, _ => method
 
