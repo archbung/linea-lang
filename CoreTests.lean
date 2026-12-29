@@ -1,3 +1,4 @@
+import CoreTests.Diagnostics
 import CoreTests.PreludeEquations
 import CoreTests.PreludeConversion
 import CoreTests.Data

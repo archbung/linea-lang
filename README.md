@@ -147,6 +147,45 @@ establish attainability and minimality for a fixed scanned body.
 The correspondence between source and generated terms is tested.
 Completeness of inference remains open.
 
+## Read a diagnostic
+
+Run `lake exe surface --prelude examples/capture.linea`. This client
+passes a linear input to a constructor whose field can be reused.
+
+```text
+examples/capture.linea:2:18: error[usage] a reusable argument cannot capture linear binder 'x'
+  | bad x = MkUr Nat x
+  |                  ^
+examples/capture.linea:2:5: note bound here
+```
+
+The caller needs to provide an unrestricted input to make this definition
+valid. By contrast, `examples/wrong-argument.linea` passes On to Succ.
+That failure points at On and reports `expected Nat, found Bit`.
+
+[Source spans](Linea/Surface/Diagnostic.lean) count lines and Unicode
+scalar columns from one. CR, LF and CRLF each start one new line. A tab
+is one column and appears as a space. Excerpts show the original line.
+Wide or combining characters in comments can affect terminal alignment.
+The caret marks the relevant token or the head of a longer expression.
+Related notes identify a signature, binder or previous declaration.
+In a displayed type, `X#1` and `X#2` distinguish two binders both named
+X by their positions from the outside. These labels are diagnostic output.
+Try `lake exe surface --prelude examples/exhausted.linea` to see the
+separate inconclusive result for a length that exceeds the search budget.
+
+The Lean parser reports a `Diagnostic` with category, site, message and
+optional related site. Surface checking returns `Error.invalid` with that
+detail or `Error.exhausted` with a location. Syntax, scope and declaration
+failures can occur before Core checking. After a negative Core decision,
+[the explanation pass](Linea/Surface/Explain.lean) uses the same inference
+rules and usage scanner to localize type and usage failures. It respects
+erased arguments and shared alternatives. An expanded definition is
+reported at its reference. Diagnostics can fall back to a broader message
+if no more specific source premise is available. The checker decides the
+verdict independently. [Regression cases](CoreTests/Diagnostics.lean) and
+[CLI tests](CliTests.lean) exercise the reported sites and output.
+
 ## How does a variable survive substitution?
 
 [Term](Linea/Core/Syntax.lean) has five forms. Variables are indices,

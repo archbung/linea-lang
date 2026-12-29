@@ -6,7 +6,7 @@ local instance : BEq String := ⟨fun a b => decide (a = b)⟩
 
 private def invalid (s : String) (reason : Option String := none) : Bool :=
   match load s with
-  | .error (.invalid msg) => reason.all (· == msg)
+  | .error (.invalid msg) => reason.all (· == msg.message)
   | _ => false
 
 #guard (load ("data : (%0 A : Type) -> %1 A -> A\ndata A where = where\n" ++
@@ -25,7 +25,7 @@ private def both := nat ++ vec ++
     (src.checkBytes "zs : Vec Nat Zero\nzs = xs".toUTF8).toOption.isSome
   | _ => false
 #guard invalid (both ++ "xs : Vec Nat Zero\nxs = Nil Nat")
-  "xs: ambiguous constructor 'Nil', qualify it"
+  "ambiguous constructor 'Nil', use Vec.Nil or List.Nil"
 #guard invalid (both ++ "Nil : Nat\nNil = Zero")
 #guard invalid (nat ++ vec ++ "xs : Vec Nat (Succ Zero)\nxs = Nil Nat")
 #guard invalid (vec ++ nat)
@@ -61,9 +61,9 @@ private def both := nat ++ vec ++
       | _ => false)
   | _ => false
 #guard invalid (nat ++ "x : Nat\nx = Nat.elim0")
-  "x: 'Nat.elim0' requires exactly one fieldless constructor"
+  "'Nat.elim0' requires exactly one fieldless constructor"
 #guard match load nat 0 with
-  | .error .exhausted => true
+  | .error (.exhausted _) => true
   | _ => false
 
 end DataTests

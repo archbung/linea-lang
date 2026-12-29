@@ -1,0 +1,3 @@
+data Coin : Type where
+  Heads : Coin
+  Heads : Coin

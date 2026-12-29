@@ -26,12 +26,34 @@ def main : IO Unit := do
   check #["examples/data.linea"] 0
     "admitted Empty\nadmitted Nat\nadmitted Vec\nchecked singleton\n" "" "surface"
   check #["examples/invalid-data.linea"] 1 ""
-    "bad: 'Empty.elim0' requires exactly one fieldless constructor\n" "surface"
+    ("examples/invalid-data.linea:4:7: error[scope] 'Empty.elim0' requires exactly one fieldless constructor\n" ++
+     "  | bad = Empty.elim0\n  |       ^^^^^^^^^^^\n" ++
+     "examples/invalid-data.linea:3:7: note signature declared here\n") "surface"
   check #["--prelude","examples/prelude.linea"] 0 "checked twoBits\nchecked oneBit\n" "" "surface"
   check #["--prelude","examples/wrong-index.linea"] 1 ""
-    "bad: Core rejected the type or usage\n" "surface"
+    ("examples/wrong-index.linea:2:7: error[type] expected Vec Bit Zero, found Vec Bit (Succ Zero)\n" ++
+     "  | bad = singleton Bit Off\n  |       ^^^^^^^^^\n" ++
+     "examples/wrong-index.linea:1:7: note signature declared here\n") "surface"
+  check #["examples/bad-syntax.linea"] 1 ""
+    ("examples/bad-syntax.linea:1:7: error[syntax] a graded domain needs an arrow\n" ++
+     "  | bad : %1 Nat\n  |       ^^\n") "surface"
+  check #["examples/bad-declaration.linea"] 1 ""
+    ("examples/bad-declaration.linea:3:3: error[declaration] duplicate constructor 'Heads'\n" ++
+     "  |   Heads : Coin\n  |   ^^^^^\n" ++
+     "examples/bad-declaration.linea:2:3: note first declared here\n") "surface"
+  check #["--prelude","examples/wrong-argument.linea"] 1 ""
+    ("examples/wrong-argument.linea:2:12: error[type] expected Nat, found Bit\n" ++
+     "  | bad = Succ On\n  |            ^^\n" ++
+     "examples/wrong-argument.linea:1:7: note signature declared here\n") "surface"
+  check #["--prelude","examples/capture.linea"] 1 ""
+    ("examples/capture.linea:2:18: error[usage] a reusable argument cannot capture linear binder 'x'\n" ++
+     "  | bad x = MkUr Nat x\n  |                  ^\n" ++
+     "examples/capture.linea:2:5: note bound here\n") "surface"
   check #["--prelude"] 2 "" "usage: surface [--prelude] FILE\n" "surface"
   check #["Prelude.linea"] 0
     ("admitted Empty\nadmitted Unit\nadmitted Bit\nadmitted Nat\nadmitted Sigma\nadmitted Id\n" ++
      "admitted Ur\nadmitted List\nadmitted Vec\nadmitted Fin\nadmitted Tree\n" ++
      "checked Pair\nchecked mkPair\nchecked dup\nchecked singleton\nchecked one\n") "" "surface"
+  check #["--prelude","examples/exhausted.linea"] 2 ""
+    ("examples/exhausted.linea:26:6: inconclusive: normalization fuel exhausted\n" ++
+     "  | xs = Vec.Nil Nat\n  |      ^^^^^^^\n") "surface"
