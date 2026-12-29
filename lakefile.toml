@@ -1,5 +1,5 @@
 name = "linea-core"
-defaultTargets = ["Linea", "core", "surface", "cliTests"]
+defaultTargets = ["Linea", "Standard", "core", "surface", "cliTests"]
 testDriver = "CoreTests"
 
 [leanOptions]
@@ -8,6 +8,16 @@ warningAsError = true
 [[lean_lib]]
 name = "Linea"
 roots = ["Linea.Core", "Linea.Surface"]
+
+[[input_file]]
+name = "preludeSource"
+path = "Prelude.linea"
+text = true
+
+[[lean_lib]]
+name = "Standard"
+roots = ["Linea.Library"]
+needs = ["preludeSource"]
 
 [[lean_lib]]
 name = "CoreTests"

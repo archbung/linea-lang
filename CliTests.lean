@@ -22,8 +22,16 @@ def main : IO Unit := do
   check #["other"] 2 "" "usage: core [shared|missing]\n"
   check #["shared", "missing"] 2 "" "usage: core [shared|missing]\n"
   check #["examples/binders.linea"] 0 "checked id\nchecked apply\nchecked example\nchecked direct\n" "" "surface"
-  check #[] 2 "" "usage: surface FILE\n" "surface"
+  check #[] 2 "" "usage: surface [--prelude] FILE\n" "surface"
   check #["examples/data.linea"] 0
     "admitted Empty\nadmitted Nat\nadmitted Vec\nchecked singleton\n" "" "surface"
   check #["examples/invalid-data.linea"] 1 ""
     "bad: 'Empty.elim0' requires exactly one fieldless constructor\n" "surface"
+  check #["--prelude","examples/prelude.linea"] 0 "checked twoBits\nchecked oneBit\n" "" "surface"
+  check #["--prelude","examples/wrong-index.linea"] 1 ""
+    "bad: Core rejected the type or usage\n" "surface"
+  check #["--prelude"] 2 "" "usage: surface [--prelude] FILE\n" "surface"
+  check #["Prelude.linea"] 0
+    ("admitted Empty\nadmitted Unit\nadmitted Bit\nadmitted Nat\nadmitted Sigma\nadmitted Id\n" ++
+     "admitted Ur\nadmitted List\nadmitted Vec\nadmitted Fin\nadmitted Tree\n" ++
+     "checked Pair\nchecked mkPair\nchecked dup\nchecked singleton\nchecked one\n") "" "surface"

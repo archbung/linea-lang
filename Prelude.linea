@@ -1,0 +1,53 @@
+data Empty : Type where
+
+data Unit : Type where
+  Star : Unit
+
+data Bit : Type where
+  Off : Bit
+  On  : Bit
+
+data Nat : Type where
+  Zero : Nat
+  Succ : %1 Nat -> Nat
+
+data Sigma (%0 A : Type) (%0 B : %0 A -> Type) : Type where
+  Pack : (%1 x : A) -> %1 B x -> Sigma A B
+
+data Id (%0 A : Type) (%0 x : A) : %0 A -> Type where
+  Refl : Id A x x
+
+-- Consume the wrapper once to obtain a reusable payload.
+data Ur (%0 A : Type) : Type where
+  MkUr : %w A -> Ur A
+
+data List (%0 A : Type) : Type where
+  Nil  : List A
+  Cons : %1 A -> %1 List A -> List A
+
+data Vec (%0 A : Type) : %0 Nat -> Type where
+  Nil  : Vec A Zero
+  Cons : (%0 n : Nat) -> %1 A -> %1 Vec A n -> Vec A (Succ n)
+
+data Fin : %0 Nat -> Type where
+  FZero : (%0 n : Nat) -> Fin (Succ n)
+  FSucc : (%0 n : Nat) -> %1 Fin n -> Fin (Succ n)
+
+data Tree (%0 A : Type) : %0 Nat -> Type where
+  Tip  : (%0 n : Nat) -> %1 A -> Tree A n
+  Fork : (%0 n : Nat) -> %1 Tree A n -> %1 Tree A n -> Tree A (Succ n)
+
+Pair : (%0 A : Type) -> (%0 B : Type) -> Type
+Pair A B = Sigma A (\x -> B)
+
+mkPair : (%0 A : Type) -> (%0 B : Type) -> %1 A -> %1 B -> Pair A B
+mkPair A B x y = Pack A (\z -> B) x y
+
+dup : (%0 A : Type) -> %1 Ur A -> Pair A A
+dup A u = Ur.elim A (\v -> Pair A A) (\x -> mkPair A A x x) u
+
+singleton : (%0 A : Type) -> %1 A -> Vec A (Succ Zero)
+singleton A x = Vec.Cons A Zero x (Vec.Nil A)
+
+one : Vec Nat (Succ Zero)
+one = singleton Nat Zero
