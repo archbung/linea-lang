@@ -280,6 +280,17 @@ Annotations use [scoped terms](Linea/Core/Scope.lean) with the whole
 table allocated and the indicated number of locals. Use `Key.term` to
 refer to a declaration underneath binders.
 
+To request every permitted mode, supply the first eliminator key and
+call [`Family.generate`](Linea/Core/Generate.lean) with the external
+names for the unrestricted and erased heads. It replaces the input's
+mode selection. Reserve two consecutive eliminator slots, or three for
+a single fieldless constructor. The generator fails if these slots do
+not fit. `Family.generated` proves the exact order, names and grades.
+The caller still checks allocation for collisions across the table.
+Explicit single-mode inputs can go directly to admission.
+[Examples](CoreTests/Generate.lean) include a renamed indexed singleton,
+an empty family and a constructor with one erased field.
+
 [Loading and admission](Linea/Core/Admission.lean) have different jobs.
 
 - `Library.load_iff` checks distinct names, the level order and formation
