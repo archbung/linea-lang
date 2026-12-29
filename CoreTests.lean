@@ -1,3 +1,4 @@
+import CoreTests.Certificate
 import Linea.Core
 import CoreTests.Conversion
 

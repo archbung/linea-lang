@@ -2,7 +2,7 @@
 
 Linea is an experimental programming language with quantitative dependent
 types. Its Lean library defines typing and decides resource usage for
-scoped terms. It generates and checks inductive families and computes
+scoped terms. It verifies finite typing certificates on open terms. It generates and checks inductive families and computes
 eliminator steps. The demo checks the sharing rule on two examples.
 There is no general parser or automatic type checker yet.
 
@@ -106,6 +106,35 @@ on every raw term. The scanner reads applications from the head outwards.
 cost. `Cost.sound` and `Use.principal` prove that inference succeeds with
 the least admissible budget whenever one exists. This establishes agreement
 with the usage rules independently of evaluation or preservation.
+
+## What does a certificate establish?
+
+[Certificate.verify](Linea/Core/Certificate.lean) checks the library, each
+local annotation over its predecessors, a typing plan at the proposed type
+and the original term's usage at the supplied allowance. A plan follows
+the syntax. At a conversion it gives the new type, a plan establishing that
+this type inhabits a universe and [two reduction paths](Linea/Core/Replay.lean)
+to the same term. Each address selects a grade-matched β or generated ι
+step. Paths can enter binders and stop before normal form.
+
+```lean
+import Linea.Core
+open Linea.Core Certificate
+
+-- One local x : U₀. The requested type reduces to U₀.
+def locals : Locals 0 1 := .push .empty (.univ 0)
+def target : Term (0+1) := .app .one (.lam .one (.univ 1) (.var 0)) (.univ 0)
+def plan : Plan 0 1 :=
+  .cast target ⟨[],[.beta]⟩ .atom (.app (.lam .atom .atom) .atom)
+#guard verify [] locals (.var 0) target (Budget.single 0) (.push .empty .atom) plan
+#guard !verify [] locals (.var 0) target (Budget.single 0) (.push .empty .atom) .atom
+```
+
+Both checks ask the same question. Only the first plan supplies the conversion.
+`Certificate.verify_iff` proves that a successful outline and plan exist
+exactly when the library passes admission and `Checks` holds. Completeness
+uses confluence to replace any conversion by a join. No normalization
+hypothesis is needed to check finite evidence.
 
 ## How does a declaration become a program?
 
