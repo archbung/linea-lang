@@ -1,3 +1,5 @@
+import CoreTests.Reads
+import CoreTests.Transport
 import CoreTests.Execution
 import CoreTests.Normalization
 import CoreTests.Reducibility
