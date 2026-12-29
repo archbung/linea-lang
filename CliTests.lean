@@ -60,6 +60,12 @@ def main : IO Unit := do
      "checked Pair\nchecked mkPair\nchecked dup\nchecked singleton\nchecked one\n" ++
      "checked foldNat\n") "" "surface"
   check #["--prelude","examples/fold-nat.linea"] 0 "checked add\n" "" "surface"
+  check #["--prelude","examples/choice.linea"] 0
+    ("checked Endo\nchecked Order\nchecked direct\nchecked passed\nchecked late\nchecked same\n") "" "surface"
+  check #["--prelude","examples/bare-selector.linea"] 1 ""
+    ("examples/bare-selector.linea:3:5: error[usage] incomplete shared eliminator or invalid usage\n" ++
+     "  | bad x f g b =\n  |     ^\n" ++
+     "examples/bare-selector.linea:2:7: note signature declared here\n") "surface"
   check #["--prelude","examples/exhausted.linea"] 2 ""
     ("examples/exhausted.linea:26:6: inconclusive: normalization fuel exhausted\n" ++
      "  | xs = Vec.Nil Nat\n  |      ^^^^^^^\n") "surface"

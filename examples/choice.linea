@@ -1,0 +1,27 @@
+-- Choose the order of two linear functions.
+Endo : Type
+Endo = %1 Bit -> Bit
+
+Order : Type
+Order = %1 Endo -> %1 Endo -> Endo
+
+direct : %1 Bit -> %1 Endo -> %1 Endo -> %1 Bit -> Bit
+direct x f g b = Bit.elim (\_ -> Bit) (f (g x)) (g (f x)) b
+
+-- Pass the selector to a caller after supplying both alternatives.
+passed : %1 Bit -> %1 Endo -> %1 Endo -> %1 Bit -> Bit
+passed x f g b =
+  (\select -> select b) (Bit.elim (\_ -> Bit) (f (g x)) (g (f x)))
+
+-- Choose a closed operator first, then give it the live inputs.
+late : %1 Bit -> %1 Endo -> %1 Endo -> %1 Bit -> Bit
+late x f g b =
+  (\compose -> compose f g x)
+    (Bit.elim (\_ -> Order) (\u v y -> u (v y)) (\u v y -> v (u y)) b)
+
+-- Only the bit is live in the proof.
+same : (%0 x : Bit) -> (%0 f : Endo) -> (%0 g : Endo) -> (%1 b : Bit) ->
+       Id Bit (direct x f g b) (late x f g b)
+same x f g b =
+  Bit.elim (\c -> Id Bit (direct x f g c) (late x f g c))
+    (Refl Bit (f (g x))) (Refl Bit (g (f x))) b
