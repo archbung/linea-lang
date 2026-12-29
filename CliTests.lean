@@ -66,6 +66,8 @@ def main : IO Unit := do
     ("examples/bare-selector.linea:3:5: error[usage] incomplete shared eliminator or invalid usage\n" ++
      "  | bad x f g b =\n  |     ^\n" ++
      "examples/bare-selector.linea:2:7: note signature declared here\n") "surface"
+  check #["--prelude","examples/mirror.linea"] 0
+    ("checked mirror\nchecked forkEq\nchecked twice\nchecked involution\nchecked checkedMirror\n") "" "surface"
   check #["--prelude","examples/exhausted.linea"] 2 ""
     ("examples/exhausted.linea:26:6: inconclusive: normalization fuel exhausted\n" ++
      "  | xs = Vec.Nil Nat\n  |      ^^^^^^^\n") "surface"

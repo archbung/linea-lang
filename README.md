@@ -77,6 +77,34 @@ another function. Passing the [bare selector](examples/bare-selector.linea)
 first fails usage checking. Its ordinary function type cannot express
 the shared allowance for the two arms.
 
+### Return a mirrored tree with a proof
+
+Run `lake exe surface --prelude examples/mirror.linea`. The
+[example](examples/mirror.linea) mirrors a tree of any depth and
+returns evidence that mirroring the result gives the original tree.
+
+```linea
+checkedMirror : (%0 A : Type) -> (%0 k : Nat) -> (%1 t : Tree A k) ->
+                Sigma (Tree A k) (\u -> Id (Tree A k) (mirror A k u) t)
+checkedMirror A k t =
+  Pack (Tree A k) (\u -> Id (Tree A k) (mirror A k u) t)
+    (mirror A k t) (involution A k t)
+```
+
+The tip and fork equations specify which function we mean. Returning
+the input unchanged would also be an involution, but fails the fork
+equation. At a fork the induction proof transports reflexivity along
+the two child equalities. Those proofs and the tip payload occur only
+in erased positions. A live induction would have to consume them.
+`involution` supplies the induction as the erased argument of `Id.elim0`.
+
+[Open tests](CoreTests/Mirror.lean) check the proof with an empty
+budget and the pair with one allowance for the tree.
+`Tests.Mirror.residuals` uses quantitative substitution and preservation.
+Given the open check, a typed substitution fixing declarations into a
+valid context and an allowance for the tree image, every finite reduct
+keeps that allowance and the substituted result type.
+
 ### Check the library from Lean
 
 For Lean clients, import [`Linea.Library`](Linea/Library.lean). Lake tracks
