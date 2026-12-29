@@ -114,13 +114,12 @@ private theorem gather (y : Term (d+n)) (ms : List (Term (d+n))) {v : Cost (d+n)
     exact ⟨e,by rw [List.forall_mem_cons]; exact ⟨g,l⟩⟩
 
 theorem methodBlock {ps ms : List (Term (d+n))} {P : Term (d+n)}
-    (hd : find ds D.elim.level = some D) (hp : ps.length = D.arity)
+    (hd : find ds D.elim.level = some D.rule) (hp : ps.length = D.arity)
     (hm : ms.length = D.ctors.length) (hf : f ∈ ms) :
     Running ds.signature (block D ps P ms) ∧ ∀ {a}, Demand ds.signature (block D ps P ms) a →
       Demand ds.signature f a ∧ (D.recursive = true → Reusable a) := by
   have choice : ds.signature.choice D.elim.level = D.group := by
-    unfold find at hd
-    simp [Library.signature,hd]
+    simp [Library.signature,hd,Family.rule]
   let b := Term.app .zero (many .zero D.elim.term ps) P
   have ordinary (e : D.group = none) :
       Running ds.signature b ∧ ∀ {a}, Demand ds.signature b a → Reusable a := by

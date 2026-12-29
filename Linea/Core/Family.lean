@@ -136,4 +136,16 @@ def entries : List (Key d × Term d) :=
     [(D.elim, D.eliminatorType)]
 
 end Family
+
+/-- A selected computation rule. The current block has one eliminator, so
+its key and scrutiny are determined by the owner. Keep the view separate
+from the allocated block and avoid storing a second copy of either field. -/
+structure Rule (d : Nat) where
+  owner : Family d
+
+abbrev Family.rule (D : Family d) : Rule d := ⟨D⟩
+abbrev Rule.key (r : Rule d) := r.owner.elim
+abbrev Rule.scrut (r : Rule d) := r.owner.scrut
+def Rule.entry (r : Rule d) := (r.key, r.owner.eliminatorType)
+
 end Linea.Core

@@ -47,6 +47,35 @@ end Family
 
 abbrev Library (d : Nat) := List (Family d)
 
+namespace Dispatch
+
+/-- Select by allocated level. Even before loading, the first matching
+head determines the rule for both method sharing and computation. -/
+def find (ds : Library d) (j : Fin d) : Option (Rule d) :=
+  (ds.find? (fun D => D.rule.key.level.val == j.val)).map Family.rule
+
+variable {ds es : Library d} {j : Fin d} {r : Rule d}
+
+theorem selected (h : find ds j = some r) :
+    r.owner ∈ ds ∧ r.key.level = j ∧ r.entry ∈ r.owner.entries := by
+  obtain ⟨D,hd,rfl⟩ := Option.map_eq_some_iff.mp h
+  have key := List.find?_some hd
+  exact ⟨List.mem_of_find?_eq_some hd,
+    Fin.ext (Nat.eq_of_beq_eq_true key),
+    List.mem_append_right _ (.head _)⟩
+
+theorem find_none : find ds j = none ↔
+    ∀ D ∈ ds, ¬ (D.rule.key.level.val == j.val) = true := by
+  simp only [find, Option.map_eq_none_iff, List.find?_eq_none]
+
+theorem find_append (ds es : Library d) (j : Fin d) :
+    find (ds ++ es) j = (find ds j).or (find es j) := by
+  unfold find
+  rw [List.find?_append]
+  cases ds.find? _ <;> rfl
+
+end Dispatch
+
 namespace Library
 variable (ds : Library d)
 
@@ -66,7 +95,7 @@ def types : Context d := fun i =>
 
 def signature : Signature d where
   types := ds.types
-  choice c := (ds.find? (fun D => D.elim.level.val == c.val)).bind Family.group
+  choice c := (Dispatch.find ds c).bind fun r => r.owner.group
 
 def sorted (Γ : Context d) (i : Fin d) : Bool :=
   Literal.inScope (earlier (k := 0) i.rev) (Γ i) &&
@@ -150,6 +179,13 @@ theorem entry (h : ds.load = true) {key : Key d} {t : Term d} (p : (key, t) ∈ 
     omega
   simp only [signature, types, pos, List.getElem?_eq_getElem hi, eq, Option.map_some,
     Option.getD_some]
+
+/-- The selected rule's own slot supplies its generated type. -/
+theorem selected_type (ok : ds.load = true) {j : Fin d} {r : Rule d}
+    (h : Dispatch.find ds j = some r) :
+    ds.signature.types (Slot.decl (n := 0) j) = r.entry.2 := by
+  obtain ⟨mem,rfl,row⟩ := Dispatch.selected h
+  exact entry ok (key := r.key) (List.mem_flatMap.mpr ⟨_,mem,row⟩)
 
 theorem erased (h : ds.admit = true) {D : Family d} (p : D ∈ ds) (e : D.live = false) :
     ∃ key ix, D.ctors = [⟨key, .result ix⟩] := by

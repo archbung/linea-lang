@@ -109,10 +109,9 @@ theorem iota (ok : ds.load = true) (e : step ds x = some t) :
     exact erasedSupply on method _ _ _ _
   | true =>
     have mem := List.mem_of_find?_eq_some hc
-    have sep := disjoint ok (List.mem_of_find?_eq_some hd)
+    have sep := disjoint ok (selected hd).1
       (.tail _ (List.mem_map_of_mem mem))
     have startEq : scan (n := n) ds.signature c.key.term = .run (.var (Slot.decl c.key.level)) := by
-      unfold find at sep
       simp [Key.term,scan,Slot.split_decl,start,Library.signature,sep]
     have run : Running (n := n) ds.signature c.key.term := by
       unfold Running; rw [startEq]; rfl

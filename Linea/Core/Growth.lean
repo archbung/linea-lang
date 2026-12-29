@@ -29,6 +29,8 @@ def Family.grow : Family d → Family e
   | ⟨a,k,p,some i,u,cs,r,l⟩ =>
     ⟨a.grow h,k,p.grow h,some (i.grow h),u,cs.map (Constructor.grow h),r.grow h,l⟩
 
+def Rule.grow (r : Rule d) : Rule e := (r.owner.grow h).rule
+
 def Library.grow (ds : Library d) : Library e := ds.map (Family.grow h)
 
 theorem Term.grow_app (q) (f x : Term (d+n)) :

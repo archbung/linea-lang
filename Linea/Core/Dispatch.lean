@@ -49,25 +49,31 @@ def arg (xs : Args k) (i : Nat) := (xs[i]?.map Prod.snd).getD (.univ 0)
 def parameters (k : Nat) (xs : Args (d+n)) : Subst (d+k) (d+n) :=
   Subst.ofLocals (Nat.le_refl d) (fun j => arg xs (k-1-j.val))
 
-def contract (D : Family d) (c : D.Ctor) (xs ys : Args (d+n)) : Term (d+n) :=
-  let recursor := applyArgs D.elim.term (xs.take (D.arity+1+D.ctors.length))
+def contract (r : Rule d) (c : r.owner.Ctor) (xs ys : Args (d+n)) : Term (d+n) :=
+  let D := r.owner
+  let recursor := applyArgs r.key.term (xs.take (D.arity+1+D.ctors.length))
   let choice := D.ctors.findIdx (fun a => a.key.level.val == c.key.level.val)
   let method := arg xs (D.arity+1+choice)
   supply D recursor method (parameters D.arity ys) c.fields (ys.drop D.arity)
+
+def pick (D : Family d) (j : Fin d) :=
+  D.ctors.find? (fun c => c.key.level.val == j.val)
+
+def fire (r : Rule d) (a : Fin d) (q : Grade) (xs ys : Args (d+n)) :=
+  match pick r.owner a with
+  | none => none
+  | some c =>
+    if q = r.scrut ∧ xs.map Prod.fst = elimGrades r.owner ∧ ys.map Prod.fst = ctorGrades r.owner c
+    then some (contract r c xs ys)
+    else none
 
 def step (ds : Library d) : Term (d+n) → Option (Term (d+n))
   | .app q f x =>
     match view (d := d) f [], view (d := d) x [] with
     | some (e, xs), some (a, ys) =>
-      match ds.find? (fun D => D.elim.level.val == e.val) with
+      match find ds e with
       | none => none
-      | some D =>
-        match D.ctors.find? (fun c => c.key.level.val == a.val) with
-        | none => none
-        | some c =>
-          if q = D.scrut ∧ xs.map Prod.fst = elimGrades D ∧ ys.map Prod.fst = ctorGrades D c
-          then some (contract D c xs ys)
-          else none
+      | some r => fire r a q xs ys
     | _, _ => none
   | _ => none
 
@@ -137,12 +143,12 @@ theorem supply_subst (D : Family d) (fs : Fields d b k) (r f : Term (d+n))
       congr 1
       exact extend_subst (s := s) a.2 env
 
-theorem contract_subst (p : Subst.Preserves (Nat.le_refl d) s) (D : Family d)
-    (c : D.Ctor) (xs ys : Args (d+n)) :
-    (contract D c xs ys).subst s = contract D c (replace s xs) (replace s ys) := by
-  unfold contract
+theorem contract_subst (p : Subst.Preserves (Nat.le_refl d) s) (r : Rule d)
+    (c : r.owner.Ctor) (xs ys : Args (d+n)) :
+    (contract r c xs ys).subst s = contract r c (replace s xs) (replace s ys) := by
+  dsimp only [contract]
   rw [supply_subst, apply_subst, arg_subst, parameters_subst p]
-  simp only [Key.term, Term.subst, p D.elim.level, replace, List.map_take, List.map_drop]
+  simp only [Key.term, Term.subst, p r.key.level, replace, List.map_take, List.map_drop]
   rfl
 
 /-- A successful root step survives any substitution that fixes the
@@ -157,6 +163,7 @@ theorem step_subst {ds : Library d} {t u : Term (d+n)}
     rename_i e xs a ys hf hx
     split at h <;> try contradiction
     rename_i D hd
+    rw [fire] at h
     split at h <;> try contradiction
     rename_i c hc
     split at h <;> try contradiction
@@ -167,7 +174,7 @@ theorem step_subst {ds : Library d} {t u : Term (d+n)}
     have vx := view_subst p x [] hx
     rw [show replace s [] = [] from rfl] at vf vx
     rw [vf, vx, contract_subst p]
-    simp only [hd, hc]
+    simp only [hd, fire, hc]
     have grades (zs : Args (d+n)) : (replace s zs).map Prod.fst = zs.map Prod.fst := by
       rw [replace, List.map_map]
       rfl
