@@ -1,0 +1,1 @@
+((\ (%0 x : Nat) -> Nat.Zero) %0 Bit.On) : Nat

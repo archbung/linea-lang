@@ -1,0 +1,7 @@
+-- Fold twice over the identity, then supply one as the linear seed.
+(((((Nat.elim %0 (\ (%0 n : Nat) -> (forall (%1 x : Nat) -> Nat)))
+    %w (\ (%1 x : Nat) -> x))
+    %w (\ (%0 k : Nat) -> (\ (%1 rec : (forall (%1 x : Nat) -> Nat)) ->
+          (\ (%1 seed : Nat) -> (Nat.Succ %1 (rec %1 seed))))))
+    %1 (Nat.Succ %1 (Nat.Succ %1 Nat.Zero)))
+    %1 (Nat.Succ %1 Nat.Zero)) : Nat

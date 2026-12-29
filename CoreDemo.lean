@@ -1,8 +1,36 @@
-import Linea.Core
+import Linea.Library
+import Linea.Explicit
 
-/-! Check one linear slot in two Bit branches. The first arm returns x.
-The second returns x or a constant. Only the branch budget is checked. -/
-open Linea.Core
+/-! Explicit Core requests and the two original branch-budget examples. -/
+open Linea.Core Linea.Explicit
+
+private def fail (status : UInt32) (msg : String) : IO UInt32 := do
+  IO.eprintln msg
+  return status
+
+private def usage := fail 2
+  "usage: core [shared|missing|check FILE [CHECK]|eval FILE [CHECK [EVAL]]]"
+
+private def file (path : String) (checkFuel : Nat) (evalFuel : Option Nat) : IO UInt32 := do
+  let .ok lib := Linea.Library.preludeFile | return ← fail 2 "cannot load prelude"
+  let bytes ← try IO.FS.readBinFile path catch _ => return ← fail 2 s!"cannot read {path}"
+  let req ← match Linea.Explicit.parse lib.env bytes with
+    | .ok req => pure req
+    | .error e => do
+      let stderr ← IO.getStderr
+      stderr.write (Linea.Surface.Error.render path bytes (.invalid e))
+      stderr.flush
+      return 1
+  match ← run lib.env req checkFuel evalFuel (pure ()) with
+  | .rejected => return ← fail 1 "rejected: expected type or usage check failed"
+  | .checkExhausted => return ← fail 2 "inconclusive: checker fuel exhausted"
+  | .evalExhausted => return ← fail 2 "inconclusive: evaluator fuel exhausted"
+  | .accepted => IO.println "accepted"
+  | .normal text number =>
+    match number with
+    | some k => IO.println k
+    | none => IO.println text
+  return 0
 
 private def report (second : Grade) : IO UInt32 := do
   if Grade.join .one second ≤ .one then
@@ -19,6 +47,13 @@ def main (args : List String) : IO UInt32 := do
     return 0
   | ["shared"] => report .one
   | ["missing"] => report .zero
-  | _ =>
-    IO.eprintln "usage: core [shared|missing]"
-    return 2
+  | ["check",path] => file path 128 none
+  | ["eval",path] => file path 128 (some 128)
+  | ["check",path,c] | ["eval",path,c] =>
+    let some fuel := decimal c | return ← usage
+    file path fuel (if args.head? = some "eval" then some 128 else none)
+  | ["eval",path,c,e] =>
+    let some checkFuel := decimal c | return ← usage
+    let some evalFuel := decimal e | return ← usage
+    file path checkFuel (some evalFuel)
+  | _ => usage

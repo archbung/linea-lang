@@ -6,6 +6,74 @@ finite typing certificates and checks open terms with bounded search.
 The demo checks the sharing rule on two examples. A small surface
 checker accepts data declarations and signed definitions with explicit arguments.
 
+## Check and evaluate explicit Core
+
+Run a fold that adds one and two. Its base is the identity on Nat and
+its step composes successor with the previous function.
+
+```sh
+lake exe core check examples/add.core
+lake exe core eval examples/add.core
+```
+
+The commands print `accepted` and `3`, respectively. The
+[file](examples/add.core) supplies every application grade, including
+the erased motive. A smaller input is
+
+```text
+((\ (%1 x : Nat) -> x) %1 Nat.Zero) : Nat
+```
+
+Write one closed term and its expected type separated by `:`.
+Use the declarations of [Prelude.linea](Prelude.linea), including
+qualified names such as `Vec.Nil`. Expand signed definitions such
+as foldNat yourself. There are no free locals, so the supplied local
+budget is empty. The syntax has five forms.
+
+| Form | Example |
+| --- | --- |
+| Bound variable or declaration | `x`, `Nat.Succ` |
+| Universe with decimal level | `Type 0` |
+| Dependent function type | `(forall (%0 A : Type 0) -> A)` |
+| Lambda | `(\ (%w x : Nat) -> x)` |
+| Application | `(Nat.Succ %1 Nat.Zero)` |
+
+Use %0, %1 or %w at every binder and application. Compound terms
+require parentheses. Names use the surface identifier syntax with
+the nearest binder taking precedence in its body. Each binder needs
+a name. The parser accepts the same comments as surface files.
+The [printer](Linea/Explicit.lean) numbers binders from x0 outwards
+and preserves levels and grades.
+
+Use `core check FILE [CHECK]` or `core eval FILE [CHECK [EVAL]]`.
+Both decimal fuel limits default to 128. CHECK applies separately
+to each conversion search. EVAL bounds the final source search.
+Generated dispatch takes priority. Otherwise the normalizer visits
+the left and right children before β, including annotations, bodies
+and erased arguments. Each contraction takes one probe and confirming
+normality takes one more. The addition example needs 11 evaluator
+probes. A normal input needs one.
+
+On success (exit 0), evaluation prints the decoded decimal numeral
+when the result is a grade-one successor spine ending at Nat.Zero,
+or the explicit normal form otherwise. Syntax and scope errors include
+locations. Those errors and rejected judgments exit 1. Exit 2 reports
+invalid command arguments, an input or setup failure, or inconclusive
+search naming the exhausted phase. A larger bound may settle a request.
+
+The [evaluator](Linea/Core/Evaluate.lean) requires the full accepted
+judgment, including payment. Both [bad usage](examples/bad-use.core)
+and [bad typing](examples/bad-type.core) could reduce to zero as raw
+terms. Neither enters evaluation. Checking itself can run conversion.
+Every returned Evaluation contains a reduction path, normality and a
+check at the original expected type and allowance, also for open Lean
+clients. Evaluation.number identifies the exact numeral given the two
+constructor slots and a successful decode. Search is bounded for all
+inputs. [Strong normalization](#what-terminates-in-an-admitted-library)
+does not supply a fixed fuel bound. Erased execution remains separate.
+[Tests](CoreTests/Execution.lean) cover parsing, name resolution,
+printing and command routing. The proofs start at scoped Core terms.
+
 ## Use the standard library
 
 [Prelude.linea](Prelude.linea) declares Empty, Unit, Bit, Nat, Sigma,
@@ -798,8 +866,8 @@ lake exe cliTests
 
 The demo prints `shared: true` and `missing: false`. Run
 `lake exe core shared` for acceptance (exit 0) or
-`lake exe core missing` for rejection (exit 1). Other arguments
-give usage information (exit 2).
+`lake exe core missing` for rejection (exit 1). See also
+[explicit Core](#check-and-evaluate-explicit-core).
 
 [Tests](CoreTests.lean) cover capture, simultaneous substitution, declaration
 ordering, scope extension, all 27 grade combinations, typed branch and field

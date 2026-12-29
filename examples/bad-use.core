@@ -1,0 +1,1 @@
+((\ (%1 x : Nat) -> Nat.Zero) %1 Nat.Zero) : Nat
