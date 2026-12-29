@@ -7,7 +7,7 @@ warningAsError = true
 
 [[lean_lib]]
 name = "Linea"
-roots = ["Linea.Core", "Linea.Surface"]
+roots = ["Linea.Core", "Linea.Surface", "Linea.Explicit"]
 
 [[input_file]]
 name = "preludeSource"
@@ -34,9 +34,14 @@ name = "sortSource"
 path = "examples/sort.linea"
 text = true
 
+[[input_file]]
+name = "addSource"
+path = "examples/add.core"
+text = true
+
 [[lean_lib]]
 name = "CoreTests"
-needs = ["choiceSource", "mirrorSource", "sortSource"]
+needs = ["choiceSource", "mirrorSource", "sortSource", "addSource"]
 
 [[lean_exe]]
 name = "core"

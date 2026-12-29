@@ -19,8 +19,15 @@ def main : IO Unit := do
   check #[] 0 "shared: true\nmissing: false\n" ""
   check #["shared"] 0 "accepted\n" ""
   check #["missing"] 1 "rejected\n" ""
-  check #["other"] 2 "" "usage: core [shared|missing]\n"
-  check #["shared", "missing"] 2 "" "usage: core [shared|missing]\n"
+  check #["other"] 2 "" "usage: core [shared|missing|check FILE [CHECK]|eval FILE [CHECK [EVAL]]]\n"
+  check #["shared", "missing"] 2 "" "usage: core [shared|missing|check FILE [CHECK]|eval FILE [CHECK [EVAL]]]\n"
+  check #["check","examples/add.core"] 0 "accepted\n" ""
+  check #["eval","examples/add.core"] 0 "3\n" ""
+  check #["eval","examples/add.core","128","10"] 2 "" "inconclusive: evaluator fuel exhausted\n"
+  check #["eval","examples/add.core","128","11"] 0 "3\n" ""
+  check #["eval","examples/add.core","0"] 2 "" "inconclusive: checker fuel exhausted\n"
+  for path in ["examples/bad-use.core","examples/bad-type.core"] do
+    check #["eval",path] 1 "" "rejected: expected type or usage check failed\n"
   check #["examples/binders.linea"] 0 "checked id\nchecked apply\nchecked example\nchecked direct\n" "" "surface"
   check #[] 2 "" "usage: surface [--prelude] FILE\n" "surface"
   check #["examples/data.linea"] 0
