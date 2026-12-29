@@ -125,17 +125,27 @@ inductive Report where
   | normal (text : String) (number : Option Nat)
   deriving DecidableEq
 
-/-- Check-only mode has no evaluation fuel. The entry action makes the
-execution boundary observable even when the evaluator exhausts. -/
+inductive Mode where
+  | check
+  | eval (fuel : Option Nat)
+
+/-- Omit a limit to use the total operation for that phase. The entry
+action runs only for evaluation and only after the full judgment holds. -/
 def run {M : Type → Type} [Monad M] (env : Environment d) (r : Request d)
-    (checkFuel : Nat) (evalFuel : Option Nat) (enter : M Unit) : M Report := do
-  match Checker.tryCheck env.library checkFuel .empty r.term r.expected Budget.empty with
+    (checkFuel : Option Nat) (mode : Mode) (enter : M Unit) : M Report := do
+  let decision := match checkFuel with
+    | none => some (Checker.check env.library .empty r.term r.expected Budget.empty)
+    | some fuel => Checker.tryCheck env.library fuel .empty r.term r.expected Budget.empty
+  match decision with
   | none => return .checkExhausted
   | some (.isFalse _) => return .rejected
   | some (.isTrue ok) =>
-    let some fuel := evalFuel | return .accepted
+    let .eval limit := mode | return .accepted
     enter
-    let some answer := Checker.evaluate fuel ok | return .evalExhausted
+    let result := match limit with
+      | none => some (Checker.evaluateTotal ok)
+      | some fuel => Checker.evaluate fuel ok
+    let some answer := result | return .evalExhausted
     return .normal (render env (n := 0) answer.value) (decode env answer.value)
 
 end Linea.Explicit

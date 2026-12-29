@@ -1,6 +1,9 @@
 import CoreTests.Reads
 import CoreTests.Transport
 import CoreTests.Execution
+import CoreTests.Agreement
+import CoreTests.Numerals
+import CoreTests.Total
 import CoreTests.Normalization
 import CoreTests.Reducibility
 import CoreTests.PartialEliminator
