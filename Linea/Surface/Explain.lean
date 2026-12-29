@@ -13,21 +13,34 @@ private def mark : Grade → String
   | .one => "%1"
   | .many => "%w"
 
-private def showTerm (global : Fin d → String) {n : Nat} (names : List String)
+def globalName (ds : Library d) (names : List (String × Nat)) (i : Fin d) : String :=
+  let name := (ds.entries[i.val]?.map fun p => p.1.name).getD i.val
+  ((names.find? fun p => p.2 == name).map Prod.fst).getD s!"#{i.val}"
+
+-- Number shadowed locals from the outside to keep them distinct from
+-- one another and from global constants with the same spelling.
+private def localName (global : Fin d → String) (names : List String) (i : Fin n) : String := Id.run do
+  let some x := names[i.val]? | return s!"#{n-i.val}"
+  return if (names.filter fun y => decide (y = x)).length > 1 ||
+      (List.finRange d).any fun j => decide (global j = x) then
+    s!"{x}#{n-i.val}"
+  else x
+
+def showTerm (global : Fin d → String) {n : Nat} (names : List String)
     (t : Term (d+n)) (nested := false) : String :=
   let wrap := fun (s : String) => if nested then "(" ++ s ++ ")" else s
   match t with
-  | .var i => Slot.split (fun j => names[j.val]?.getD s!"#{j.val}") global i
+  | .var i => Slot.split (localName global names) global i
   | .univ 0 => "Type"
   | .univ i => s!"Type {i}"
   | .app _ f x =>
     wrap (showTerm global names f false ++ " " ++ showTerm global names x true)
   | .pi q a b =>
-    let x := s!"x{n}"
+    let x := s!"#{n+1}"
     wrap (s!"({mark q} {x} : {showTerm global names a false}) -> " ++
       showTerm global (n := n+1) (x :: names) b false)
   | .lam q a b =>
-    let x := s!"x{n}"
+    let x := s!"#{n+1}"
     wrap (s!"\\({mark q} {x} : {showTerm global names a false}) -> " ++
       showTerm global (n := n+1) (x :: names) b false)
 termination_by sizeOf t
@@ -86,8 +99,13 @@ private def cause (s : Signature d) {n : Nat} (x : Token) (q : Grade)
   | .lam _ _ _ b, .lam _ _ body => cause s (n := n+1) x q slot.succ b body
   | .app f a, .app r fn arg =>
     match Usage.scan s fn with
-    | .collecting .. =>
-      if q == .zero then report src.site s!"erased binder '{x.text}' is used in a live alternative"
+    | .collecting _ arms =>
+      -- A single arm may already exceed the allowance. Explain that
+      -- before blaming a disagreement introduced by the join.
+      if ((Usage.scan s arg).out.infer).any (fun u => !(decide (u slot ≤ q)) && u slot != .zero)
+        then cause s x q slot a arg
+      else if arms.infer.any (fun u => !(decide (u slot ≤ q)) && u slot != .zero)
+        then cause s x q slot f fn
       else report src.site s!"use linear binder '{x.text}' exactly once in each alternative"
     | _ =>
       if r == .zero || !live arg then cause s x q slot f fn
@@ -126,9 +144,7 @@ def explain (ds : Library d) (names : List (String × Nat)) (fuel : Nat)
   let generic := Diagnostic.mk .typing src.site "Core rejected this type" note
   if admitted : ds.admit = true then
     let ok := Library.loaded admitted
-    let global := fun (i : Fin d) =>
-      let name := (ds.entries[i.val]?.map fun p => p.1.name).getD i.val
-      ((names.find? fun p => p.2 == name).map Prod.fst).getD s!"#{i.val}"
+    let global := globalName ds names
     let m : Checker.Method ds Option := fun term _ _ => Checker.search ds term fuel
     let v : Checker.Valid ds .empty := trivial
     let some ty := Checker.infer m ok v a | return generic

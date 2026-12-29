@@ -43,8 +43,11 @@ private def normal (site : Span) (env : Environment d) (a : Term (d+n)) : Except
   return r.val
 
 private def sortLevel (site : Span) (env : Environment d) (a : Term (d+n)) : Except Error Nat := do
-  let .univ i ← normal site env a | throw (failure .typing site "expected a type")
-  return i
+  match ← normal site env a with
+  | .univ i => return i
+  | actual =>
+    let ty := showTerm (globalName env.library env.names) [] actual
+    throw (failure .typing site s!"expected a type, found a term of type {ty}")
 
 /-- In a live body, the newest slot has the least demand allowed by
 the scanner. Applications and shared alternatives are charged by Core. -/
@@ -128,7 +131,10 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
         pure (some (← elaborate env ctx arg none []))
       else pure none
     let (fn,ty) ← elaborate env ctx f expected (supplied.map Prod.snd :: pending)
-    let .pi q a b ← normal f.site env ty | throw (failure .typing f.site "expected a function in application")
+    let actual ← normal f.site env ty
+    let .pi q a b := actual | do
+      let ty := showTerm (globalName env.library env.names) [] actual
+      throw (failure .typing f.site s!"expected a function, found {ty}")
     let (v,_) ← match supplied with
       | some p => pure p
       | none => elaborate env ctx arg (some a) []

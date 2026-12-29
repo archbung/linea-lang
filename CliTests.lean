@@ -54,3 +54,6 @@ def main : IO Unit := do
     ("admitted Empty\nadmitted Unit\nadmitted Bit\nadmitted Nat\nadmitted Sigma\nadmitted Id\n" ++
      "admitted Ur\nadmitted List\nadmitted Vec\nadmitted Fin\nadmitted Tree\n" ++
      "checked Pair\nchecked mkPair\nchecked dup\nchecked singleton\nchecked one\n") "" "surface"
+  check #["--prelude","examples/exhausted.linea"] 2 ""
+    ("examples/exhausted.linea:26:6: inconclusive: normalization fuel exhausted\n" ++
+     "  | xs = Vec.Nil Nat\n  |      ^^^^^^^\n") "surface"

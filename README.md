@@ -169,6 +169,10 @@ is one column and appears as a space. Excerpts show the original line.
 Wide or combining characters in comments can affect terminal alignment.
 The caret marks the relevant token or the head of a longer expression.
 Related notes identify a signature, binder or previous declaration.
+In a displayed type, `X#1` and `X#2` distinguish two binders both named
+X by their positions from the outside. These labels are diagnostic output.
+Try `lake exe surface --prelude examples/exhausted.linea` to see the
+separate inconclusive result for a length that exceeds the search budget.
 
 The Lean parser reports a `Diagnostic` with category, site, message and
 optional related site. Surface checking returns `Error.invalid` with that

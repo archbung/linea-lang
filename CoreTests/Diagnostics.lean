@@ -70,4 +70,18 @@ private def continued := "bad : Nat\r\nbad = Succ\r\n  {- λ {-x-} -} Vec.Missin
   | .error (.invalid d) => decide (d.category = .scope ∧ d.site.line = 3)
   | _ => false
 
+-- Use binder positions to disambiguate identical spellings.
+#guard reports "bad : (%0 A : Type) -> (%0 B : Type) -> %1 B -> A\nbad X X y = y"
+  .typing 2 13 1 "expected X#1, found X#2" (some (⟨1,7,1⟩,"signature declared here"))
+#guard reports "bad : (%0 A : Type) -> %1 Nat -> A\nbad Nat x = x"
+  .typing 2 13 1 "expected Nat#1, found Nat" (some (⟨1,7,1⟩,"signature declared here"))
+#guard reports "bad : %1 Nat -> Nat\nbad x = Succ () x" .grammar 2 15 1 "expected expression"
+#guard reports "bad : Nat\nbad = (-> Nat)" .grammar 2 8 2 "expected expression"
+#guard reports "bad : On\nbad = On" .typing 1 7 2 "expected a type, found a term of type Bit"
+#guard reports "bad : Bit\nbad = On Zero" .typing 2 7 2 "expected a function, found Bit"
+  (some (⟨1,7,3⟩,"signature declared here"))
+#guard reports ("bad : %1 Nat -> Ur Nat\n" ++
+    "bad x = Bit.elim (\\_ -> Ur Nat) (MkUr Nat x) (MkUr Nat x) On")
+  .usage 2 56 1 "a reusable argument cannot capture linear binder 'x'" binder
+
 end DiagnosticTests

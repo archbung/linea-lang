@@ -1,0 +1,26 @@
+step : %1 Nat -> Nat
+step n = n
+
+step2 : %1 Nat -> Nat
+step2 n = step (step n)
+
+step4 : %1 Nat -> Nat
+step4 n = step2 (step2 n)
+
+step8 : %1 Nat -> Nat
+step8 n = step4 (step4 n)
+
+step16 : %1 Nat -> Nat
+step16 n = step8 (step8 n)
+
+step32 : %1 Nat -> Nat
+step32 n = step16 (step16 n)
+
+step64 : %1 Nat -> Nat
+step64 n = step32 (step32 n)
+
+step128 : %1 Nat -> Nat
+step128 n = step64 (step64 n)
+
+xs : Vec Nat (step128 Zero)
+xs = Vec.Nil Nat

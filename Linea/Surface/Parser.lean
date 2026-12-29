@@ -200,7 +200,9 @@ private def expression : Nat → Parser Expr
         head := some (match head with
           | none => atom
           | some f => .app f atom)
-    let some a := head | throw (missing "expected expression")
+    let some a := head | do
+      let t :: _ ← get | throw (missing "expected expression")
+      throw (problem t.site "expected expression")
     if (← peek) == some "->" then
       expect "->"
       return .pi (start ts) none (q.getD .many) a (← expression n)
