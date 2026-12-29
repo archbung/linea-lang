@@ -5,6 +5,7 @@ import CoreTests.PreludeEquations
 import CoreTests.PreludeConversion
 import CoreTests.Data
 import CoreTests.Generate
+import CoreTests.BoundedCodes
 import CoreTests.Unrestricted
 import CoreTests.Shared
 import CoreTests.Surface

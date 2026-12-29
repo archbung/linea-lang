@@ -618,6 +618,27 @@ of that family. Its [argument grades](Linea/Core/Shape.lean) match in order,
 including erased parameters. Changing a linear child to ω breaks this
 condition. The theorem does not produce a normal form.
 
+## How can a size bound preserve the child?
+
+The optional [bounded codes](Linea/Core/BoundedCodes.lean) study a
+fragment of indexed data. A value stores its constructor tag, fields
+and exact node count. A child in a parent of size `k` must have size
+`m < k`. [`children_iff`](Linea/Core/BoundedCodes/Size.lean) proves
+that the very same value belongs to the full family and meets the bound.
+The proof of `payload_small` uses induction on size. It needs a small
+recursive code only when the guard has an inhabitant.
+
+[`Tower.decode`](Linea/Core/BoundedCodes.lean) characterizes membership
+for an admitted family at level one. A step stores an erased type,
+a child and an element of the stored type. The [tests](CoreTests/BoundedCodes.lean)
+reject a wrong payload, result index or size. `Tower.inhabited` supplies
+a value at every index. This example interprets small types as predicates
+on natural numbers. The type field requires level one. Forming the later
+field uses the stored type witness. [Indexed telescopes](Linea/Core/BoundedCodes/Fields.lean)
+take a reader for annotations and a proof about ordinary domains.
+Deriving those premises from admission and interpreting functions,
+conversion and the generated eliminators remain open. The codes ignore grades.
+
 ## Run and verify
 
 Use the [pinned Lean toolchain](lean-toolchain) with Lake. Run these
