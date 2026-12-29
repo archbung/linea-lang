@@ -4,6 +4,7 @@ import CoreTests.Diagnostics
 import CoreTests.FoldNat
 import CoreTests.Choice
 import CoreTests.Mirror
+import CoreTests.Sorting
 import CoreTests.PreludeEquations
 import CoreTests.PreludeConversion
 import CoreTests.Data
