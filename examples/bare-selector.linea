@@ -1,0 +1,4 @@
+-- Passing the selector before either arm loses their shared allowance.
+bad : %1 Bit -> %1 (%1 Bit -> Bit) -> %1 (%1 Bit -> Bit) -> %1 Bit -> Bit
+bad x f g b =
+  (\select -> select (f (g x)) (g (f x)) b) (Bit.elim (\_ -> Bit))

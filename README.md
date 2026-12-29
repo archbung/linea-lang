@@ -51,6 +51,32 @@ Two anonymous proofs use `Refl` to check the equations for any seed
 parameters. [Usage tests](CoreTests/FoldNat.lean) check the live
 definition separately and reject a missing seed allowance.
 
+### Prove two linear programs equal
+
+Run `lake exe surface --prelude examples/choice.linea`. In the
+[example](examples/choice.linea), `direct` selects between `f (g x)` and
+`g (f x)`. The other program, `late`, selects a composition operator
+before supplying `f`, `g` and `x`. Each uses all four inputs linearly.
+
+```linea
+same : (%0 x : Bit) -> (%0 f : Endo) -> (%0 g : Endo) -> (%1 b : Bit) ->
+       Id Bit (direct x f g b) (late x f g b)
+same x f g b =
+  Bit.elim (\c -> Id Bit (direct x f g c) (late x f g c))
+    (Refl Bit (f (g x))) (Refl Bit (g (f x))) b
+```
+
+Only the bit is live in this proof. Each branch checks by reflexivity
+once the bit is known. With the bit open the programs have distinct
+normal forms. [`Tests.Choice.beyondConversion`](CoreTests/Choice.lean)
+proves this for the two Core bodies under library loading. A separate
+test checks that the file elaborates to those bodies.
+
+`passed` supplies both alternatives before passing the selector to
+another function. Passing the [bare selector](examples/bare-selector.linea)
+first fails usage checking. Its ordinary function type cannot express
+the shared allowance for the two arms.
+
 ### Check the library from Lean
 
 For Lean clients, import [`Linea.Library`](Linea/Library.lean). Lake tracks
