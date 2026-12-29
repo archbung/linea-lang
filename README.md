@@ -2,7 +2,8 @@
 
 Linea is an experimental programming language with quantitative dependent
 types. Its Lean library generates and checks inductive families, verifies
-finite typing certificates and checks open terms with bounded search.
+finite typing certificates and decides typing, usage and typed conversion
+for open Core terms.
 The demo checks the sharing rule on two examples. A small surface
 checker accepts data declarations and signed definitions with explicit arguments.
 
@@ -46,13 +47,22 @@ The [printer](Linea/Explicit.lean) numbers binders from x0 outwards
 and preserves levels and grades.
 
 Use `core check FILE [CHECK]` or `core eval FILE [CHECK [EVAL]]`.
-Both decimal fuel limits default to 128. CHECK applies separately
-to each conversion search. EVAL bounds the final source search.
+By default both phases run to completion. An optional decimal CHECK
+limits each normalization during checking. EVAL limits the final source
+normalization. Supplying just CHECK leaves evaluation unlimited.
 Generated dispatch takes priority. Otherwise the normalizer visits
 the left and right children before β, including annotations, bodies
 and erased arguments. Each contraction takes one probe and confirming
 normality takes one more. The addition example needs 11 evaluator
-probes. A normal input needs one.
+probes. A normal input needs one. For example, the
+[computed index](examples/computed-index.core) applies the identity
+256 times to zero. Try the same input with and without limits.
+
+```sh
+lake exe core eval examples/computed-index.core          # ((Refl %0 Nat) %0 Zero)
+lake exe core check examples/computed-index.core 128     # checker exhausted
+lake exe core eval examples/computed-index.core 1024 128 # evaluator exhausted
+```
 
 On success (exit 0), evaluation prints the decoded decimal numeral
 when the result is a grade-one successor spine ending at Nat.Zero,
@@ -61,16 +71,26 @@ locations. Those errors and rejected judgments exit 1. Exit 2 reports
 invalid command arguments, an input or setup failure, or inconclusive
 search naming the exhausted phase. A larger bound may settle a request.
 
-The [evaluator](Linea/Core/Evaluate.lean) requires the full accepted
+The [evaluator](Linea/Core/TotalEvaluation.lean) requires the full accepted
 judgment, including payment. Both [bad usage](examples/bad-use.core)
 and [bad typing](examples/bad-type.core) could reduce to zero as raw
 terms. Neither enters evaluation. Checking itself can run conversion.
 Every returned Evaluation contains a reduction path, normality and a
 check at the original expected type and allowance, also for open Lean
-clients. Evaluation.number identifies the exact numeral given the two
-constructor slots and a successful decode. Search is bounded for all
-inputs. [Strong normalization](#what-terminates-in-an-admitted-library)
-does not supply a fixed fuel bound. Erased execution remains separate.
+clients. `Checker.evaluateTotal` takes this judgment directly.
+`Checker.runTotal` checks it first. By `runTotal_none_iff`, this operation
+returns `none` exactly for rejection. In the [bounded evaluator](Linea/Core/Evaluate.lean),
+`Checker.evaluate` takes an accepted judgment and `none` means exhaustion.
+`Checker.evaluate_eventually` gives each accepted input a bound above
+which the bounded and total evaluators agree. `Evaluation.uniqueValue`
+identifies the result of every path to normal form.
+
+For a [unary Nat family](Linea/Core/Numerals.lean) with linear successor
+in the table, `Checker.NatShape.succeeds` proves that decoding a closed
+request at Nat succeeds exactly when the judgment holds. `NatShape.run_iff`
+identifies the numeral reached using that family's own constructor slots.
+The CLI resolves Nat.Zero and Nat.Succ by name in the prelude.
+
 [Tests](CoreTests/Execution.lean) cover parsing, name resolution,
 printing and command routing. The proofs start at scoped Core terms.
 
@@ -587,12 +607,22 @@ exactly when the library passes admission and `Checks` holds. Completeness
 uses confluence to replace any conversion by a join. No normalization
 hypothesis is needed to check finite evidence.
 
+For typed conversion, [`Certificate.verifyEqual`](Linea/Core/Agreement.lean)
+checks the context, a typing plan for each term at the supplied common
+type and a replay witness joining the terms. `Checker.check_iff_certificate`
+and `Checker.equal_iff_certificate` equate acceptance by each total decision
+with existence of successful evidence. Rejection rules out every witness.
+A failed plan rules out only that plan.
+
 ## How do I check a term without a plan?
 
-Use [Checker.tryCheck and Checker.tryEqual](Linea/Core/Checker.lean).
+Use [`Checker.check` and `Checker.equal`](Linea/Core/Decision.lean).
 Both check admission and local validity. The first checks a term against
 its proposed type and allowance. The second checks two terms at a common
-type and compares them by conversion, independently of usage.
+type and compares them by conversion, independently of usage. Each returns
+a Lean decision proving or refuting the full proposition, even on a
+malformed table, an invalid telescope or an ill-typed term. The terms
+and local annotations must already be scoped. No plan or fuel is required.
 
 ```lean
 import Linea.Core
@@ -600,6 +630,10 @@ open Linea.Core Checker
 
 def exampleLocals : Locals 0 1 := .push .empty (.univ 0)
 def computed : Term (0+1) := .app .one (.lam .one (.univ 1) (.var 0)) (.univ 0)
+#guard verdict (some (check [] exampleLocals (.var 0) computed (Budget.single 0))) == .accepted
+#guard verdict (some (equal [] exampleLocals computed (.univ 0) (.univ 1))) == .accepted
+#guard verdict (some (equal [] exampleLocals computed (.univ 0) (.univ 0))) == .rejected
+
 def ask (fuel : Nat) (a : Term (0+1)) :=
   verdict (tryCheck [] fuel exampleLocals (.var 0) a (Budget.single 0))
 
@@ -608,11 +642,11 @@ def ask (fuel : Nat) (a : Term (0+1)) :=
 #guard ask 2 (.univ 1) == .rejected
 ```
 
-Fuel counts [probes](Linea/Core/Normalize.lean) per normalization, including
+The [bounded variants](Linea/Core/Checker.lean) `tryCheck` and `tryEqual`
+count [probes](Linea/Core/Normalize.lean) per normalization, including
 the final check for a normal form. The computed type needs one β step.
 An exhausted call returns `none`, leaving the question open. Every
 `some` contains a Lean decision proving or refuting the judgment.
-By `Checker.certificate_iff`, rejection excludes every certificate.
 
 [Inference](Linea/Core/Inference.lean) visits the syntax and normalizes
 types after proving that they inhabit a universe. Regularity and preservation
@@ -628,9 +662,10 @@ Neither requires callers to establish the proposed typing judgments.
 erasing constant function returning a universe to any typed argument.
 The application is sorted and compatible reduction visits its argument.
 [`Library.typedSN`](Linea/Core/Normalization.lean) supplies both proofs
-from admission. Pass `Library.typedSN ok` to `decideEqual` and
-`Checker.TypedSN.sorted (Library.typedSN ok)` to `decideCheck`. This gives a total
-decision procedure. The bounded commands can still exhaust their fuel.
+from admission. The total procedures first decide admission and use
+those proofs only in the admitted case. `check_accepted` and `check_rejected`
+characterize the two answers for `Judgment`. `equal_accepted` and
+`equal_rejected` do the same for `EqualAt`.
 
 ## How does a declaration become a program?
 
@@ -881,7 +916,15 @@ term typed at an application of a declared family in its generated context.
 If no step is possible anywhere, the term is a fully applied constructor
 of that family. Its [argument grades](Linea/Core/Shape.lean) match in order,
 including erased parameters. Changing a linear child to ω breaks this
-condition. The theorem does not produce a normal form.
+condition.
+
+For an admitted library, [`Library.closedData`](Linea/Core/TotalEvaluation.lean)
+also proves existence and uniqueness of that normal form. It supplies
+`Library.typedSN` to `GraphReal.canonicalData` and uses confluence for
+uniqueness. The index can still require computation. Static typing suffices
+for this result. With usage checked too, `Checker.Evaluation.canonicalData`
+proves that the actual evaluator returns such a constructor with the same
+denotation as the input.
 
 ## How can a size bound preserve the child?
 
@@ -932,7 +975,9 @@ preserves the earlier values and the denotations of old open terms.
   substitution. `GraphReal.raw` validates conversion even for arbitrary
   locals with the prescribed globals. It covers untyped intermediate
   terms and unequal parameter spines. The denotation forgets grades
-  and makes no claim about consumption.
+  and makes no claim about consumption. [`Checker.Evaluation.denotation`](Linea/Core/TotalEvaluation.lean)
+  applies this conversion law to the evaluator's path for arbitrary local
+  values with those globals.
 
 `GraphReal.noBottom` excludes a closed term of Π X : Uᵢ. X at every
 grade and universe level without assuming normalization. `GraphReal.data`

@@ -2,7 +2,11 @@ import Linea.Core.Normalization
 import Linea.Core.Reducibility
 import Linea.Core.Generate
 import Linea.Core.Checker
+import Linea.Core.Decision
+import Linea.Core.Agreement
 import Linea.Core.Evaluate
+import Linea.Core.TotalEvaluation
+import Linea.Core.Numerals
 import Linea.Core.Observe
 import Linea.Core.Certificate
 import Linea.Core.Preservation

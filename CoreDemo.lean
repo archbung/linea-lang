@@ -11,7 +11,7 @@ private def fail (status : UInt32) (msg : String) : IO UInt32 := do
 private def usage := fail 2
   "usage: core [shared|missing|check FILE [CHECK]|eval FILE [CHECK [EVAL]]]"
 
-private def file (path : String) (checkFuel : Nat) (evalFuel : Option Nat) : IO UInt32 := do
+private def file (path : String) (checkFuel : Option Nat) (mode : Mode) : IO UInt32 := do
   let .ok lib := Linea.Library.preludeFile | return ← fail 2 "cannot load prelude"
   let bytes ← try IO.FS.readBinFile path catch _ => return ← fail 2 s!"cannot read {path}"
   let req ← match Linea.Explicit.parse lib.env bytes with
@@ -21,7 +21,7 @@ private def file (path : String) (checkFuel : Nat) (evalFuel : Option Nat) : IO 
       stderr.write (Linea.Surface.Error.render path bytes (.invalid e))
       stderr.flush
       return 1
-  match ← run lib.env req checkFuel evalFuel (pure ()) with
+  match ← run lib.env req checkFuel mode (pure ()) with
   | .rejected => return ← fail 1 "rejected: expected type or usage check failed"
   | .checkExhausted => return ← fail 2 "inconclusive: checker fuel exhausted"
   | .evalExhausted => return ← fail 2 "inconclusive: evaluator fuel exhausted"
@@ -47,13 +47,16 @@ def main (args : List String) : IO UInt32 := do
     return 0
   | ["shared"] => report .one
   | ["missing"] => report .zero
-  | ["check",path] => file path 128 none
-  | ["eval",path] => file path 128 (some 128)
-  | ["check",path,c] | ["eval",path,c] =>
+  | ["check",path] => file path none .check
+  | ["eval",path] => file path none (.eval none)
+  | ["check",path,c] =>
     let some fuel := decimal c | return ← usage
-    file path fuel (if args.head? = some "eval" then some 128 else none)
+    file path (some fuel) .check
+  | ["eval",path,c] =>
+    let some fuel := decimal c | return ← usage
+    file path (some fuel) (.eval none)
   | ["eval",path,c,e] =>
     let some checkFuel := decimal c | return ← usage
     let some evalFuel := decimal e | return ← usage
-    file path checkFuel (some evalFuel)
+    file path (some checkFuel) (.eval (some evalFuel))
   | _ => usage

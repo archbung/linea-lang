@@ -1,0 +1,11 @@
+-- Quadruple the iteration count four times. The resulting function
+-- applies the identity 256 times to zero in the index of reflexivity.
+((Id.Refl %0 Nat) %0
+  ((((\ (%w quad : (forall (%w f : (forall (%1 x : Nat) -> Nat)) ->
+                        (forall (%1 x : Nat) -> Nat))) ->
+        (\ (%w f : (forall (%1 x : Nat) -> Nat)) ->
+          (quad %w (quad %w (quad %w (quad %w f))))))
+     %w (\ (%w f : (forall (%1 x : Nat) -> Nat)) ->
+           (\ (%1 x : Nat) -> (f %1 (f %1 (f %1 (f %1 x)))))))
+    %w (\ (%1 x : Nat) -> x))
+   %1 Nat.Zero)) : (((Id %0 Nat) %0 Nat.Zero) %0 Nat.Zero)
