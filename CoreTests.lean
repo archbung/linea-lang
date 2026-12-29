@@ -1,3 +1,4 @@
+import CoreTests.Surface
 import CoreTests.Checker
 import CoreTests.Certificate
 import Linea.Core

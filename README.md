@@ -3,8 +3,83 @@
 Linea is an experimental programming language with quantitative dependent
 types. Its Lean library generates and checks inductive families, verifies
 finite typing certificates and checks open terms with bounded search.
-The demo checks the sharing rule on two examples. The input interface uses
-scoped Lean data. There is no general parser yet.
+The demo checks the sharing rule on two examples. A small surface
+checker accepts signed definitions with explicit arguments.
+
+## Write a function
+
+Run `lake exe surface examples/binders.linea` to check the
+[example file](examples/binders.linea). Start each signature and its
+equation in column one. Indent continuation lines. Use `--` for line
+comments, ASCII names, `\` for lambdas and `->` for arrows.
+
+Block comments `{- ... -}` can span lines and nest without a fixed
+depth limit. They count as whitespace and preserve line breaks, so a
+definition following a comment still has to start in column one.
+
+```linea
+{- The type argument is explicit.
+   {- It has no live uses. -}
+-}
+id : (%0 A : Type) -> %1 A -> A
+id A x = x
+```
+
+Inside a line comment, block delimiters have no effect. Inside a block
+comment, `--` has no special meaning. Comments can contain Unicode.
+An unclosed block reports the innermost unmatched opening delimiter.
+Line and column numbers start at one and count Unicode scalars.
+
+```linea
+id : (%0 A : Type) -> %1 A -> A
+id A x = x
+
+apply : (%0 A : Type) -> %1 (%1 A -> A) -> %1 A -> A
+apply = \A f x -> f x
+
+example : (%0 A : Type) -> %1 A -> A
+example A x = apply A (\y -> y) (id A x)
+```
+
+`Type` denotes universe zero. Application associates left and binds
+tighter than the right-associative arrow. Types and values use the same
+binders and applications. Write every argument, including `A` in `id A x`.
+The grammar has no `forall`, `/\`, `@` or implicit arguments.
+
+A grade belongs to a binder. `%0` erases an input, `%1` requires one
+live use and `%w` permits dropping or repeating it. Unmarked domains,
+including `(x : A) -> B`, use `%w`. A prefix covers the whole domain.
+For example `%1 F A -> B` uses an `F A` once. A standalone `%1 A` fails
+to parse.
+
+Equation parameters introduce lambdas in order. The signature of `id`
+also accepts `id = \A x -> x` and `id = \(%0 A : Type) (%1 x : A) -> x`.
+A signature binder scopes over the rest of its type. Equation names
+bind separately. An expected function type supplies missing domains
+and grades, including for `\y -> y` passed to `apply`. Explicit annotations
+must agree.
+
+In `(\y -> y) x` the argument supplies the domain when its type can be
+synthesized. Without a grade or an expected arrow the elaborator takes
+the newest slot's demand from the Core usage scanner. Identity chooses
+`%1`. In `\y -> f y` an unrestricted input to `f` requires `%w` even
+though `y` occurs once. A bare `\y -> y` without a domain source
+needs an annotation. This local algorithm does no general unification.
+
+The CLI starts with an empty declaration table and checks definitions
+in order. Earlier names expand to checked closed terms. There are no
+recursive equations, imports, data declarations or evaluator in this
+fragment. Use [`Surface.check` or `Surface.checkFile`](Linea/Surface.lean)
+with a library and a source name table for declared constants. The
+[tests](CoreTests/Surface.lean) supply Nat and check the exact elaboration
+of `(\x -> x) Zero`. Fuel bounds each normalization search. Exit status
+0 means checked, 1 reports invalid input and 2 reports usage or exhaustion.
+
+Each successful `Checked` value includes a proof of `Checker.Judgment`
+for the generated term and type. `demand_attained` and `demand_le`
+establish attainability and minimality for a fixed scanned body.
+The correspondence between source and generated terms is tested.
+Completeness of inference remains open.
 
 ## How does a variable survive substitution?
 
@@ -329,7 +404,7 @@ examples, partial application, erasure and a three-method group.
 [CLI tests](CliTests.lean) check both output streams and exit codes.
 The [audit](Audit.lean) checks the compiled library, tests and executables
 for dependencies on axioms outside `propext` and `Quot.sound`.
-Build first so both executable modules are available.
+Build first so all executable modules are available.
 
 ## License
 

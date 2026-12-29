@@ -1,0 +1,15 @@
+{- Both A and x are explicit arguments.
+   {- Only x is used at runtime. -}
+-}
+id : (%0 A : Type) -> %1 A -> A
+id A x = x
+
+apply : (%0 A : Type) -> %1 (%1 A -> A) -> %1 A -> A
+apply = \A f x -> f x
+
+example : (%0 A : Type) -> %1 A -> A
+example A x =
+  apply A (\y -> y) (id A x)
+
+direct : (%0 A : Type) -> %1 A -> A
+direct A x = (\y -> y) x
