@@ -1,5 +1,5 @@
 import Lean
-import CoreTests
+import Tests
 
 /-! Run after building both executables. Each defines main, so inspect
 their compiled modules in separate environments. -/

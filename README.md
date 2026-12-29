@@ -305,6 +305,29 @@ of that family. Its [argument grades](Linea/Core/Shape.lean) match in order,
 including erased parameters. Changing a linear child to ω breaks this
 condition. The theorem does not produce a normal form.
 
+## Which families can I use?
+
+[Linea.Library](Linea/Library/Declarations.lean) declares Empty, Unit,
+Bit, Nat, Pair, dependent sums, based identity, List, Vec, Fin and
+depth-indexed Tree. Import the library to use named references under
+any number of locals. For example, check zero at Nat in the empty context.
+
+```lean
+import Linea.Library
+open Linea.Core Linea.Library
+
+#guard Checker.verdict (Checker.tryCheck program.families 8 .empty
+  Ref.zero.term Ref.nat.term Budget.empty) == .accepted
+```
+
+`admitted` checks the entire ordered prefix. Each family has a generated
+eliminator with a motive at the family's universe level. Parameters and
+indices are erased. The three families indexed by Nat follow its block.
+A vector cons increases length by one. A tree tip may occur at any depth,
+while a fork at depth `succ n` needs two children at depth `n`.
+[Declaration tests](Tests/Declarations.lean) check all named lookups,
+binder grades, sharing groups and dependency order.
+
 ## Run and verify
 
 Use the [pinned Lean toolchain](lean-toolchain) with Lake. Run these
@@ -317,6 +340,10 @@ lake lean Audit.lean
 lake exe core
 lake exe cliTests
 ```
+
+To build and audit Core and its tests independently of the standard library,
+run `lake build CoreAudit`. The [Core audit](CoreAudit.lean) rejects imports
+of the library. The full suite also builds and audits the library and its tests.
 
 The demo prints `shared: true` and `missing: false`. Run
 `lake exe core shared` for acceptance (exit 0) or

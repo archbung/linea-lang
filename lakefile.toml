@@ -1,13 +1,13 @@
 name = "linea-core"
 defaultTargets = ["Linea", "core", "cliTests"]
-testDriver = "CoreTests"
+testDriver = "Tests"
 
 [leanOptions]
 warningAsError = true
 
 [[lean_lib]]
 name = "Linea"
-roots = ["Linea.Core"]
+roots = ["Linea.Core", "Linea.Library"]
 
 [[lean_lib]]
 name = "CoreTests"
@@ -20,3 +20,7 @@ root = "CoreDemo"
 name = "cliTests"
 root = "CliTests"
 needs = ["core"]
+
+[[lean_lib]]
+name = "Tests"
+roots = ["CoreAudit", "Tests"]
