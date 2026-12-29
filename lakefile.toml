@@ -19,8 +19,14 @@ name = "Standard"
 roots = ["Linea.Library"]
 needs = ["preludeSource"]
 
+[[input_file]]
+name = "choiceSource"
+path = "examples/choice.linea"
+text = true
+
 [[lean_lib]]
 name = "CoreTests"
+needs = ["choiceSource"]
 
 [[lean_exe]]
 name = "core"
