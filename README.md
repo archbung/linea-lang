@@ -96,6 +96,27 @@ bind separately. An expected function type supplies missing domains
 and grades, including for `\y -> y` passed to `apply`. Explicit annotations
 must agree.
 
+Use `_` for an argument you do not need to name. Each occurrence in a
+lambda, equation parameter list or function domain binds a separate slot.
+For example, `keep x _ = x` still refers to the first argument. Its second
+argument is unrestricted here. Ignoring a linear input in a live body
+fails the usual usage check. An annotation such as `(%0 _ : Nat)` keeps
+its grade. Names such as `_x` work like any other name.
+
+```linea
+keep : %1 Nat -> Nat -> Nat
+keep x _ = x
+
+_ : Id Nat (keep Zero (Succ Zero)) Zero
+_ = Refl Nat Zero
+```
+
+An equation signed with `_` checks an assertion without exporting a name.
+You can write several in one file. Run
+`lake exe surface --prelude examples/anonymous.linea` to check all three
+equations. Only `keep` appears in the output. A bare `_` in a term or
+type is an error, including the final `_` in `\_ -> _`.
+
 In `(\y -> y) x` the argument supplies the domain when its type can be
 synthesized. Without a grade or an expected arrow the elaborator takes
 the newest slot's demand from the Core usage scanner. Identity chooses
@@ -124,6 +145,12 @@ fields must apply the family to the original parameters in order. Only
 the index may vary. Other annotations can use earlier declarations,
 parameters and preceding fields. Core checks literal typing and size
 at admission. Conversion is available in the signed definitions.
+
+Families, constructors and both parts of a qualified name require names
+other than `_`. An erased uniform parameter may be anonymous, for example
+in `data Void (%0 _ : Type) : Type where`. Constructor results must still
+supply each original parameter explicitly, so give those parameters names
+when declaring constructors.
 
 Resolve `Vec.Nil` by its owner. A short constructor name must be unique
 among visible declarations. Local binders take precedence. The reserved

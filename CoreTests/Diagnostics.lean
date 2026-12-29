@@ -12,6 +12,33 @@ private def reports (src : String) (kind : Category) (line col width : Nat) (msg
 private def sig := some (Span.mk 1 7 2,"signature declared here")
 private def binder := some (Span.mk 2 5 1,"bound here")
 
+private def anonymous := "'_' cannot be used as an expression"
+#guard reports "f : %1 Nat -> Nat\nf = \\_ -> _" .scope 2 11 1 anonymous
+#guard reports "f : %1 Nat -> Nat\nf = \\(%1 _ : Nat) -> _" .scope 2 22 1 anonymous
+#guard reports "f : (%0 _ : Type) -> _ -> _\nf A x = x" .scope 1 22 1 anonymous
+#guard reports "f : Nat\nf =\n  Succ _" .scope 3 8 1 anonymous
+#guard reports "_ : Nat\n_ = Zero\nf : Nat\nf = _" .scope 4 5 1 anonymous
+#guard reports "f : Nat\nf = _.Zero" .scope 2 5 1 anonymous
+#guard reports "f : Nat\nf = Nat._" .scope 2 9 1 "'_' cannot be used as a constructor name"
+#guard reports "f : Nat\nf = missing" .scope 2 5 7 "unknown name 'missing'"
+  (some (⟨1,5,3⟩,"signature declared here"))
+private def linearSig := some (Span.mk 1 5 2,"signature declared here")
+#guard reports "f : %1 Nat -> Nat\nf = \\_ -> Zero" .usage 2 6 1
+  "linear binder '_' is unused" linearSig
+#guard reports "f : (%1 _ : Nat) -> Nat\nf _ = Zero" .usage 2 3 1
+  "linear binder '_' is unused" (some (⟨1,9,1⟩,"signature declared here"))
+#guard reports "f : %1 Nat -> Nat\nf = \\(%w _ : Nat) -> Zero" .typing 2 10 1
+  "grade conflicts with signature for '_'" linearSig
+#guard reports "_ : %1 Nat -> Nat\n_ _ = Zero" .usage 2 3 1
+  "linear binder '_' is unused" linearSig
+#guard reports ("z : Nat\nz = Zero\n_ : Id Nat z (Succ z)\n_ = Refl Nat z\nu : Nat\nu = z")
+  .typing 4 5 4 "expected Id Nat Zero (Succ Zero), found Id Nat Zero Zero"
+  (some (⟨3,5,2⟩,"signature declared here"))
+
+-- The same unused linear input is permitted inside an erased argument.
+#guard (Linea.Library.check ("ignore : %0 (%1 Nat -> Nat) -> Nat\nignore _ = Zero\n" ++
+  "_ : Nat\n_ = ignore (\\_ -> Zero)")).isOk
+
 #guard reports "bad : Nat\nbad = On" .typing 2 7 2 "expected Nat, found Bit"
   (some (⟨1,7,3⟩,"signature declared here"))
 #guard reports "bad : %1 Nat -> Nat\nbad x = Succ (Succ On)" .typing 2 20 2

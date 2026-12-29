@@ -1,0 +1,8 @@
+keep : %1 Nat -> Nat -> Nat
+keep x _ = x
+
+_ : Id Nat (keep Zero (Succ Zero)) Zero
+_ = Refl Nat Zero
+
+_ : Nat -> Nat -> Nat
+_ = \_ _ -> Zero

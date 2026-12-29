@@ -48,8 +48,19 @@ private def both := nat ++ vec ++
 #guard invalid (nat ++ "data Zero : Type where")
 #guard invalid (nat ++ "data B : Type where\n  Nat : B")
 #guard invalid (nat ++ "n : Nat\nn = Zero\ndata B : Type where")
-#guard ["elim","elimW","elim0"].all fun x =>
+#guard ["_","elim","elimW","elim0"].all fun x =>
   invalid ("data Bad : Type where\n  " ++ x ++ " : Bad")
+#guard invalid "data _ : Type where" "expected a family name instead of '_'"
+#guard invalid "data F (%0 _ : Type) : Type where\n  Mk : F _"
+  "'_' cannot be used as an expression"
+#guard match load (nat ++
+    "data F (%0 A : Type) (%0 _ : Type) (%0 _ : A) : Type where\n" ++
+    "_ : Type\n_ = F Nat Nat Zero") with
+  | .ok src => src.definitions.isEmpty &&
+    (src.checkBytes "_ : Type\n_ = F Nat Nat Zero".toUTF8).isOk
+  | _ => false
+#guard (load (nat ++ "data _F : Type where\n  _Mk : (%1 _ : Nat) -> _F\n" ++
+  "x : _F\nx = _F._Mk Zero")).isOk
 
 #guard match load ("data Empty : Type where\ndata U {- {- nested -} -} : Type where\n" ++
     "  Star : U\n" ++ nat) with
