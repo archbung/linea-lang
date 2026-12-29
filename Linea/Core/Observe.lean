@@ -83,7 +83,8 @@ theorem Transition.sound {e} (ok : ds.admit = true) (p : Transition ds ρ x e y)
     · left; rw [h]
     · exact .inr (.right nz h)
 
-private def force (ds : Library d) (strategy : Strategy) (f : Term (d+n)) : Bool :=
+/-- Decide whether this application forces its live operand before contraction. -/
+def force (ds : Library d) (strategy : Strategy) (f : Term (d+n)) : Bool :=
   match strategy with
   | .eagerArms => true
   | .strict =>
@@ -103,7 +104,8 @@ structure Tick (ds : Library d) (ρ : Store d n) (t : Term (d+n)) where
   next : Term (d+n)
   valid : Transition ds ρ t event next
 
-private def contract (ds : Library d) (ρ : Store d n) (q : Grade) (f x : Term (d+n)) :
+/-- Select the current root step once demanded operands have stopped. -/
+def contract (ds : Library d) (ρ : Store d n) (q : Grade) (f x : Term (d+n)) :
     Option (Tick ds ρ (.app q f x)) := by
   match h : root ds (.app q f x) with
   | some t => exact some ⟨.rule,t,.rule h⟩
