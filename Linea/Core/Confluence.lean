@@ -39,10 +39,10 @@ private theorem residual (ok : Separated ds) {t}
       step ds (applyArgs (head D.elim.level) zs) ≠ some v := by
     intro k
     obtain ⟨_,z,e⟩ := step_head k
-    cases Option.some.inj (h.elim.symm.trans z)
+    cases congrArg Rule.owner (Option.some.inj (h.elim.symm.trans z))
     rw [← h.methods, List.length_map] at e
     omega
-  have sep := ok.rigid (List.mem_of_find?_eq_some h.elim) (List.mem_of_find?_eq_some h.ctor)
+  have sep := ok.rigid (selected h.elim).1 (List.mem_of_find?_eq_some h.ctor)
   obtain ⟨us,rfl,l⟩ := pf.spine_inv short
   obtain ⟨vs,rfl,k⟩ := px.spine_inv (fun zs _ => rigid sep zs)
   have match' : Match ds D c us vs :=

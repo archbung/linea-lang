@@ -54,6 +54,17 @@ theorem open_child : program.step call = some (answer (.var 5)) := by
 #guard Dispatch.step ds (.app .one base node) == none
 #guard Dispatch.step ds (.app .one (.app .zero base (.var 1)) (.var 0)) == none
 
+-- Lookup uses levels even when names are sparse. The owner is shared
+-- with its constructors, but a constructor level selects no rule.
+example : Dispatch.find ds 6 = some (chain false).rule :=
+  Dispatch.found (ds := ds) (D := chain false) (Library.loaded program.admitted) (by simp [ds])
+#guard (Dispatch.find ds 5).isNone
+#guard (Dispatch.find ds 0).isNone
+#guard (Dispatch.find [unit] 6).isNone
+#guard ((Dispatch.find ds 2).map fun r => (r.owner.key.name, r.key.name, r.scrut)) ==
+  some (20, 33, .one)
+#guard ((Dispatch.find [{unit with live := false}] 2).map Rule.scrut) == some .zero
+
 -- The field universe matters even at grade zero.
 def box (u : Nat) : Family 3 :=
   ⟨⟨10, 0⟩, 0, .nil, none, u,
@@ -75,6 +86,18 @@ def select (x : Term (4+1)) : Term (4+1) :=
 #guard Usage.check choice.signature (select (.var 0)) (Budget.single (0 : Fin 1))
 #guard !Usage.check choice.signature (select tag) (Budget.single (0 : Fin 1))
 #guard choice.step (select tag) == some tag
+
+-- On a malformed table, do not fall through to the second rule
+-- when the first rule has no matching constructor.
+def shadow : Family 4 := { bit with key := ⟨101, 0⟩, ctors := [] }
+def hidden : Library 4 := [shadow, bit]
+def visible : Library 4 := [bit, shadow]
+#guard !hidden.load && !visible.load
+#guard (hidden.signature.choice 3).isNone && (visible.signature.choice 3).isSome
+#guard (Dispatch.step hidden (select tag)).isNone
+#guard Dispatch.step visible (select tag) == some tag
+#guard ((Dispatch.find hidden 3).map fun r => r.owner.key.name) == some 101
+#guard ((Dispatch.find visible 3).map fun r => r.owner.key.name) == some 3
 
 -- Annotating a payload with the family at reversed parameters is
 -- sortable. Only a child marker may introduce recursion.

@@ -14,12 +14,8 @@ theorem Step.append (es : Library d) (h : Step ds x y) : Step (ds ++ es) x y := 
   induction h with
   | root e =>
     obtain ⟨D,c,xs,ys,m,rfl,rfl⟩ := parts e
-    have eq : find (ds ++ es) D.elim.level = some D := by
-      change (ds ++ es).find? _ = _
-      rw [List.find?_append]
-      have a := m.elim
-      unfold find at a
-      rw [a]; rfl
+    have eq : find (ds ++ es) D.elim.level = some D.rule := by
+      rw [find_append,m.elim]; rfl
     exact .root (Match.step { m with elim := eq })
   | beta => exact .beta
   | piL _ ih => exact .piL ih
@@ -50,7 +46,7 @@ theorem separated (ok : (ds ++ es).load = true) :
   have nd := nodup ok
   rw [List.flatMap_append,List.nodup_append] at nd
   intro j h
-  apply List.find?_eq_none.mpr
+  apply find_none.mpr
   intro D hd e
   have m : D.elim.level.val ∈ es.flatMap keys :=
     List.mem_flatMap.mpr ⟨_,hd,by simp [layout]⟩
@@ -76,17 +72,15 @@ theorem root (K : Support ds es p) (ok : (ds ++ es).admit = true)
   obtain ⟨a,b⟩ := Uses.app.mp u
   obtain ⟨he,hx⟩ := Uses.args.mp a
   have hy := (Uses.args.mp b).2
-  have old : find ds D.elim.level = some D := by
+  have old : find ds D.elim.level = some D.rule := by
     have eq := m.elim
-    unfold find at eq
-    rw [List.find?_append] at eq
-    change (find ds _).or (find es _) = _ at eq
+    rw [find_append] at eq
     rwa [K.skips _ (Uses.decl.mp he),Option.or_none] at eq
-  have hd := List.mem_of_find?_eq_some old
+  have hd : D ∈ ds := (selected old).1
   have ha := (Library.constraints ok (List.mem_append_left es hd)).1
   have h := List.all_eq_true.mp (Bool.and_eq_true_iff.mp ha).2 c (List.mem_of_find?_eq_some m.ctor)
   refine ⟨Match.step {m with elim := old},?_⟩
-  unfold contract
+  dsimp only [contract,Family.rule,Rule.key]
   apply Uses.supply D _ h (Uses.args.mpr ⟨he,fun _ l => hx _ (List.mem_of_mem_take l)⟩)
     (Uses.arg hx _) _ (fun _ l => hy _ (List.mem_of_mem_drop l))
   intro i hi

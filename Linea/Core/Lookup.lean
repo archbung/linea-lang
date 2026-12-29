@@ -20,15 +20,15 @@ theorem owner (ok : ds.load = true) (hd : D ∈ ds) (he : E ∈ ds)
     · exact (nd.2.2 _ r _ (List.mem_flatMap.mpr ⟨_,h,p⟩) rfl).elim
     · exact ih h u nd.2.1
 
-theorem found (ok : ds.load = true) (hd : D ∈ ds) : find ds D.elim.level = some D := by
-  unfold find
-  cases h : ds.find? (fun B => B.elim.level.val == D.elim.level.val) with
-  | none => exact (List.find?_eq_none.mp h D hd (Nat.beq_refl _)).elim
-  | some E =>
-    have beq := List.find?_some h
-    have eq : E.elim.level.val = D.elim.level.val := Nat.eq_of_beq_eq_true beq
-    exact congrArg some (owner ok (List.mem_of_find?_eq_some h) hd (i := D.elim.level.val)
-      (by simp [layout,eq]) (by simp [layout]))
+theorem found (ok : ds.load = true) (hd : D ∈ ds) : find ds D.elim.level = some D.rule := by
+  cases h : find ds D.elim.level with
+  | none => exact (find_none.mp h D hd (Nat.beq_refl _)).elim
+  | some r =>
+    obtain ⟨mem,eq,_⟩ := selected h
+    have key : r.owner.elim.level = D.elim.level := eq
+    have same := owner ok mem hd (i := D.elim.level.val)
+      (by simp [layout,key]) (by simp [layout])
+    exact congrArg (fun E => some E.rule) same
 
 theorem picked (ok : ds.load = true) (hd : D ∈ ds) {c : D.Ctor} (hc : c ∈ D.ctors) :
     pick D c.key.level = some c := by

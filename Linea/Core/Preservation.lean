@@ -81,11 +81,11 @@ theorem Ready.recover (w : Ready ds Γ) {F : Term (d+k)} {c : Term (d+n)}
 theorem Ready.iota (w : Ready ds Γ) (h : Typed ds Γ x A) (e : step ds x = some y) :
     Typed ds Γ y A := by
   obtain ⟨D,c,ps,qs,P,ms,j,xs,f,hd,hc,hp,hq,len,ok,pick,rfl,rfl⟩ := decompose e
-  have mem := List.mem_of_find?_eq_some hd
+  obtain ⟨mem,_,row⟩ := selected hd
   have ctor := List.mem_of_find?_eq_some hc
   have entry : ∀ {z}, z ∈ D.entries → z ∈ ds.entries :=
     fun h => List.mem_flatMap.mpr ⟨_,mem,h⟩
-  have elim : (D.elim,D.eliminatorType) ∈ ds.entries := entry (by simp [Family.entries])
+  have elim : (D.elim,D.eliminatorType) ∈ ds.entries := entry row
   have cons : (c.key,D.constructorType c) ∈ ds.entries :=
     entry (.tail _ (List.mem_append_left _ (List.mem_map_of_mem ctor)))
   let s := env D.arity qs

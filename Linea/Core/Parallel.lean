@@ -179,7 +179,8 @@ private theorem supply_rel (D : Family d) {k l} (fs : Fields d l k)
 
 theorem contract_rel (D : Family d) (c : D.Ctor)
     (h : ArgsRel (Par ds) xs ys) (g : ArgsRel (Par ds) us vs) :
-    Par ds (contract D c xs us) (contract D c ys vs) := by
+    Par ds (contract D.rule c xs us) (contract D.rule c ys vs) := by
+  dsimp only [contract,Family.rule,Rule.key]
   apply supply_rel D c.fields (Subst.preserves_ofLocals _ _) (Subst.preserves_ofLocals _ _)
     _ (g.drop _) ((h.take _).apps .var) (h.argAt _)
   intro i

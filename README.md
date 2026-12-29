@@ -296,7 +296,14 @@ refer to a declaration underneath binders.
   proves syntactic strict positivity of each admitted constructor type.
 
 `Library.install` returns a `Program` only after admission. Its signature
-and [root ι operation](Linea/Core/Dispatch.lean) use the same declarations.
+and [root ι operation](Linea/Core/Dispatch.lean) use the same
+[rule lookup](Linea/Core/Admission.lean). `Dispatch.find` selects by
+allocated level. A `Rule` exposes the owning family, the selected key
+and the scrutinee grade. Each family supplies one rule. On raw input
+the first matching head wins, even if its constructor lookup fails.
+Loading excludes duplicate levels. `Library.selected_type` recovers
+the selected type in a loaded signature.
+
 Nonrecursive choices share methods. Recursive methods have grade ω.
 Following the elimination scheme in [Dybjer, Inductive Families](https://doi.org/10.1007/BF01211308),
 a method gets the original child and the recursive answer. Here the

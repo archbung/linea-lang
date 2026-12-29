@@ -76,7 +76,7 @@ in field indices uses the constructor parameters instead. -/
 theorem decompose (h : step ds x = some y) :
     ∃ (D : Family d) (c : D.Ctor) (ps qs : List (Term (d+n))) (P : Term (d+n))
       (ms : List (Term (d+n))) (i : Index d D.index.isSome n) (fs : Args (d+n)) (f : Term (d+n)),
-      find ds D.elim.level = some D ∧ pick D c.key.level = some c ∧
+      find ds D.elim.level = some D.rule ∧ pick D c.key.level = some c ∧
       ps.length = D.arity ∧ qs.length = D.arity ∧ ms.length = D.ctors.length ∧
       fs.map Prod.fst = fieldGrades c.fields ∧
       ms[D.ctors.findIdx (fun a => a.key.level.val == c.key.level.val)]? = some f ∧
@@ -124,7 +124,8 @@ theorem decompose (h : step ds x = some y) :
     have drop : (uniform .zero qs ++ fs).drop D.arity = fs := by
       have e : (uniform .zero qs).length = D.arity := by simp [uniform,lq]
       rw [← e,List.drop_left]
-    rw [contract,take,params,chosen,drop,append]
+    dsimp only [contract,Family.rule,Rule.key]
+    rw [take,params,chosen,drop,append]
     simp only [uniform,List.map_append,append]
     rfl
 

@@ -34,14 +34,8 @@ theorem from_view {x : Term (d+n)} {ys : Args (d+n)} (e : view x ys = some (j,xs
   | _ => simp [view,spine] at e
 termination_by sizeOf x
 
-def find (ds : Library d) (j : Fin d) :=
-  ds.find? (fun D => D.elim.level.val == j.val)
-
-def pick (D : Family d) (j : Fin d) :=
-  D.ctors.find? (fun c => c.key.level.val == j.val)
-
 structure Match (ds : Library d) (D : Family d) (c : D.Ctor) (xs ys : Args (d+n)) : Prop where
-  elim : find ds D.elim.level = some D
+  elim : find ds D.elim.level = some D.rule
   ctor : pick D c.key.level = some c
   methods : xs.map Prod.fst = elimGrades D
   fields : ys.map Prod.fst = ctorGrades D c
@@ -50,31 +44,29 @@ def call (D : Family d) (c : D.Ctor) (xs ys : Args (d+n)) :=
   Term.app D.scrut (applyArgs (head D.elim.level) xs) (applyArgs (head c.key.level) ys)
 
 theorem Match.step (h : Match ds D c xs ys) :
-    step ds (call D c xs ys) = some (contract D c xs ys) := by
+    step ds (call D c xs ys) = some (contract D.rule c xs ys) := by
   rw [call,Dispatch.step,view_args,view_args,List.append_nil,List.append_nil]
   obtain ⟨e,k,hx,hy⟩ := h
-  unfold find at e
-  unfold pick at k
-  simp only [e,k,hx,hy,and_self,ite_true]
+  simp only [e,fire,Family.rule,Rule.scrut,k,hx,hy,and_self,ite_true]
 
 theorem parts (h : step ds x = some y) :
     ∃ (D : Family d) (c : D.Ctor) (xs ys : Args (d+n)), Match ds D c xs ys ∧
-      x = call D c xs ys ∧ y = contract D c xs ys := by
+      x = call D c xs ys ∧ y = contract D.rule c xs ys := by
   cases x with
   | app q f z =>
     rw [step] at h
     split at h <;> try contradiction
     rename_i e xs a ys hf hz
     split at h <;> try contradiction
-    rename_i D hd
+    rename_i R hd
+    obtain ⟨D⟩ := R
+    rw [fire] at h
     split at h <;> try contradiction
     rename_i c hc
     split at h <;> try contradiction
     rename_i ok
     obtain ⟨rfl,hx,hy⟩ := ok
-    have he : D.elim.level = e := by
-      have z := List.find?_some hd
-      exact Fin.ext (Nat.eq_of_beq_eq_true z)
+    have he : D.elim.level = e := (selected hd).2.1
     have ha : c.key.level = a := by
       have z := List.find?_some hc
       exact Fin.ext (Nat.eq_of_beq_eq_true z)
@@ -96,7 +88,7 @@ theorem no_lam {q a b} (e : applyArgs (head j) xs = .lam q a b) : False := by
   contradiction
 
 theorem step_head (r : step ds (applyArgs (head j) xs) = some y) :
-    ∃ D, find ds j = some D ∧ xs.length = (elimGrades D).length + 1 := by
+    ∃ D : Family d, find ds j = some D.rule ∧ xs.length = (elimGrades D).length + 1 := by
   obtain ⟨D,c,us,vs,h,e,_⟩ := parts r
   have eq : applyArgs (head j) xs = applyArgs (head D.elim.level)
       (us ++ [(D.scrut,applyArgs (head c.key.level) vs)]) := by rw [append]; exact e
@@ -133,7 +125,7 @@ theorem disjoint (ok : ds.load = true) (hd : D ∈ ds)
   have nd := nodup ok
   have m : j.val ∈ D.key.level.val :: D.ctors.map (fun c => c.key.level.val) := by
     simpa [List.map_map,Function.comp_def] using List.mem_map_of_mem (f := Fin.val) hj
-  apply List.find?_eq_none.mpr
+  apply find_none.mpr
   intro B hb e
   have ej : B.elim.level.val = j.val := Nat.eq_of_beq_eq_true e
   have a : j.val ∈ keys D := by rw [layout]; exact List.mem_append_left _ m
