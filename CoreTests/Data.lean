@@ -9,6 +9,9 @@ private def invalid (s : String) (reason : Option String := none) : Bool :=
   | .error (.invalid msg) => reason.all (· == msg)
   | _ => false
 
+#guard (load ("data : (%0 A : Type) -> %1 A -> A\ndata A where = where\n" ++
+  "where : (%0 A : Type) -> %1 A -> A\nwhere A data = data")).toOption.isSome
+
 private def nat := "data Nat : Type where\n  Zero : Nat\n  Succ : %1 Nat -> Nat\n"
 private def vec := "data Vec (%0 A : Type) : %0 Nat -> Type where\n" ++
   "  Nil : Vec A Zero\n  Cons : (%0 n : Nat) -> %1 A ->\n" ++

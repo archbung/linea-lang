@@ -59,7 +59,7 @@ where
       else scan cs line (col+1) opens false (' ' :: out)
 
 private def identifier (s : String) : Bool :=
-  (bytes s).head?.any letter && s != "Type" && s != "forall" && s != "data" && s != "where"
+  (bytes s).head?.any letter && s != "Type" && s != "forall"
 
 private def flush (word : String) (ts : List String) : Except String (List String) := do
   if word.isEmpty then return ts
@@ -268,7 +268,9 @@ def parseSource (source : ByteArray) : Except String (List DataDecl × List Defi
   for block in blocks do
     let line :: lines := block | throw "empty block"
     let ts ← lex line
-    if ts.head? != some "data" then break
+    -- Keep data and where available as ordinary identifiers outside a header.
+    let "data" :: x :: _ := ts | break
+    unless identifier x do break
     let (decl, _) ← header.run ts
     let ctors ← (constructors lines).mapError fun e => s!"{decl.name}: {e}"
     ds := {decl with ctors} :: ds
