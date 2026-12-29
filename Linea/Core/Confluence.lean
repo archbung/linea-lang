@@ -36,10 +36,10 @@ private theorem residual (ok : Separated ds) {t}
   unfold call at eq
   cases eq
   have short (zs : Args (d+n)) (l : zs.length ≤ xs.length) (v) :
-      step ds (applyArgs (head D.elim.level) zs) ≠ some v := by
+      step ds (applyArgs (head D.key.level) zs) ≠ some v := by
     intro k
     obtain ⟨_,z,e⟩ := step_head k
-    cases congrArg Rule.owner (Option.some.inj (h.elim.symm.trans z))
+    cases Option.some.inj (h.elim.symm.trans z)
     rw [← h.methods, List.length_map] at e
     omega
   have sep := ok.rigid (selected h.elim).1 (List.mem_of_find?_eq_some h.ctor)

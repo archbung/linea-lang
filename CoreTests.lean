@@ -1,3 +1,4 @@
+import CoreTests.Shared
 import CoreTests.Surface
 import CoreTests.Checker
 import CoreTests.Certificate

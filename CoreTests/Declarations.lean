@@ -6,7 +6,7 @@ open Linea.Core
 -- Seven slots, deliberately sparse user names. The second family has
 -- a uniform parameter p and one index, both of type Unit.
 def unit : Family 7 :=
-  ⟨⟨20, 0⟩, 0, .nil, none, 0, [⟨⟨9, 1⟩, .result .none⟩], ⟨33, 2⟩, true⟩
+  ⟨⟨20, 0⟩, 0, .nil, none, 0, [⟨⟨9, 1⟩, .result .none⟩], ⟨33, 2⟩, true, []⟩
 
 def chain (bad : Bool := false) : Family 7 where
   key := ⟨40, 3⟩
@@ -57,7 +57,7 @@ theorem open_child : program.step call = some (answer (.var 5)) := by
 -- Lookup uses levels even when names are sparse. The owner is shared
 -- with its constructors, but a constructor level selects no rule.
 example : Dispatch.find ds 6 = some (chain false).rule :=
-  Dispatch.found (ds := ds) (D := chain false) (Library.loaded program.admitted) (by simp [ds])
+  Dispatch.found (ds := ds) (D := chain false) (Library.loaded program.admitted) (by simp [ds]) (List.mem_cons_self ..)
 #guard (Dispatch.find ds 5).isNone
 #guard (Dispatch.find ds 0).isNone
 #guard (Dispatch.find [unit] 6).isNone
@@ -68,7 +68,7 @@ example : Dispatch.find ds 6 = some (chain false).rule :=
 -- The field universe matters even at grade zero.
 def box (u : Nat) : Family 3 :=
   ⟨⟨10, 0⟩, 0, .nil, none, u,
-    [⟨⟨11, 1⟩, .field .zero (.univ 0) (.result .none)⟩], ⟨12, 2⟩, true⟩
+    [⟨⟨11, 1⟩, .field .zero (.univ 0) (.result .none)⟩], ⟨12, 2⟩, true, []⟩
 #guard Library.load [box 0]
 #guard !(Library.admit [box 0])
 #guard Library.admit [box 1]
@@ -76,7 +76,7 @@ def box (u : Nat) : Family 3 :=
 -- A generated choice shares both methods, then charges the tag.
 def bit : Family 4 :=
   ⟨⟨3, 0⟩, 0, .nil, none, 0, [⟨⟨5, 1⟩, .result .none⟩, ⟨⟨7, 2⟩, .result .none⟩],
-    ⟨9, 3⟩, true⟩
+    ⟨9, 3⟩, true, []⟩
 def choice : Program 4 := ⟨[bit], by decide +kernel⟩
 def tag : Term (4+1) := .var (Slot.decl (d := 4) (n := 1) 1)
 def select (x : Term (4+1)) : Term (4+1) :=
@@ -104,19 +104,19 @@ def visible : Library 4 := [bit, shadow]
 def swapped : Family 3 :=
   ⟨⟨1, 0⟩, 2, .snoc (.snoc .nil (.univ 0)) (.univ 0), none, 0,
     [⟨⟨2, 1⟩, .field .one (.app .zero (.app .zero (.var 4) (.var 0)) (.var 1))
-      (.result .none)⟩], ⟨3, 2⟩, true⟩
+      (.result .none)⟩], ⟨3, 2⟩, true, []⟩
 #guard Library.load [swapped]
 #guard !(Library.admit [swapped])
 
 namespace Negative
 
 -- Empty and a constructor wrapping a function from its own family to Empty.
-def empty : Family 5 := ⟨⟨8, 0⟩, 0, .nil, none, 0, [], ⟨9, 1⟩, true⟩
+def empty : Family 5 := ⟨⟨8, 0⟩, 0, .nil, none, 0, [], ⟨9, 1⟩, true, []⟩
 def badKey : Key 5 := ⟨10, 2⟩
 def wrapKey : Key 5 := ⟨11, 3⟩
 def fn : Term (5+0) := .pi .one badKey.term (empty.key.term (n := 1))
 def bad : Family 5 :=
-  ⟨badKey, 0, .nil, none, 0, [⟨wrapKey, .field .many fn (.result .none)⟩], ⟨12, 4⟩, true⟩
+  ⟨badKey, 0, .nil, none, 0, [⟨wrapKey, .field .many fn (.result .none)⟩], ⟨12, 4⟩, true, []⟩
 def blocks : Library 5 := [empty, bad]
 def branch : Term (5+0) :=
   .lam .many fn (.app .one (.var 0) (.app .many (wrapKey.term (n := 1)) (.var 0)))

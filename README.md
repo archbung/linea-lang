@@ -258,15 +258,16 @@ Deriving these premises from admission alone remains open.
 A [family](Linea/Core/Family.lean) specifies a universe, erased uniform
 parameters, an optional erased index and constructors with graded fields.
 The generator supplies the family type, constructor types and a dependent
-eliminator whose motive returns at the family level. For example, Unit
-needs three slots in declaration order.
+eliminator for each selected mode. Each motive returns at the family
+level. Unit with one linear eliminator needs three slots.
 
 ```lean
 import Linea.Core
 open Linea.Core
 
 def unitBlock : Family 3 :=
-  ⟨⟨20, 0⟩, 0, .nil, none, 0, [⟨⟨9, 1⟩, .result .none⟩], ⟨33, 2⟩, true⟩
+  { key := ⟨20, 0⟩, arity := 0, params := .nil, index := none,
+    universeLevel := 0, ctors := [⟨⟨9, 1⟩, .result .none⟩], elim := ⟨33, 2⟩ }
 
 #guard Library.resolve [unitBlock] 9 == some 1
 #guard (Library.install [unitBlock]).isSome
@@ -274,7 +275,7 @@ def unitBlock : Family 3 :=
 
 Each key pairs an external number with a level. Names may be sparse.
 Allocate one slot per entry, starting at level zero. Within each block
-put the family first, its constructors next and its eliminator last.
+put the family first, its constructors next and its eliminator heads last.
 Annotations use [scoped terms](Linea/Core/Scope.lean) with the whole
 table allocated and the indicated number of locals. Use `Key.term` to
 refer to a declaration underneath binders.
@@ -299,7 +300,10 @@ refer to a declaration underneath binders.
 and [root ι operation](Linea/Core/Dispatch.lean) use the same
 [rule lookup](Linea/Core/Admission.lean). `Dispatch.find` selects by
 allocated level. A `Rule` exposes the owning family, the selected key
-and the scrutinee grade. Each family supplies one rule. On raw input
+and the scrutinee grade. Each family supplies one primary rule and any
+`additional` keyed modes. Admission checks mode uniqueness. A fieldless
+singleton can therefore have a linear and an erased eliminator with a
+shared constructor. Even a partial application selects a single type. On raw input
 the first matching head wins, even if its constructor lookup fails.
 Loading excludes duplicate levels. `Library.selected_type` recovers
 the selected type in a loaded signature.

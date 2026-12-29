@@ -46,9 +46,9 @@ inductive Track (ds : Library d) : {n : Nat} → Term (d+n) → End d → List G
   | data {D : Family d} {c : D.Ctor} {n} {xs : Args (d+n)} {qs} :
       D ∈ ds → c ∈ D.ctors → xs.map Prod.fst ++ qs = ctorGrades D c →
       Track ds (applyArgs (head c.key.level) xs) (.data D) qs
-  | elim {D : Family d} {n} {xs : Args (d+n)} {qs} :
-      D ∈ ds → xs.map Prod.fst ++ qs = elimGrades D →
-      Track ds (applyArgs (head D.elim.level) xs) (.scrut D) qs
+  | elim {r : Rule d} {n} {xs : Args (d+n)} {qs} :
+      find ds r.key.level = some r → xs.map Prod.fst ++ qs = elimGrades r.scheme →
+      Track ds (applyArgs (head r.key.level) xs) (.scrut r.scheme) qs
 
 theorem Track.next {z qs} (h : Track ds f z (q :: qs)) (x : Term (d+n)) :
     Track ds (.app q f x) z qs := by
@@ -109,9 +109,10 @@ theorem Class.apply (ok : ds.load = true) (hf : Class ds f (.pi q A B)) (hx : Cl
     | @scrut _ D _ _ =>
       obtain ⟨rfl,dom,_⟩ := e.pi_inj ok
       cases tr with
-      | @elim _ _ us _ hd eq =>
-        obtain ⟨c,hc,ys,rfl,hy⟩ := Class.value ok hd (hx.conv dom.symm)
-        have m : Match ds D c us ys := ⟨found ok hd,picked ok hd hc,by simpa using eq,hy⟩
+      | @elim r _ us _ hd eq =>
+        have mem := (selected hd).1
+        obtain ⟨c,hc,ys,rfl,hy⟩ := Class.value ok mem (hx.conv dom.symm)
+        have m : Match ds r c us ys := ⟨hd,picked ok mem hc,by simpa [elimGrades,Rule.scheme,Family.methodGrade,Family.recursive] using eq,hy⟩
         exact (nf (.root m.step)).elim
 
 theorem globalSlot (ok : ds.load = true) (i : Fin d) :
@@ -120,7 +121,7 @@ theorem globalSlot (ok : ds.load = true) (i : Fin d) :
   have ht : ds.types (Slot.decl (n := 0) k.level) = T := Library.entry ok mem
   rw [ht]
   obtain ⟨D,hd,he⟩ := List.mem_flatMap.mp mem
-  rw [Family.entries,List.mem_append,List.mem_cons,List.mem_singleton] at he
+  rw [Family.entries,List.mem_append,List.mem_cons] at he
   rcases he with (e|e)|e
   · cases e
     unfold Family.familyType
@@ -131,8 +132,9 @@ theorem globalSlot (ok : ds.load = true) (i : Fin d) :
     cases e
     exact .spine (.data (xs := []) hd hc rfl)
       (Shape.bind _ (constructor c.fields (base D))) (.refl _)
-  · cases e
-    exact .spine (.elim (xs := []) hd rfl) (eliminator D) (.refl _)
+  · obtain ⟨r,hr,eq⟩ := List.mem_map.mp e
+    cases eq
+    exact .spine (.elim (xs := []) (found ok hd hr) rfl) (eliminator r.scheme) (.refl _)
 
 theorem classify {Γ : Context (d+n)} (ok : ds.load = true) (h : Typed ds Γ x A)
     (empty : n = 0) (ctx : HEq Γ ds.types) (nf : Normal ds x) : Class ds x A := by

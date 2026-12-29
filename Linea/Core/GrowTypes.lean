@@ -79,13 +79,13 @@ theorem Family.grow_methods (D : Family d) :
         (D.methods s P cs).grow h =
         ((D.grow h).methods (n := n) (fun i =>
           (Subst.grow h s) (i.cast (by
-            cases D with | mk _ _ _ ix _ _ _ _ => cases ix <;> rfl))) (P.grow h) (cs.map g)) := by
+            cases D with | mk _ _ _ ix _ _ _ _ more => cases ix <;> rfl))) (P.grow h) (cs.map g)) := by
   have l : (D.grow h).live = D.live := by
-    cases D with | mk _ _ _ i _ _ _ _ => cases i <;> rfl
+    cases D with | mk _ _ _ i _ _ _ _ more => cases i <;> rfl
   have q : (D.grow h).scrut = D.scrut := by rw [scrut,l]; rfl
   have mg := method_grow h D
   cases D with
-  | mk key k a i u ct r live =>
+  | mk key k a i u ct r live more =>
     cases i <;> refine ⟨Constructor.grow h,rfl,?_⟩ <;> intro cs s P p <;> induction cs with
     | nil =>
       rw (config := {transparency := .default}) [methods,grow_result h _ _ p,methods,result_eq,q,grow_head]
@@ -113,18 +113,24 @@ theorem Family.grow_eliminator (D : Family d) :
   rw [eq] at w
   rw [eliminatorType,Parameters.grow_bind,Term.grow_pi,w]
   cases D with
-  | mk key k a i u ct r live =>
+  | mk key k a i u ct r live more =>
     cases i <;> simp only [motive,Term.grow_pi,Term.grow_app,Term.grow_weaken,grow_head,
       grow,eliminatorType] <;> rfl
 
 theorem Family.grow_entries (D : Family d) :
     (D.grow h).entries = D.entries.map (fun a => (a.1.grow h,a.2.grow (n := 0) h)) := by
-  have er := D.grow_eliminator h
-  rw [entries,entries,← er]
+  rw [entries,entries,List.map_append,grow_rules,List.map_map]
+  congr 1
+  rotate_left
+  · rw [List.map_map]
+    apply List.map_congr_left
+    intro r _
+    simp only [Function.comp_apply,Rule.entry,Rule.grow_scheme,Family.grow_eliminator]
+    rfl
   cases D with
-  | mk key k a i u cs r live =>
+  | mk key k a i u cs r live more =>
     cases i <;>
-      simp only [grow,List.map_append,List.map_cons,List.map_nil,List.map_map,
+      simp only [grow,List.map_cons,List.map_map,
         Function.comp_def,familyType,Parameters.grow_bind,Term.grow_pi,constructorType,
         constructorBody,Fields.grow_ctor,grow_head,Constructor.grow] <;> rfl
 

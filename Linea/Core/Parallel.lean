@@ -177,14 +177,13 @@ private theorem supply_rel (D : Family d) {k l} (fs : Fields d l k)
         · exact r
         · exact .app r ((Par.refl _).subst p q e)
 
-theorem contract_rel (D : Family d) (c : D.Ctor)
+theorem contract_rel (r : Rule d) (c : r.owner.Ctor)
     (h : ArgsRel (Par ds) xs ys) (g : ArgsRel (Par ds) us vs) :
-    Par ds (contract D.rule c xs us) (contract D.rule c ys vs) := by
-  dsimp only [contract,Family.rule,Rule.key]
-  apply supply_rel D c.fields (Subst.preserves_ofLocals _ _) (Subst.preserves_ofLocals _ _)
+    Par ds (contract r c xs us) (contract r c ys vs) := by
+  apply supply_rel r.scheme c.fields (Subst.preserves_ofLocals _ _) (Subst.preserves_ofLocals _ _)
     _ (g.drop _) ((h.take _).apps .var) (h.argAt _)
   intro i
-  cases i using Slot.cases (d := d) (n := D.arity) with
+  cases i using Slot.cases (d := d) (n := r.owner.arity) with
   | l i => simp only [Subst.ofLocals_loc]; exact g.argAt _
   | g i => simp only [Subst.ofLocals,Slot.split_decl]; exact .var
 
