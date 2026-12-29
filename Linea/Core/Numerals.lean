@@ -25,7 +25,8 @@ abbrev typeTerm : Term d := N.typeKey.term (n := 0)
 abbrev z : Fin d := Slot.decl (n := 0) N.zero.level
 abbrev s : Fin d := Slot.decl (n := 0) N.succ.level
 
-private theorem predecessor (load : ds.load = true) (mem : N.family ∈ ds)
+/-- The domain of the declared successor survives conversion. -/
+theorem predecessor (load : ds.load = true) (mem : N.family ∈ ds)
     (h : Typing ds .empty (.app .one (.var N.s) t) N.typeTerm) :
     Typing ds .empty t N.typeTerm := by
   have row : (N.succ, Term.pi .one N.typeTerm N.typeTerm.weaken) ∈ ds.entries :=
