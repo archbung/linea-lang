@@ -105,6 +105,49 @@ Given the open check, a typed substitution fixing declarations into a
 valid context and an allowance for the tree image, every finite reduct
 keeps that allowance and the substituted result type.
 
+### Sort records without losing ties
+
+Run `lake exe surface --prelude examples/sort.linea`. The
+[sorter](examples/sort.linea) takes a reusable comparator that consumes
+both arguments once. Insertion returns a linear function, so the
+incoming record stays outside the reusable step. `byBit` puts Off first
+and keeps the left record first on ties. The last equation checks that
+`On x, Off y, Off z` becomes `Off y, Off z, On x` for unknown payloads.
+
+[Tests.Sorting.client](CoreTests/Sorting.lean) generates Linea source
+for a list of literal keys. Each payload has a separate linear slot.
+Three proofs about the same call use no external allowance.
+
+- `ordered` checks that scanning returns On and the result vector.
+- `permuted` uses the empty, keep, adjacent exchange and transitivity
+  rules of a relation on vectors of equal length.
+- `stable` compares the two lists of payloads grouped by key before
+  and after sorting. Swapping tied functions passes the order check
+  and fails this equality.
+
+The tests include a rejected singleton whose payload uses its linear
+argument in only one alternative. They check generated clients with
+512 probes per normalization. Larger terms can exhaust search. Each
+witness concerns one encoding. A proof inside Linea for an unknown
+vector remains open.
+
+In Lean, [`correct`](CoreTests/Sorting/Rows.lean) proves order,
+permutation and preservation of both tie blocks for the stable
+partition of every finite key list. [`Code.computes`](CoreTests/Sorting/Computation.lean)
+connects the sorter to that partition by induction using nine open
+equations checked on the source definitions. In a loaded library
+where the data heads cannot dispatch, `Code.reduces` uses normality
+on variables and substitution to obtain a reduction to that output.
+The proof needs no search bound on the list or its payloads.
+
+Given an open call judgment, conversion to the encoded call and
+these same hypotheses, [`paths`](CoreTests/Sorting/Budgets.lean)
+allows a typed substitution fixing declarations into a valid context.
+Each payload image must pay its own shared demand. Every finite reduct
+and a common reduct with the output retain the type and the sum of
+those allowances. `specializeProof` preserves each checked proof's
+zero allowance.
+
 ### Check the library from Lean
 
 For Lean clients, import [`Linea.Library`](Linea/Library.lean). Lake tracks

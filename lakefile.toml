@@ -29,9 +29,14 @@ name = "mirrorSource"
 path = "examples/mirror.linea"
 text = true
 
+[[input_file]]
+name = "sortSource"
+path = "examples/sort.linea"
+text = true
+
 [[lean_lib]]
 name = "CoreTests"
-needs = ["choiceSource", "mirrorSource"]
+needs = ["choiceSource", "mirrorSource", "sortSource"]
 
 [[lean_exe]]
 name = "core"
