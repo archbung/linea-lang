@@ -44,10 +44,22 @@ private def exchange (a b : Ref) (r : Ref) : Key size :=
 private def reorder (a b : Ref) : Linea.Core.Library size :=
   (blocks (exchange a b)).mergeSort (fun x y => x.key.level.val ≤ y.key.level.val)
 
--- Tree and Vec can trade places after Nat. Before Nat, Tree's index is out of scope.
+-- Tree and Vec can trade places after Nat.
 #guard (reorder .vec .tree).admit
-#guard (reorder .nat .tree).allocated
-#guard !(reorder .nat .tree).admit
-#guard (reorder .nat .tree).any fun d => d.key.name == Ref.tree.key.name && !d.annotations
+-- Move just one indexed block ahead of Nat. All other annotations stay in scope.
+private def forwardReference (r : Ref) : Bool :=
+  let move := fun (s : Ref) =>
+    let i := s.key.level.val
+    let first := Ref.nat.key.level.val
+    let start := r.key.level.val
+    let j := if start ≤ i && i < start+4 then first + (i-start)
+             else if first ≤ i && i < start then i+4 else i
+    { s.key with level := Fin.ofNat size j }
+  let ds : Linea.Core.Library size :=
+    (blocks move).mergeSort (fun x y => x.key.level.val ≤ y.key.level.val)
+  ds.allocated && !ds.admit &&
+    (ds.filter (fun d => !d.annotations)).map (fun d => d.key.name) == [r.key.name]
+
+#guard [Ref.vec, Ref.fin, Ref.tree].all forwardReference
 
 end Tests.Library

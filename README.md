@@ -328,6 +328,22 @@ while a fork at depth `succ n` needs two children at depth `n`.
 [Declaration tests](Tests/Declarations.lean) check all named lookups,
 binder grades, sharing groups and dependency order.
 
+[Constructor equations](Tests/Equations.lean) open the generated motive
+and methods as locals. Each of the 16 examples checks the exact result
+of a root step and verifies finite certificates for both sides at the
+same dependent type and allowance. Empty has no constructor, so its
+eliminator is tested on a neutral variable. For dependent split, delaying
+just the constructor's type parameter by β defeats literal inference.
+The full checker accepts it and either reduction order reaches the same
+method application.
+
+[Conversion tests](Tests/Conversion.lean) transport a linear vector
+along an erased proof of equality of lengths. Reflexivity computes.
+An open proof can have identical endpoints and still block computation.
+`noSingletonAtZero` uses checker rejection to exclude every certificate
+for one wrong result length. A corrupted replay address alone only
+invalidates that plan. These tests assume no normalization theorem.
+
 ## Run and verify
 
 Use the [pinned Lean toolchain](lean-toolchain) with Lake. Run these
