@@ -1,0 +1,4 @@
+data Empty : Type where
+
+bad : Type
+bad = Empty.elim0

@@ -4,7 +4,7 @@ Linea is an experimental programming language with quantitative dependent
 types. Its Lean library generates and checks inductive families, verifies
 finite typing certificates and checks open terms with bounded search.
 The demo checks the sharing rule on two examples. A small surface
-checker accepts signed definitions with explicit arguments.
+checker accepts data declarations and signed definitions with explicit arguments.
 
 ## Write a function
 
@@ -66,10 +66,39 @@ the newest slot's demand from the Core usage scanner. Identity chooses
 though `y` occurs once. A bare `\y -> y` without a domain source
 needs an annotation. This local algorithm does no general unification.
 
-The CLI starts with an empty declaration table and checks definitions
-in order. Earlier names expand to checked closed terms. There are no
-recursive equations, imports, data declarations or evaluator in this
-fragment. Use [`Surface.check` or `Surface.checkFile`](Linea/Surface.lean)
+Try `lake exe surface examples/data.linea`. Put data declarations before
+signed equations. Start each header in column one, and write it on one line.
+Indent constructor signatures equally and indent continuations further.
+The next item in column one ends the block. A block may be empty.
+
+```linea
+data Nat : Type where
+  Zero : Nat
+  Succ : %1 Nat -> Nat
+
+data Vec (%0 A : Type) : %0 Nat -> Type where
+  Nil : Vec A Zero
+  Cons : (%0 n : Nat) -> %1 A -> %1 Vec A n -> Vec A (Succ n)
+```
+
+Supply uniform parameters explicitly, with grade `%0`. A family may have
+one index, also explicitly erased. Constructor results and direct recursive
+fields must apply the family to the original parameters in order. Only
+the index may vary. Other annotations can use earlier declarations,
+parameters and preceding fields. Core checks literal typing and size
+at admission. Conversion is available in the signed definitions.
+
+Resolve `Vec.Nil` by its owner. A short constructor name must be unique
+among visible declarations. Local binders take precedence. The reserved
+names `elim` and `elimW` select linear and unrestricted scrutiny under
+the family name. Only a family with exactly one fieldless constructor
+also has `F.elim0`. See the [tests](CoreTests/Data.lean).
+
+The CLI starts with an empty table. [`Surface.loadBytes`](Linea/Surface.lean)
+admits the complete table and checks signed definitions in order. Earlier
+definitions expand to checked closed terms. Use `Source.checkBytes` for
+further signed clients. There are no imports, patterns, recursive equations
+or evaluator in this fragment. Use [`Surface.check` or `Surface.checkFile`](Linea/Surface.lean)
 with a library and a source name table for declared constants. The
 [tests](CoreTests/Surface.lean) supply Nat and check the exact elaboration
 of `(\x -> x) Zero`. Fuel bounds each normalization search. Exit status

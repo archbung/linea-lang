@@ -1,0 +1,13 @@
+data Empty : Type where
+
+data Nat : Type where
+  Zero : Nat
+  Succ : %1 Nat -> Nat
+
+data Vec (%0 A : Type) : %0 Nat -> Type where
+  Nil : Vec A Zero
+  Cons : (%0 n : Nat) -> %1 A ->
+    %1 Vec A n -> Vec A (Succ n)
+
+singleton : (%0 A : Type) -> %1 A -> Vec A (Succ Zero)
+singleton A x = Vec.Cons A Nat.Zero x (Nil A)

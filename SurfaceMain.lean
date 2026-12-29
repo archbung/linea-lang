@@ -7,9 +7,10 @@ def main (args : List String) : IO UInt32 := do
     IO.eprintln "usage: surface FILE"
     return 2
   let source ← IO.FS.readBinFile path
-  match checkFileBytes (d := 0) { library := [] } source with
-  | .ok defs =>
-    for (name, _) in defs do IO.println s!"checked {name}"
+  match loadBytes source with
+  | .ok result =>
+    for name in result.families do IO.println s!"admitted {name}"
+    for (name, _) in result.definitions do IO.println s!"checked {name}"
     return 0
   | .error (.invalid msg) =>
     IO.eprintln msg
