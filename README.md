@@ -737,8 +737,54 @@ a value at every index. This example interprets small types as predicates
 on natural numbers. The type field requires level one. Forming the later
 field uses the stored type witness. [Indexed telescopes](Linea/Core/BoundedCodes/Fields.lean)
 take a reader for annotations and a proof about ordinary domains.
-Deriving those premises from admission and interpreting functions,
-conversion and the generated eliminators remain open. The codes ignore grades.
+These codes ignore grades. The general interpretation below evaluates
+the annotations in a graph model with dependent functions.
+
+## What does an admitted declaration mean?
+
+[`GraphReal.real`](Linea/Core/Semantics/Declarations.lean) in
+`Linea.Core.Semantics` constructs one valuation of every declaration in
+an admitted library. This works before choosing local arguments or a
+typing judgment. [Extension](Linea/Core/Semantics/Extension.lean)
+preserves the earlier values and the denotations of old open terms.
+
+* [Values](Linea/Core/Semantics/Domain.lean) are predicates on tokens.
+  A function can produce each output token using finite evidence about
+  its argument. The graph β law follows from this continuity. Universe
+  codes at level i use lower universes, with dependent products
+  interpreted on all members of their domains. The construction uses
+  Lean's predicates, propositional extensionality and quotient soundness.
+* [Family codes](Linea/Core/Semantics/Codes.lean) store a node count,
+  a guard, a constructor tag and the original fields. Each child has
+  strictly smaller count, even at the same index. A separate equality
+  guard compares the **full** interpreted result index. For example, the
+  index may itself be a small type. [Formation](Linea/Core/Semantics/Parameters.lean)
+  uses earlier declarations and the actual parameters to interpret
+  ordinary fields. [Elimination](Linea/Core/Semantics/Elimination.lean)
+  checks the action of the recursive operation on finite members.
+* [Soundness](Linea/Core/Semantics/Soundness.lean) extends the generated
+  valuation with local values inhabiting their dependent domains.
+  `GraphReal.typing` proves membership and `GraphReal.images` validates
+  substitution. `GraphReal.raw` validates conversion even for arbitrary
+  locals with the prescribed globals. It covers untyped intermediate
+  terms and unequal parameter spines. The denotation forgets grades
+  and makes no claim about consumption.
+
+`GraphReal.noBottom` excludes a closed term of Π X : Uᵢ. X at every
+grade and universe level without assuming normalization. `GraphReal.data`
+recovers an actual constructor, fields and index evidence in a realizing
+environment. A valid telescope containing a local of Empty has no such
+environment. For a closed datum, `GraphReal.canonicalData` takes strong
+normalization of that term to obtain an operational result, including
+the syntactic constructor grades. `GraphReal.normalAgreement` identifies
+its packed fields with the semantic observation.
+
+[Tests](CoreTests/Semantics.lean) exclude Empty and Fin Zero, distinguish
+trees with swapped children, and check a dependent open environment.
+They also collapse both Bit constructors to a single value and choose
+the first method on both inputs. Every slot inhabits its type in this
+alternative assignment. A checked closed judgment nevertheless loses
+membership because the second constructor computes by the wrong equation.
 
 ## Run and verify
 
