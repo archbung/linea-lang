@@ -69,8 +69,9 @@ Every returned Evaluation contains a reduction path, normality and a
 check at the original expected type and allowance, also for open Lean
 clients. Evaluation.number identifies the exact numeral given the two
 constructor slots and a successful decode. Search is bounded for all
-inputs. General normalization and erased execution remain separate
-questions. [Tests](CoreTests/Execution.lean) cover parsing, name resolution,
+inputs. [Strong normalization](#what-terminates-in-an-admitted-library)
+does not supply a fixed fuel bound. Erased execution remains separate.
+[Tests](CoreTests/Execution.lean) cover parsing, name resolution,
 printing and command routing. The proofs start at scoped Core terms.
 
 ## Compare erased runs
@@ -626,7 +627,10 @@ Neither requires callers to establish the proposed typing judgments.
 `sorted_iff` proves the premises equivalent under loading. Apply an
 erasing constant function returning a universe to any typed argument.
 The application is sorted and compatible reduction visits its argument.
-Deriving these premises from admission alone remains open.
+[`Library.typedSN`](Linea/Core/Normalization.lean) supplies both proofs
+from admission. Pass `Library.typedSN ok` to `decideEqual` and
+`Checker.TypedSN.sorted (Library.typedSN ok)` to `decideCheck`. This gives a total
+decision procedure. The bounded commands can still exhaust their fuel.
 
 ## How does a declaration become a program?
 
@@ -799,14 +803,54 @@ normalization of the parameter, motive and step method, a conversion-stable
 interpretation with candidates at the applied motive, computable base
 and method action, and membership of the scrutinee in the List candidate.
 Membership accounts for every reachable constructor and its actual tail.
-Deriving these premises from typing for arbitrary admitted libraries
-remains open.
+The [general proof](#what-terminates-in-an-admitted-library) uses the
+actual telescope of each constructor to derive the required action.
 
 The [open tail](CoreTests/Reducibility.lean) substitutes a constructor
 for a neutral scrutinee. The parameter on the constructor still has a β
 step. Dispatch followed by three β steps returns the original tail.
 The example checks static typing and all-path termination separately.
 The linear projection uses the erased child, so it makes no usage claim.
+
+## What terminates in an admitted library?
+
+[`Library.normalizeBoth`](Linea/Core/Normalization.lean) proves strong
+normalization of a statically typed term and its type in any valid open
+context. It covers every compatible β and generated ι step, including
+steps in annotations, binder bodies and erased arguments. No payment
+or closedness hypothesis enters the theorem. The loaded negative family
+above explains why the theorem takes admission.
+
+The proof uses three inductions.
+
+1. [Computable substitutions](Linea/Core/Normalization/Candidates.lean)
+   validate the typing rules. The graph of a type selects a unique
+   predicate on terms. Products test application under every local
+   renaming. A universe admits only lower universe levels in its
+   graph. The identity substitution follows by extending a computable
+   declaration table with fresh locals.
+2. [Declaration order](Linea/Core/Normalization/Declarations.lean)
+   supplies that table. Literal inference checks each slot type using
+   earlier slots. To interpret a family, the graph requests smaller
+   derivations for ordinary field types. [Formation](Linea/Core/Normalization/Formation.lean)
+   derives those requests from admission and the computable parameters.
+   It can skip recursive children because stored annotations are
+   independent of them. [Uniqueness](Linea/Core/Normalization/Data.lean)
+   compares the two interpretations on the fields actually reached.
+3. [Elimination](Linea/Core/Normalization/Eliminators.lean) recurses on
+   membership of every reachable constructor's children. The generated
+   method consumes the actual child and its answer. If the two copies
+   of a parameter reduce differently, the call keeps the eliminator's
+   parameters and evaluates the index in the constructor's environment.
+   [The payload proof](Linea/Core/Normalization/Payload.lean) separates
+   normalization of that index from computability of a convertible
+   representative. Conversion transports the motive's **type**. Replacing
+   an argument by an arbitrary convertible term could introduce a loop.
+
+[Regressions](CoreTests/Normalization.lean) check eleven families together,
+including List, Fin and Tree. A further family places a function field
+after one child and uses its application as the second child's index.
+Substituting for the open child exposes a second recursive computation.
 
 ## Can a new declaration change an old equation?
 
