@@ -54,7 +54,7 @@ def contract (r : Rule d) (c : r.owner.Ctor) (xs ys : Args (d+n)) : Term (d+n) :
   let recursor := applyArgs r.key.term (xs.take (D.arity+1+D.ctors.length))
   let choice := D.ctors.findIdx (fun a => a.key.level.val == c.key.level.val)
   let method := arg xs (D.arity+1+choice)
-  supply D recursor method (parameters D.arity ys) c.fields (ys.drop D.arity)
+  supply r.scheme recursor method (parameters D.arity ys) c.fields (ys.drop D.arity)
 
 def pick (D : Family d) (j : Fin d) :=
   D.ctors.find? (fun c => c.key.level.val == j.val)

@@ -74,9 +74,9 @@ theorem grow_keys (ds : Library d) : (ds.grow h).flatMap keys = ds.flatMap keys 
   | nil => rfl
   | cons D ds ih =>
     change ((D.grow h) :: Library.grow h ds).flatMap keys = _
-    rw [List.flatMap_cons,List.flatMap_cons,ih,Dispatch.layout,Dispatch.layout]
+    rw [List.flatMap_cons,List.flatMap_cons,ih,Dispatch.layout,Dispatch.layout,Family.grow_rules]
     cases D with
-    | mk key k p i u cs r l =>
+    | mk key k p i u cs r l more =>
       cases i <;> simp only [Family.grow,List.map_map] <;> rfl
 
 theorem grow_uses (ok : ds.load = true) (x : Term (d+n)) :

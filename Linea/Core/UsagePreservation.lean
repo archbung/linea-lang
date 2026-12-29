@@ -95,7 +95,7 @@ private theorem indexRun (p : Running S r) (i : Index d b n) :
 
 theorem iota (ok : ds.load = true) (e : step ds x = some t) :
     Running ds.signature x ∧ ∀ {a}, Demand ds.signature x a → Demand ds.signature t a := by
-  obtain ⟨D,c,ps,qs,P,ms,i,fs,f,hd,hc,hp,_,hm,hg,hf,rfl,rfl⟩ := decompose e
+  obtain ⟨rule,c,ps,qs,P,ms,i,fs,f,hd,hc,hp,_,hm,hg,hf,rfl,rfl⟩ := decompose e
   obtain ⟨r,paid⟩ := methodBlock (P := P) hd hp hm (List.mem_of_getElem? hf)
   obtain ⟨p,k⟩ := indexRun r i
   refine ⟨p.app _ _,?_⟩
@@ -103,7 +103,7 @@ theorem iota (ok : ds.load = true) (e : step ds x = some t) :
   obtain ⟨u,v,hu,hv,l⟩ := p.split h
   obtain ⟨method,sat⟩ := paid (k hu)
   apply Paid.widen _ l
-  cases on : D.live with
+  cases on : rule.scheme.live with
   | false =>
     rw [Family.scrut,on,ite_eq_right (by decide),scale_zero,add_empty]
     exact erasedSupply on method _ _ _ _
@@ -115,8 +115,8 @@ theorem iota (ok : ds.load = true) (e : step ds x = some t) :
       simp [Key.term,scan,Slot.split_decl,start,Library.signature,sep]
     have run : Running (n := n) ds.signature c.key.term := by
       unfold Running; rw [startEq]; rfl
-    have use := hv (by simp [Family.scrut,on])
-    simp only [Family.scrut,on,ite_true,scale_one]
+    have use := hv (by rw [Family.scrut,on]; decide)
+    rw [Family.scrut,on,ite_eq_left rfl,scale_one]
     refine liveSupply on (k hu) (run.many .zero qs) ?_ _ _ _ hg ?_ use
     · intro w hw
       have z := run.parameters qs hw

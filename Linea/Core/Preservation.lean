@@ -80,10 +80,11 @@ theorem Ready.recover (w : Ready ds Γ) {F : Term (d+k)} {c : Term (d+n)}
 
 theorem Ready.iota (w : Ready ds Γ) (h : Typed ds Γ x A) (e : step ds x = some y) :
     Typed ds Γ y A := by
-  obtain ⟨D,c,ps,qs,P,ms,j,xs,f,hd,hc,hp,hq,len,ok,pick,rfl,rfl⟩ := decompose e
+  obtain ⟨r,c,ps,qs,P,ms,j,xs,f,hd,hc,hp,hq,len,ok,pick,rfl,rfl⟩ := decompose e
+  let D := r.scheme
   obtain ⟨mem,_,row⟩ := selected hd
   have ctor := List.mem_of_find?_eq_some hc
-  have entry : ∀ {z}, z ∈ D.entries → z ∈ ds.entries :=
+  have entry : ∀ {z}, z ∈ r.owner.entries → z ∈ ds.entries :=
     fun h => List.mem_flatMap.mpr ⟨_,mem,h⟩
   have elim : (D.elim,D.eliminatorType) ∈ ds.entries := entry row
   have cons : (c.key,D.constructorType c) ∈ ds.entries :=
@@ -110,11 +111,11 @@ theorem Ready.iota (w : Ready ds Γ) (h : Typed ds Γ x A) (e : step ds x = some
   have cp := D.params.principal w p cons (by rw [qsEq]; exact U.head)
   rw [qsEq] at cp
   obtain ⟨i,J,cont⟩ := w.recover (D := D) cp X ok
-  obtain ⟨rel,conv⟩ := D.inject w.load mem p q J
+  obtain ⟨rel,conv⟩ := r.owner.inject w.load mem p q J
   have ec := rel.sub (D.head c.key)
   rw [D.head_sub _ p,qsEq] at ec
   have recs : RecursiveCall D ds Γ (block D ps P ms) ((D.head D.key).subst s) P :=
-    fun i _ hx => w.recurse i rel (rel.sub _) (D.principal w mem p) base.ty hx
+    fun i _ hx => w.recurse i rel (rel.sub _) (r.owner.principal w mem p) base.ty hx
   obtain ⟨_,F,K⟩ := cont rel (rel.sub _) ec recs M
   obtain ⟨_,ha⟩ := h.regular w.valid
   exact .conv F ha (K.trans ((Conv.app _ (conv P) (.refl _)).trans E))

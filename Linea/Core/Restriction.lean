@@ -14,7 +14,7 @@ theorem Step.append (es : Library d) (h : Step ds x y) : Step (ds ++ es) x y := 
   induction h with
   | root e =>
     obtain ⟨D,c,xs,ys,m,rfl,rfl⟩ := parts e
-    have eq : find (ds ++ es) D.elim.level = some D.rule := by
+    have eq : find (ds ++ es) D.key.level = some D := by
       rw [find_append,m.elim]; rfl
     exact .root (Match.step { m with elim := eq })
   | beta => exact .beta
@@ -47,9 +47,9 @@ theorem separated (ok : (ds ++ es).load = true) :
   rw [List.flatMap_append,List.nodup_append] at nd
   intro j h
   apply find_none.mpr
-  intro D hd e
-  have m : D.elim.level.val ∈ es.flatMap keys :=
-    List.mem_flatMap.mpr ⟨_,hd,by simp [layout]⟩
+  intro D hd r hr e
+  have m : r.key.level.val ∈ es.flatMap keys :=
+    List.mem_flatMap.mpr ⟨_,hd,by rw [layout]; exact List.mem_append_right _ (List.mem_map_of_mem hr)⟩
   exact nd.2.2 _ h _ m (Nat.eq_of_beq_eq_true e).symm
 
 theorem earlier_mem (ok : (ds ++ es).load = true) {D} (hd : D ∈ ds)
@@ -72,16 +72,16 @@ theorem root (K : Support ds es p) (ok : (ds ++ es).admit = true)
   obtain ⟨a,b⟩ := Uses.app.mp u
   obtain ⟨he,hx⟩ := Uses.args.mp a
   have hy := (Uses.args.mp b).2
-  have old : find ds D.elim.level = some D.rule := by
+  have old : find ds D.key.level = some D := by
     have eq := m.elim
     rw [find_append] at eq
     rwa [K.skips _ (Uses.decl.mp he),Option.or_none] at eq
-  have hd : D ∈ ds := (selected old).1
+  have hd : D.owner ∈ ds := (selected old).1
   have ha := (Library.constraints ok (List.mem_append_left es hd)).1
   have h := List.all_eq_true.mp (Bool.and_eq_true_iff.mp ha).2 c (List.mem_of_find?_eq_some m.ctor)
   refine ⟨Match.step {m with elim := old},?_⟩
-  dsimp only [contract,Family.rule,Rule.key]
-  apply Uses.supply D _ h (Uses.args.mpr ⟨he,fun _ l => hx _ (List.mem_of_mem_take l)⟩)
+  dsimp only [contract]
+  apply Uses.supply D.scheme _ h (Uses.args.mpr ⟨he,fun _ l => hx _ (List.mem_of_mem_take l)⟩)
     (Uses.arg hx _) _ (fun _ l => hy _ (List.mem_of_mem_drop l))
   intro i hi
   cases i using Slot.cases (d := d) with

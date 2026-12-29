@@ -4,7 +4,7 @@ import Linea.Core.Reduction
 declaration spines. Levels, rather than external names, select the rules. -/
 namespace Linea.Core.Dispatch
 variable {d n k : Nat} {ds : Library d} {x y : Term (d+n)}
-  {D : Family d} {c : D.Ctor} {j : Fin d} {xs ys : Args (d+n)}
+  {D : Family d} {r : Rule d} {c : r.owner.Ctor} {j : Fin d} {xs ys : Args (d+n)}
 
 abbrev head (j : Fin d) : Term (d+n) := .var (Slot.decl j)
 
@@ -34,44 +34,43 @@ theorem from_view {x : Term (d+n)} {ys : Args (d+n)} (e : view x ys = some (j,xs
   | _ => simp [view,spine] at e
 termination_by sizeOf x
 
-structure Match (ds : Library d) (D : Family d) (c : D.Ctor) (xs ys : Args (d+n)) : Prop where
-  elim : find ds D.elim.level = some D.rule
-  ctor : pick D c.key.level = some c
-  methods : xs.map Prod.fst = elimGrades D
-  fields : ys.map Prod.fst = ctorGrades D c
+structure Match (ds : Library d) (r : Rule d) (c : r.owner.Ctor) (xs ys : Args (d+n)) : Prop where
+  elim : find ds r.key.level = some r
+  ctor : pick r.owner c.key.level = some c
+  methods : xs.map Prod.fst = elimGrades r.owner
+  fields : ys.map Prod.fst = ctorGrades r.owner c
 
-def call (D : Family d) (c : D.Ctor) (xs ys : Args (d+n)) :=
-  Term.app D.scrut (applyArgs (head D.elim.level) xs) (applyArgs (head c.key.level) ys)
+def call (r : Rule d) (c : r.owner.Ctor) (xs ys : Args (d+n)) :=
+  Term.app r.scrut (applyArgs (head r.key.level) xs) (applyArgs (head c.key.level) ys)
 
-theorem Match.step (h : Match ds D c xs ys) :
-    step ds (call D c xs ys) = some (contract D.rule c xs ys) := by
+theorem Match.step (h : Match ds r c xs ys) :
+    step ds (call r c xs ys) = some (contract r c xs ys) := by
   rw [call,Dispatch.step,view_args,view_args,List.append_nil,List.append_nil]
   obtain ⟨e,k,hx,hy⟩ := h
-  simp only [e,fire,Family.rule,Rule.scrut,k,hx,hy,and_self,ite_true]
+  simp only [e,fire,k,hx,hy,and_self,ite_true]
 
 theorem parts (h : step ds x = some y) :
-    ∃ (D : Family d) (c : D.Ctor) (xs ys : Args (d+n)), Match ds D c xs ys ∧
-      x = call D c xs ys ∧ y = contract D.rule c xs ys := by
+    ∃ (r : Rule d) (c : r.owner.Ctor) (xs ys : Args (d+n)), Match ds r c xs ys ∧
+      x = call r c xs ys ∧ y = contract r c xs ys := by
   cases x with
   | app q f z =>
     rw [step] at h
     split at h <;> try contradiction
     rename_i e xs a ys hf hz
     split at h <;> try contradiction
-    rename_i R hd
-    obtain ⟨D⟩ := R
+    rename_i r hd
     rw [fire] at h
     split at h <;> try contradiction
     rename_i c hc
     split at h <;> try contradiction
     rename_i ok
     obtain ⟨rfl,hx,hy⟩ := ok
-    have he : D.elim.level = e := (selected hd).2.1
+    have he : r.key.level = e := (selected hd).2.1
     have ha : c.key.level = a := by
       have z := List.find?_some hc
       exact Fin.ext (Nat.eq_of_beq_eq_true z)
     subst e a
-    exact ⟨D,c,xs,ys,⟨hd,hc,hx,hy⟩,by
+    exact ⟨r,c,xs,ys,⟨hd,hc,hx,hy⟩,by
       change Term.app _ (applyArgs f []) (applyArgs z []) = _
       rw [from_view hf,from_view hz]; rfl,
       (Option.some.inj h).symm⟩
@@ -88,9 +87,9 @@ theorem no_lam {q a b} (e : applyArgs (head j) xs = .lam q a b) : False := by
   contradiction
 
 theorem step_head (r : step ds (applyArgs (head j) xs) = some y) :
-    ∃ D : Family d, find ds j = some D.rule ∧ xs.length = (elimGrades D).length + 1 := by
+    ∃ D : Rule d, find ds j = some D ∧ xs.length = (elimGrades D.owner).length + 1 := by
   obtain ⟨D,c,us,vs,h,e,_⟩ := parts r
-  have eq : applyArgs (head j) xs = applyArgs (head D.elim.level)
+  have eq : applyArgs (head j) xs = applyArgs (head D.key.level)
       (us ++ [(D.scrut,applyArgs (head c.key.level) vs)]) := by rw [append]; exact e
   obtain ⟨rfl,rfl⟩ := head_inj eq
   exact ⟨_,h.elim,by simp [← h.methods]⟩
@@ -98,8 +97,8 @@ theorem step_head (r : step ds (applyArgs (head j) xs) = some y) :
 def keys (B : Family d) := B.entries.map (fun p => p.1.level.val)
 
 theorem layout (B : Family d) : keys B =
-    (B.key.level.val :: B.ctors.map (fun c => c.key.level.val)) ++ [B.elim.level.val] := by
-  simp [keys,Family.entries,List.map_map,Function.comp_def]
+    (B.key.level.val :: B.ctors.map (fun c => c.key.level.val)) ++ B.rules.map (fun r => r.key.level.val) := by
+  simp [keys,Family.entries,Rule.entry,List.map_map,Function.comp_def]
 
 theorem nodup (ok : ds.load = true) : (ds.flatMap keys).Nodup := by
   unfold keys
@@ -126,10 +125,11 @@ theorem disjoint (ok : ds.load = true) (hd : D ∈ ds)
   have m : j.val ∈ D.key.level.val :: D.ctors.map (fun c => c.key.level.val) := by
     simpa [List.map_map,Function.comp_def] using List.mem_map_of_mem (f := Fin.val) hj
   apply find_none.mpr
-  intro B hb e
-  have ej : B.elim.level.val = j.val := Nat.eq_of_beq_eq_true e
+  intro B hb r hr e
+  have ej : r.key.level.val = j.val := Nat.eq_of_beq_eq_true e
   have a : j.val ∈ keys D := by rw [layout]; exact List.mem_append_left _ m
-  have b : j.val ∈ keys B := by simp [layout,ej]
+  have z : r.key.level.val ∈ B.rules.map (fun w => w.key.level.val) := List.mem_map_of_mem hr
+  have b : j.val ∈ keys B := by rw [layout,← ej]; exact List.mem_append_right _ z
   clear ok
   induction ds with
   | nil => contradiction
@@ -138,7 +138,7 @@ theorem disjoint (ok : ds.load = true) (hd : D ∈ ds)
     rcases List.mem_cons.mp hd with h1|h1 <;> rcases List.mem_cons.mp hb with h2|h2 <;> subst_vars
     · have u := nd.1
       rw [layout,List.nodup_append] at u
-      exact u.2.2 _ m _ (.head _) ej.symm
+      exact u.2.2 _ m _ z ej.symm
     · exact nd.2.2 _ a _ (List.mem_flatMap.mpr ⟨_,h2,b⟩) rfl
     · exact nd.2.2 _ b _ (List.mem_flatMap.mpr ⟨_,h1,a⟩) rfl
     · exact ih h1 nd.2.1 h2

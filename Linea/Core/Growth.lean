@@ -23,13 +23,24 @@ def Fields.grow {k} : Fields d b k → Fields e b k
 def Constructor.grow (c : Constructor d b k) : Constructor e b k :=
   ⟨c.key.grow h,c.fields.grow h⟩
 
-def Family.grow : Family d → Family e
-  | ⟨a,k,p,none,u,cs,r,l⟩ =>
-    ⟨a.grow h,k,p.grow h,none,u,cs.map (Constructor.grow h),r.grow h,l⟩
-  | ⟨a,k,p,some i,u,cs,r,l⟩ =>
-    ⟨a.grow h,k,p.grow h,some (i.grow h),u,cs.map (Constructor.grow h),r.grow h,l⟩
+def growSlot (s : Key d × Bool) := (s.1.grow h,s.2)
 
-def Rule.grow (r : Rule d) : Rule e := (r.owner.grow h).rule
+def Family.grow : Family d → Family e
+  | ⟨a,k,p,none,u,cs,r,l,more⟩ =>
+    ⟨a.grow h,k,p.grow h,none,u,cs.map (Constructor.grow h),r.grow h,l,more.map (growSlot h)⟩
+  | ⟨a,k,p,some i,u,cs,r,l,more⟩ =>
+    ⟨a.grow h,k,p.grow h,some (i.grow h),u,cs.map (Constructor.grow h),r.grow h,l,more.map (growSlot h)⟩
+
+def Rule.grow (r : Rule d) : Rule e := ⟨r.owner.grow h,growSlot h r.slot⟩
+
+theorem Family.grow_rules (D : Family d) : (D.grow h).rules = D.rules.map (Rule.grow h) := by
+  cases D with
+  | mk key k p i u cs r l more =>
+    cases i <;> simp only [rules,grow,List.map_cons,List.map_map,Function.comp_def] <;> rfl
+
+theorem Rule.grow_scheme (r : Rule d) : (r.grow h).scheme = r.scheme.grow h := by
+  obtain ⟨⟨_,_,_,i,_,_,_,_,_⟩,_⟩ := r
+  cases i <;> rfl
 
 def Library.grow (ds : Library d) : Library e := ds.map (Family.grow h)
 

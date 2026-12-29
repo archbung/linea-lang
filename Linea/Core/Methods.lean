@@ -113,13 +113,17 @@ private theorem gather (y : Term (d+n)) (ms : List (Term (d+n))) {v : Cost (d+n)
     obtain ⟨e,g⟩ := Paid.arms e
     exact ⟨e,by rw [List.forall_mem_cons]; exact ⟨g,l⟩⟩
 
-theorem methodBlock {ps ms : List (Term (d+n))} {P : Term (d+n)}
-    (hd : find ds D.elim.level = some D.rule) (hp : ps.length = D.arity)
-    (hm : ms.length = D.ctors.length) (hf : f ∈ ms) :
-    Running ds.signature (block D ps P ms) ∧ ∀ {a}, Demand ds.signature (block D ps P ms) a →
-      Demand ds.signature f a ∧ (D.recursive = true → Reusable a) := by
-  have choice : ds.signature.choice D.elim.level = D.group := by
-    simp [Library.signature,hd,Family.rule]
+theorem methodBlock {r : Rule d} {ps ms : List (Term (d+n))} {P : Term (d+n)}
+    (hd : find ds r.key.level = some r) (hp : ps.length = r.scheme.arity)
+    (hm : ms.length = r.scheme.ctors.length) (hf : f ∈ ms) :
+    Running ds.signature (block r.scheme ps P ms) ∧ ∀ {a}, Demand ds.signature (block r.scheme ps P ms) a →
+      Demand ds.signature f a ∧ (r.scheme.recursive = true → Reusable a) := by
+  let D := r.scheme
+  change ps.length = D.arity at hp
+  change ms.length = D.ctors.length at hm
+  have choice : ds.signature.choice r.key.level = r.owner.group := by
+    simp [Library.signature,hd]
+  change ds.signature.choice D.elim.level = D.group at choice
   let b := Term.app .zero (many .zero D.elim.term ps) P
   have ordinary (e : D.group = none) :
       Running ds.signature b ∧ ∀ {a}, Demand ds.signature b a → Reusable a := by

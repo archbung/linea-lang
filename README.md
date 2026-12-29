@@ -274,7 +274,7 @@ def unitBlock : Family 3 :=
 
 Each key pairs an external number with a level. Names may be sparse.
 Allocate one slot per entry, starting at level zero. Within each block
-put the family first, its constructors next and its eliminator last.
+put the family first, its constructors next and its eliminator heads last.
 Annotations use [scoped terms](Linea/Core/Scope.lean) with the whole
 table allocated and the indicated number of locals. Use `Key.term` to
 refer to a declaration underneath binders.
@@ -299,7 +299,10 @@ refer to a declaration underneath binders.
 and [root ι operation](Linea/Core/Dispatch.lean) use the same
 [rule lookup](Linea/Core/Admission.lean). `Dispatch.find` selects by
 allocated level. A `Rule` exposes the owning family, the selected key
-and the scrutinee grade. Each family supplies one rule. On raw input
+and the scrutinee grade. Each family supplies one primary rule and any
+`additional` keyed modes. Admission checks mode uniqueness. A fieldless
+singleton can therefore have a linear and an erased eliminator with a
+shared constructor. Even a partial application selects a single type. On raw input
 the first matching head wins, even if its constructor lookup fails.
 Loading excludes duplicate levels. `Library.selected_type` recovers
 the selected type in a loaded signature.

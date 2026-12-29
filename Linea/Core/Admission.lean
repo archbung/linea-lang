@@ -32,10 +32,13 @@ def annotations : Bool :=
   (D.index.all (Literal.inScope (earlier D.key.level))) &&
   D.ctors.all (fun c => c.fields.before D.key.level)
 
-def erasedOK : Bool :=
-  D.live || match D.ctors with
+def singleton : Bool :=
+  match D.ctors with
     | [⟨_, .result _⟩] => true
     | _ => false
+
+def modesOK : Bool := decide (D.rules.map (fun r => r.slot.2)).Nodup
+def erasedOK : Bool := D.rules.all fun r => r.slot.2 || D.singleton
 
 /-- Check after opening the parameters. Even erased fields count towards
 the universe bound. -/
@@ -52,27 +55,31 @@ namespace Dispatch
 /-- Select by allocated level. Even before loading, the first matching
 head determines the rule for both method sharing and computation. -/
 def find (ds : Library d) (j : Fin d) : Option (Rule d) :=
-  (ds.find? (fun D => D.rule.key.level.val == j.val)).map Family.rule
+  (ds.flatMap Family.rules).find? (fun r => r.key.level.val == j.val)
 
-variable {ds es : Library d} {j : Fin d} {r : Rule d}
+variable {ds : Library d} {j : Fin d} {r : Rule d}
 
 theorem selected (h : find ds j = some r) :
     r.owner ∈ ds ∧ r.key.level = j ∧ r.entry ∈ r.owner.entries := by
-  obtain ⟨D,hd,rfl⟩ := Option.map_eq_some_iff.mp h
-  have key := List.find?_some hd
-  exact ⟨List.mem_of_find?_eq_some hd,
-    Fin.ext (Nat.eq_of_beq_eq_true key),
-    List.mem_append_right _ (.head _)⟩
+  obtain ⟨D,hd,hr⟩ := List.mem_flatMap.mp (List.mem_of_find?_eq_some h)
+  have key := List.find?_some h
+  rw [D.owns hr]
+  exact ⟨hd, Fin.ext (Nat.eq_of_beq_eq_true key),
+    List.mem_append_right _ (List.mem_map_of_mem hr)⟩
 
 theorem find_none : find ds j = none ↔
-    ∀ D ∈ ds, ¬ (D.rule.key.level.val == j.val) = true := by
-  simp only [find, Option.map_eq_none_iff, List.find?_eq_none]
+    ∀ D ∈ ds, ∀ r ∈ D.rules, ¬ (r.key.level.val == j.val) = true := by
+  rw [find,List.find?_eq_none]
+  constructor
+  · exact fun h D hd r hr => h r (List.mem_flatMap.mpr ⟨D,hd,hr⟩)
+  · intro h r hr
+    obtain ⟨D,hd,m⟩ := List.mem_flatMap.mp hr
+    exact h D hd r m
 
 theorem find_append (ds es : Library d) (j : Fin d) :
     find (ds ++ es) j = (find ds j).or (find es j) := by
-  unfold find
-  rw [List.find?_append]
-  cases ds.find? _ <;> rfl
+  rw [find,List.flatMap_append,List.find?_append]
+  rfl
 
 end Dispatch
 
@@ -106,7 +113,7 @@ def sorted (Γ : Context d) (i : Fin d) : Bool :=
 def load : Bool := ds.allocated && decide (∀ i, sorted ds.types i = true)
 
 def admit : Bool :=
-  ds.load && ds.all (fun D => D.annotations && D.erasedOK && D.small ds.types)
+  ds.load && ds.all (fun D => D.annotations && D.erasedOK && D.small ds.types && D.modesOK)
 
 variable {ds}
 
@@ -115,7 +122,10 @@ theorem loaded (h : ds.admit = true) : ds.load = true := (Bool.and_eq_true_iff.m
 theorem constraints (h : ds.admit = true) {D : Family d} (p : D ∈ ds) :
     D.annotations = true ∧ D.erasedOK = true ∧ D.small ds.types = true := by
   have ok := List.all_eq_true.mp (Bool.and_eq_true_iff.mp h).2 D p
-  simpa only [Bool.and_eq_true, and_assoc] using ok
+  simpa only [Bool.and_eq_true, and_assoc] using (Bool.and_eq_true_iff.mp ok).1
+
+theorem modes (h : ds.admit = true) {D : Family d} (p : D ∈ ds) : D.modesOK = true :=
+  (Bool.and_eq_true_iff.mp (List.all_eq_true.mp (Bool.and_eq_true_iff.mp h).2 D p)).2
 
 theorem sorted_entry (h : ds.load = true) (i : Fin d) :
     Literal.inScope (earlier (k := 0) i.rev) (ds.types i) = true ∧
@@ -187,10 +197,11 @@ theorem selected_type (ok : ds.load = true) {j : Fin d} {r : Rule d}
   obtain ⟨mem,rfl,row⟩ := Dispatch.selected h
   exact entry ok (key := r.key) (List.mem_flatMap.mpr ⟨_,mem,row⟩)
 
-theorem erased (h : ds.admit = true) {D : Family d} (p : D ∈ ds) (e : D.live = false) :
+theorem erased (h : ds.admit = true) {D : Family d} (p : D ∈ ds)
+    {r : Rule d} (hr : r ∈ D.rules) (e : r.slot.2 = false) :
     ∃ key ix, D.ctors = [⟨key, .result ix⟩] := by
-  have ok := (constraints h p).2.1
-  simp only [Family.erasedOK, e, Bool.false_or] at ok
+  have ok := List.all_eq_true.mp (constraints h p).2.1 r hr
+  simp only [e, Bool.false_or, Family.singleton] at ok
   split at ok <;> try contradiction
   exact ⟨_, _, by assumption⟩
 
@@ -266,17 +277,17 @@ theorem body_level (h : ds.admit = true) {D : Family d} (p : D ∈ ds)
 
 theorem admit_iff :
     ds.admit = true ↔ ds.load = true ∧ ∀ D ∈ ds,
-      D.annotations = true ∧ D.erasedOK = true ∧ ∀ c ∈ D.ctors,
+      D.annotations = true ∧ D.erasedOK = true ∧ D.modesOK = true ∧ ∀ c ∈ D.ctors,
       Literal.Typed (D.params.context ds.types) (D.constructorBody c) (.univ D.universeLevel) := by
   constructor
   · intro h
     exact ⟨loaded h, fun _ p =>
-      ⟨(constraints h p).1, (constraints h p).2.1, fun _ q => body_level h p q⟩⟩
+      ⟨(constraints h p).1, (constraints h p).2.1, modes h p, fun _ q => body_level h p q⟩⟩
   · rintro ⟨hl, ok⟩
     rw [admit, hl, Bool.true_and, List.all_eq_true]
     intro D p
-    obtain ⟨a, e, l⟩ := ok D p
-    simp only [a, e, Bool.true_and, Family.small, List.all_eq_true, decide_eq_true_eq]
+    obtain ⟨a, e, m, l⟩ := ok D p
+    simp only [a, e, m, Bool.and_true, Bool.true_and, Family.small, List.all_eq_true, decide_eq_true_eq]
     exact fun c q => Literal.complete (l c q)
 
 end Library

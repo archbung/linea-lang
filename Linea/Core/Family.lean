@@ -2,7 +2,7 @@ import Linea.Core.Usage
 import Linea.Core.Literal
 
 /-! Generate inductive families in the same five-form syntax as their
-clients. Each block orders the family, its constructors and its eliminator.
+clients. Each block orders the family, its constructors and its eliminators.
 A key separates a user name (possibly sparse) from its stable table level.
 Annotations use the allocated slots. Admission checks dependencies. -/
 namespace Linea.Core
@@ -39,6 +39,7 @@ structure Family (d : Nat) where
   ctors : List (Constructor d index.isSome arity)
   elim : Key d
   live : Bool := true
+  additional : List (Key d × Bool) := []
 
 variable {d n k : Nat} {b : Bool}
 
@@ -131,21 +132,35 @@ def eliminatorType : Term d :=
   D.params.bind (.pi .zero D.motive
     (D.methods (n := D.arity+1) (fun i => .var i.succ) (.var 0) D.ctors))
 
-def entries : List (Key d × Term d) :=
-  (D.key, D.familyType) :: D.ctors.map (fun c => (c.key, D.constructorType c)) ++
-    [(D.elim, D.eliminatorType)]
-
 end Family
 
-/-- A selected computation rule. The current block has one eliminator, so
-its key and scrutiny are determined by the owner. Keep the view separate
-from the allocated block and avoid storing a second copy of either field. -/
+/-- A selected head shares its owner's parameters, index and constructors. -/
 structure Rule (d : Nat) where
   owner : Family d
+  slot : Key d × Bool
 
-abbrev Family.rule (D : Family d) : Rule d := ⟨D⟩
-abbrev Rule.key (r : Rule d) := r.owner.elim
-abbrev Rule.scrut (r : Rule d) := r.owner.scrut
-def Rule.entry (r : Rule d) := (r.key, r.owner.eliminatorType)
+abbrev Rule.key (r : Rule d) := r.slot.1
+/-- Instantiate the elimination scheme at this head. Only the owner
+allocates entries. This projection is never reinserted into the library. -/
+abbrev Rule.scheme (r : Rule d) : Family d :=
+  { r.owner with elim := r.key, live := r.slot.2, additional := [] }
 
+abbrev Rule.scrut (r : Rule d) := r.scheme.scrut
+def Rule.entry (r : Rule d) := (r.key, r.scheme.eliminatorType)
+
+namespace Family
+variable (D : Family d)
+
+abbrev rule := Rule.mk D (D.elim,D.live)
+def rules := ((D.elim,D.live) :: D.additional).map (Rule.mk D)
+
+theorem owns {r : Rule d} (h : r ∈ D.rules) : r.owner = D := by
+  obtain ⟨_,_,rfl⟩ := List.mem_map.mp h
+  rfl
+
+def entries : List (Key d × Term d) :=
+  (D.key, D.familyType) :: D.ctors.map (fun c => (c.key, D.constructorType c)) ++
+    D.rules.map Rule.entry
+
+end Family
 end Linea.Core
