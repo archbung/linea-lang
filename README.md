@@ -311,7 +311,9 @@ the selected type in a loaded signature.
 Nonrecursive choices share methods. Recursive methods have grade ω.
 Following the elimination scheme in [Dybjer, Inductive Families](https://doi.org/10.1007/BF01211308),
 a method gets the original child and the recursive answer. Each rule's
-`scrut` is a grade. For a field of grade q the method binders are
+`scrut` is a grade. For single-mode Lean declarations, the former
+`live` values `true` and `false` correspond to `.one` and `.zero`.
+For a field of grade q the method binders are
 
 | Scrutiny | Ordinary field | Direct child | Answer |
 | --- | --- | --- | --- |

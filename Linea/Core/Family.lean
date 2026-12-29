@@ -112,7 +112,7 @@ def result (s : Subst (d+D.arity) (d+n)) (p : Term (d+n)) : Term (d+n) :=
       (.app .zero (Term.app .zero p.weaken (.var 0)).weaken (.var 0)))
 
 /-- Follow the dependent elimination scheme of Dybjer, Inductive Families
-§§3.3–3.4. After an erased child, bind its graded answer. Later domains
+§§3.3–3.4. After each direct child, bind its graded answer. Later domains
 can see the child but cannot depend on the extra answer binder. -/
 def method {k n : Nat} (f p c : Term (d+n)) (s : Subst (d+k) (d+n)) : Fields d b k → Term (d+n)
   | .result i => .app .zero (i.applyTo p s) c
