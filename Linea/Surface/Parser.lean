@@ -34,7 +34,7 @@ structure Definition where
 
 private def problem (s : Span) (msg : String) : Diagnostic := ⟨.grammar,s,msg,none⟩
 
-private def grade : String → Option Grade
+def grade : String → Option Grade
   | "%0" => some .zero
   | "%1" => some .one
   | "%w" => some .many
@@ -74,18 +74,18 @@ where
       if 128 ≤ c.toNat && c.toNat < 192 then scan cs line col opens false out
       else scan cs line (col+1) opens false (' ' :: out)
 
-private def identifier (s : String) : Bool :=
+def identifier (s : String) : Bool :=
   (bytes s).head?.any letter && s != "Type" && s != "forall"
 
 
-private def lex (line : Nat) (s : List Char) : Except Diagnostic (List Token) :=
+private def lex (line : Nat) (s : List Char) (levels : Bool) : Except Diagnostic (List Token) :=
   scan s 1 "" []
 where
   flush (col : Nat) (word : String) (ts : List Token) : Except Diagnostic (List Token) := do
     if word.isEmpty then return ts
     let chars := bytes word
     let site := Span.mk line (col - chars.length) chars.length
-    unless (grade word).isSome ||
+    unless (grade word).isSome || (levels && chars.all Char.isDigit) ||
         (chars.head?.any letter && chars.all fun c => letter c || c.isDigit) do
       let shown := String.ofList (chars.map fun c => if c.toNat < 32 || c.toNat == 127 then '?' else c)
       throw (problem site s!"invalid token '{shown}'")
@@ -226,12 +226,16 @@ private abbrev Line := List Token
 private abbrev Block := List Line
 
 -- Keep physical positions on every token when flattening a logical line.
-private def lines (source : ByteArray) : Except Diagnostic (List Line) := do
+private def lines (source : ByteArray) (levels := false) : Except Diagnostic (List Line) := do
   let mut result := []
   for (cs,i) in ((← stripComments source).splitOn '\n').zipIdx do
     if cs.all Char.isWhitespace then continue
-    result := (← lex (i+1) cs) :: result
+    result := (← lex (i+1) cs levels) :: result
   return result.reverse
+
+/-- Explicit Core shares comments and token locations, and accepts decimal levels. -/
+def coreTokens (source : ByteArray) : Except Diagnostic (List Token) := do
+  return (← lines source true).flatten
 
 def parse (source : String) : Except Diagnostic Expr := do
   complete (← lines source.toUTF8).flatten
