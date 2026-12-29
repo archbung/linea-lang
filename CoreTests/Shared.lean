@@ -71,6 +71,7 @@ def checkCase (idCase live : Bool) : Bool := Id.run do
   let z := Term.app q f (.var 0)
   let wrong := Term.app bad f c
   let many := Term.app .many f c
+  let alt := fn idCase (!live)
   let l := locals idCase
   let g := l.context sig
   let allowance (k : Grade) : Budget 3 := Budget.extend k (Budget.extend .one Budget.empty)
@@ -84,6 +85,10 @@ def checkCase (idCase live : Bool) : Bool := Id.run do
     verify rules l t (result idCase c) (allowance .zero) (outline l) (plan t) &&
     !(verify rules l t (result idCase c) (allowance .zero) (outline l) .atom) &&
     verdict (tryEqual rules 16 l t (.var 1) (result idCase c)) == .accepted &&
+    verdict (tryEqual rules 16 l t (.app bad alt c) (result idCase c)) == .accepted &&
+    verdict (tryEqual rules 16 l z (.app bad alt (.var 0)) a) == .rejected &&
+    (Replay.walk rules t (.right .iota)).isNone &&
+    Dispatch.step ([eqn] ++ [unit]) t == some (.var 1) &&
     verdict (tryEqual rules 0 l t (.var 1) (result idCase c)) == .exhausted &&
     (Dispatch.step [unit] t).isSome == !idCase && (Dispatch.step [eqn] t).isSome == idCase &&
     Literal.infer g t == some (result idCase c) &&

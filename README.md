@@ -258,15 +258,16 @@ Deriving these premises from admission alone remains open.
 A [family](Linea/Core/Family.lean) specifies a universe, erased uniform
 parameters, an optional erased index and constructors with graded fields.
 The generator supplies the family type, constructor types and a dependent
-eliminator whose motive returns at the family level. For example, Unit
-needs three slots in declaration order.
+eliminator for each selected mode. Each motive returns at the family
+level. Unit with one linear eliminator needs three slots.
 
 ```lean
 import Linea.Core
 open Linea.Core
 
 def unitBlock : Family 3 :=
-  ⟨⟨20, 0⟩, 0, .nil, none, 0, [⟨⟨9, 1⟩, .result .none⟩], ⟨33, 2⟩, true⟩
+  { key := ⟨20, 0⟩, arity := 0, params := .nil, index := none,
+    universeLevel := 0, ctors := [⟨⟨9, 1⟩, .result .none⟩], elim := ⟨33, 2⟩ }
 
 #guard Library.resolve [unitBlock] 9 == some 1
 #guard (Library.install [unitBlock]).isSome
