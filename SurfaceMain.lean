@@ -3,24 +3,24 @@ import Linea.Library
 open Linea.Surface
 
 def main (args : List String) : IO UInt32 := do
-  let result ← match args with
-    | ["--prelude",path] => pure (Linea.Library.checkBytes (← IO.FS.readBinFile path))
-    | ["--prelude"] => do
+  let some (preludeMode,path) := (match args with
+      | ["--prelude",path] => some (true,path)
+      | ["--prelude"] => none
+      | [path] => some (false,path)
+      | _ => none)
+    | do
       IO.eprintln "usage: surface [--prelude] FILE"
       return 2
-    | [path] => pure (loadBytes (← IO.FS.readBinFile path))
-    | _ => do
-      IO.eprintln "usage: surface [--prelude] FILE"
-      return 2
+  let source ← IO.FS.readBinFile path
+  let result := if preludeMode then Linea.Library.checkBytes source else loadBytes source
   match result with
   | .ok result =>
-    if args.length == 1 then
+    unless preludeMode do
       for name in result.families do IO.println s!"admitted {name}"
     for (name, _) in result.definitions do IO.println s!"checked {name}"
     return 0
-  | .error (.invalid msg) =>
-    IO.eprintln msg
-    return 1
-  | .error .exhausted =>
-    IO.eprintln "inconclusive: normalization fuel exhausted"
-    return 2
+  | .error err =>
+    let stderr ← IO.getStderr
+    stderr.write (err.render path source)
+    stderr.flush
+    return match err with | .invalid _ => 1 | .exhausted _ => 2

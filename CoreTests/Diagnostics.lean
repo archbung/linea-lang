@@ -1,0 +1,73 @@
+import Linea.Library
+
+namespace DiagnosticTests
+open Linea.Surface
+
+private def reports (src : String) (kind : Category) (line col width : Nat) (msg : String)
+    (note : Option (Span × String) := none) : Bool :=
+  match Linea.Library.check src with
+  | .error (.invalid d) => decide (d = Diagnostic.mk kind ⟨line,col,width⟩ msg note)
+  | _ => false
+
+private def sig := some (Span.mk 1 7 2,"signature declared here")
+private def binder := some (Span.mk 2 5 1,"bound here")
+
+#guard reports "bad : Nat\nbad = On" .typing 2 7 2 "expected Nat, found Bit"
+  (some (⟨1,7,3⟩,"signature declared here"))
+#guard reports "bad : %1 Nat -> Nat\nbad x = Succ (Succ On)" .typing 2 20 2
+  "expected Nat, found Bit" sig
+#guard reports "bad : Vec On Zero\nbad = Vec.Nil Nat" .typing 1 11 2
+  "expected Type, found Bit"
+#guard reports "bad : %1 Nat -> Bit\nbad x = On" .usage 2 5 1
+  "linear binder 'x' is unused" sig
+#guard reports "bad : %1 Nat -> Pair Nat Nat\nbad x = mkPair Nat Nat x x" .usage 2 26 1
+  "both subterms spend linear binder 'x'" binder
+#guard reports "bad : %1 Nat -> Ur Nat\nbad x = MkUr Nat x" .usage 2 18 1
+  "a reusable argument cannot capture linear binder 'x'" binder
+#guard reports "bad : %0 Nat -> Nat\nbad x = x" .usage 2 9 1
+  "erased binder 'x' is used at runtime" binder
+#guard reports "bad : %w Nat -> %1 Nat -> Nat\nbad x x = Zero" .usage 2 7 1
+  "linear binder 'x' is unused" sig
+#guard reports "bad : %1 Nat -> %w Nat -> Nat\nbad x x = x" .usage 2 5 1
+  "linear binder 'x' is unused" sig
+#guard reports "bad : %1 Nat -> Nat\nbad x = Bit.elim (\\_ -> Nat) x Zero On" .usage 2 9 8
+  "use linear binder 'x' exactly once in each alternative" binder
+#guard (Linea.Library.check
+  "ok : %1 Nat -> Nat\nok x = Bit.elim (\\_ -> Nat) x x On").isOk
+#guard (Linea.Library.check "ok : %w Nat -> Ur Nat\nok x = MkUr Nat x").isOk
+#guard (Linea.Library.check "ok : %1 Nat -> Nat\nok x = Succ x").isOk
+#guard reports "bad : List Nat\nbad = Nil Nat" .scope 2 7 3
+  "ambiguous constructor 'Nil', use List.Nil or Vec.Nil"
+  (some (⟨1,7,4⟩,"signature declared here"))
+
+-- Mask comments before layout without losing the physical line or column.
+private def continued := "bad : Nat\r\nbad = Succ\r\n  {- λ {-x-} -} Vec.Missing"
+#guard reports continued .scope 3 17 11 "unknown name 'Vec.Missing'"
+  (some (⟨1,7,3⟩,"signature declared here"))
+#guard match Linea.Library.check continued with
+  | .error err => decide ((err.render "case" continued.toUTF8).data.toList.map UInt8.toNat =
+      ("case:3:17: error[scope] unknown name 'Vec.Missing'\n" ++
+       "  |   {- λ {-x-} -} Vec.Missing\n  |                 ^^^^^^^^^^^\n" ++
+       "case:1:7: note signature declared here\n").toUTF8.data.toList.map UInt8.toNat)
+  | _ => false
+
+#guard match load "data U : Type where\n  Star : U" 0 with
+  | .error (.exhausted s) => decide (s = Span.mk 2 10 1)
+  | _ => false
+#guard match load "data U : Type where\n  Star : %1 Type -> U" with
+  | .error (.invalid d) => decide (d.category = .declaration ∧ d.site.line = 2)
+  | _ => false
+
+#guard match load "data Nat : Type where\ndata T : Type where\n  Mk : %1 Nat ->\n    Nat" with
+  | .error (.invalid d) => decide (d.category = .declaration ∧ d.site = Span.mk 4 5 3)
+  | _ => false
+
+#guard match load "data T : Type where\n  Mk : (T -> T) -> T" with
+  | .error (.invalid d) => decide (d.category = .declaration ∧ d.site.line = 2)
+  | _ => false
+
+#guard match load "data T : Type where\n  Mk : (T -> T) -> T\n  Next : Unknown" with
+  | .error (.invalid d) => decide (d.category = .scope ∧ d.site.line = 3)
+  | _ => false
+
+end DiagnosticTests

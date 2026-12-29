@@ -1,4 +1,5 @@
 import Linea.Core.Grade
+import Linea.Surface.Diagnostic
 
 /-! A shared expression grammar for terms, types and their arguments. -/
 namespace Linea.Surface
@@ -6,17 +7,28 @@ open Core
 
 local instance : BEq String := ⟨fun a b => decide (a = b)⟩
 
+structure Token where
+  text : String
+  site : Span
+
 inductive Expr where
-  | name (x : String)
-  | sort
-  | pi (x : Option String) (q : Grade) (domain body : Expr)
-  | lam (x : String) (q : Option Grade) (domain : Option Expr) (body : Expr)
+  | name (token : Token)
+  | sort (site : Span)
+  | pi (site : Span) (x : Option String) (q : Grade) (domain body : Expr)
+  | lam (binder : Token) (q : Option Grade) (domain : Option Expr) (body : Expr)
   | app (fn arg : Expr)
 
+def Expr.site : Expr → Span
+  | .name t | .lam t .. => t.site
+  | .sort s | .pi s .. => s
+  | .app f _ => f.site
+
 structure Definition where
-  name : String
+  name : Token
   signature : Expr
   body : Expr
+
+private def problem (s : Span) (msg : String) : Diagnostic := ⟨.grammar,s,msg,none⟩
 
 private def grade : String → Option Grade
   | "%0" => some .zero
@@ -33,26 +45,26 @@ private def bytes (s : String) : List Char :=
 
 -- Mask comments before layout and tokenization. Keep the opening positions
 -- on an explicit stack so nesting consumes no recursive parser depth.
-private def stripComments (source : ByteArray) : Except String (List Char) :=
+private def stripComments (source : ByteArray) : Except Diagnostic (List Char) :=
   scan (source.data.toList.map fun b => Char.ofNat b.toNat) 1 1 [] false []
 where
   scan (input : List Char) (line col : Nat) (opens : List (Nat × Nat))
-      (inLine : Bool) (out : List Char) : Except String (List Char) :=
+      (inLine : Bool) (out : List Char) : Except Diagnostic (List Char) :=
     match input, opens, inLine with
     | [], [], _ => .ok out.reverse
-    | [], (l,c) :: _, _ => .error s!"{l}:{c}: unterminated block comment"
+    | [], (l,c) :: _, _ => .error (problem ⟨l,c,2⟩ "unterminated block comment")
     | '\r' :: '\n' :: cs, _, _ | '\n' :: cs, _, _ | '\r' :: cs, _, _ =>
       scan cs (line+1) 1 opens false ('\n' :: out)
     | _ :: cs, _, true => scan cs line col opens true out
     | '-' :: '-' :: cs, [], false => scan cs line col [] true out
     | '{' :: '-' :: cs, _, false =>
       scan cs line (col+2) ((line,col) :: opens) false (' ' :: ' ' :: out)
-    | '-' :: '}' :: _, [], false => .error s!"{line}:{col}: unexpected block comment closer"
+    | '-' :: '}' :: _, [], false => .error (problem ⟨line,col,2⟩ "unexpected block comment closer")
     | '-' :: '}' :: cs, _ :: rest, false =>
       scan cs line (col+2) rest false (' ' :: ' ' :: out)
     | c :: cs, [], false =>
       if c.toNat < 128 then scan cs line (col+1) [] false (c :: out)
-      else .error s!"{line}:{col}: expected ASCII syntax"
+      else .error (problem ⟨line,col,1⟩ "expected ASCII syntax")
     | c :: cs, _ :: _, false =>
       -- Count a UTF-8 scalar once, at its first byte.
       if 128 ≤ c.toNat && c.toNat < 192 then scan cs line col opens false out
@@ -61,75 +73,96 @@ where
 private def identifier (s : String) : Bool :=
   (bytes s).head?.any letter && s != "Type" && s != "forall"
 
-private def flush (word : String) (ts : List String) : Except String (List String) := do
-  if word.isEmpty then return ts
-  unless (grade word).isSome ||
-      ((bytes word).head?.any letter && (bytes word).all fun c => letter c || c.isDigit) do
-    throw s!"invalid token '{word}'"
-  return word :: ts
 
-private def lex (s : List Char) : Except String (List String) :=
-  scan s "" []
+private def lex (line : Nat) (s : List Char) : Except Diagnostic (List Token) :=
+  scan s 1 "" []
 where
-  scan : List Char → String → List String → Except String (List String)
-    | [], word, ts => List.reverse <$> flush word ts
-    | '-' :: '>' :: cs, word, ts => do scan cs "" ("->" :: (← flush word ts))
-    | c :: cs, word, ts => do
-      if c.isWhitespace then scan cs "" (← flush word ts)
+  flush (col : Nat) (word : String) (ts : List Token) : Except Diagnostic (List Token) := do
+    if word.isEmpty then return ts
+    let chars := bytes word
+    let site := Span.mk line (col - chars.length) chars.length
+    unless (grade word).isSome ||
+        (chars.head?.any letter && chars.all fun c => letter c || c.isDigit) do
+      let shown := String.ofList (chars.map fun c => if c.toNat < 32 || c.toNat == 127 then '?' else c)
+      throw (problem site s!"invalid token '{shown}'")
+    return ⟨word,site⟩ :: ts
+  scan : List Char → Nat → String → List Token → Except Diagnostic (List Token)
+    | [], col, word, ts => List.reverse <$> flush col word ts
+    | '-' :: '>' :: cs, col, word, ts => do
+      scan cs (col+2) "" (⟨"->",⟨line,col,2⟩⟩ :: (← flush col word ts))
+    | c :: cs, col, word, ts => do
+      if c.isWhitespace then scan cs (col+1) "" (← flush col word ts)
       else if ['(', ')', '.', ':', '=', '\\'].contains c then
-        scan cs "" (String.singleton c :: (← flush word ts))
-      else scan cs (word.push c) ts
+        scan cs (col+1) "" (⟨String.singleton c,⟨line,col,1⟩⟩ :: (← flush col word ts))
+      else scan cs (col+1) (word.push c) ts
 
-private abbrev Parser := StateT (List String) (Except String)
+private abbrev Parser := StateT (List Token) (Except Diagnostic)
 
-private def takeToken : Parser String := do
-  let t :: ts ← get | throw "unexpected end of input"
+private def start (ts : List Token) : Span :=
+  (ts.head?.map Token.site).getD ⟨1,1,1⟩
+
+-- A missing token belongs immediately after the preceding token.
+private def after (ts : List Token) : Span :=
+  match ts.getLast? with
+  | some ⟨_,s⟩ => {s with column := s.column+s.width, width := 1}
+  | none => ⟨1,1,1⟩
+
+private def missing (msg : String) := problem default msg
+
+private def locate (ts : List Token) (d : Diagnostic) : Diagnostic :=
+  if d.site.line == 0 then {d with site := after ts} else d
+
+private def takeToken : Parser Token := do
+  let t :: ts ← get | throw (missing "unexpected end of input")
   set ts
   return t
 
+private def peek : Parser (Option String) := do
+  return (← get).head?.map Token.text
+
 private def expect (what : String) : Parser Unit := do
   let t ← takeToken
-  unless t == what do throw s!"expected '{what}', got '{t}'"
+  unless t.text == what do throw (problem t.site s!"expected '{what}', got '{t.text}'")
 
-private def binderName : Parser String := do
+private def binderName : Parser Token := do
   let t ← takeToken
-  unless identifier t do throw s!"expected binder name, got '{t}'"
+  unless identifier t.text do throw (problem t.site s!"expected binder name, got '{t.text}'")
   return t
 
 private def marker : Parser (Option Grade) := do
   let t :: ts ← get | return none
-  let some q := grade t | return none
+  let some q := grade t.text | return none
   set ts
   return some q
 
-private def namedDomain : List String → Bool
-  | "(" :: x :: ":" :: _ => identifier x
-  | "(" :: q :: x :: ":" :: _ => (grade q).isSome && identifier x
+private def namedDomain : List Token → Bool
+  | ⟨"(",_⟩ :: x :: ⟨":",_⟩ :: _ => identifier x.text
+  | ⟨"(",_⟩ :: q :: x :: ⟨":",_⟩ :: _ => (grade q.text).isSome && identifier x.text
   | _ => false
 
 -- Each descent consumes a delimiter. The number of tokens bounds nesting.
 private def expression : Nat → Parser Expr
-  | 0 => throw "expected expression"
+  | 0 => throw (missing "expected expression")
   | n+1 => do
     let ts ← get
-    if ts.head? == some "\\" then
+    if (← peek) == some "\\" then
       expect "\\"
       let mut binders := []
       for _ in ts do
-        match (← get).head? with
+        match (← peek) with
         | some "->" => break
         | some "(" =>
           expect "("
           let q ← marker
           let x ← binderName
-          let a ← if (← get).head? == some ":" then do
+          let a ← if (← peek) == some ":" then do
               expect ":"
               pure (some (← expression n))
             else pure none
           expect ")"
           binders := (x, q, a) :: binders
         | _ => binders := (← binderName, none, none) :: binders
-      if binders.isEmpty then throw "expected a lambda binder"
+      if binders.isEmpty then throw (problem (start ts) "expected a lambda binder")
       expect "->"
       let body ← expression n
       return binders.foldl (fun b (x,q,a) => .lam x q a b) body
@@ -141,139 +174,156 @@ private def expression : Nat → Parser Expr
       let a ← expression n
       expect ")"
       expect "->"
-      return .pi (some x) (q.getD .many) a (← expression n)
+      return .pi (start ts) (some x.text) (q.getD .many) a (← expression n)
     let q ← marker
     let mut head : Option Expr := none
     for _ in ts do
-      match (← get).head? with
+      match (← peek) with
       | none | some ")" | some "->" => break
       | _ =>
         let t ← takeToken
-        let atom ← match t with
+        let atom ← match t.text with
           | "(" => do
             let a ← expression n
             expect ")"
             pure a
-          | "Type" => pure Expr.sort
+          | "Type" => pure (Expr.sort t.site)
           | x => do
-            unless identifier x do throw s!"unexpected '{x}' in expression"
-            if (← get).head? == some "." then
+            unless identifier x do throw (problem t.site s!"unexpected '{x}' in expression")
+            if (← peek) == some "." then
               expect "."
-              pure (.name (x ++ "." ++ (← binderName)))
-            else pure (.name x)
+              let y ← binderName
+              let width := if y.site.line == t.site.line then
+                  y.site.column + y.site.width - t.site.column else t.site.width
+              pure (.name ⟨x ++ "." ++ y.text, {t.site with width}⟩)
+            else pure (.name t)
         head := some (match head with
           | none => atom
           | some f => .app f atom)
-    let some a := head | throw "expected expression"
-    if (← get).head? == some "->" then
+    let some a := head | throw (missing "expected expression")
+    if (← peek) == some "->" then
       expect "->"
-      return .pi none (q.getD .many) a (← expression n)
-    if q.isSome then throw "a graded domain needs an arrow"
+      return .pi (start ts) none (q.getD .many) a (← expression n)
+    if q.isSome then throw (problem (start ts) "a graded domain needs an arrow")
     return a
 
-private def complete (ts : List String) : Except String Expr := do
-  let (e, rest) ← (expression ts.length).run ts
-  if let t :: _ := rest then throw s!"unexpected '{t}'"
+private def complete (ts : List Token) : Except Diagnostic Expr := do
+  let (e, rest) ← ((expression ts.length).run ts).mapError (locate ts)
+  if let t :: _ := rest then throw (problem t.site s!"unexpected '{t.text}'")
   return e
 
-def parse (source : String) : Except String Expr := do
-  complete (← lex (← stripComments source.toUTF8))
+private abbrev Line := List Token
+private abbrev Block := List Line
 
-private def definition (sigLine eqLine : List Char) : Except String Definition := do
-  let x :: ":" :: ts ← lex sigLine | throw "expected a signature"
-  unless identifier x do throw "expected a definition name"
+-- Keep physical positions on every token when flattening a logical line.
+private def lines (source : ByteArray) : Except Diagnostic (List Line) := do
+  let mut result := []
+  for (cs,i) in ((← stripComments source).splitOn '\n').zipIdx do
+    if cs.all Char.isWhitespace then continue
+    result := (← lex (i+1) cs) :: result
+  return result.reverse
+
+def parse (source : String) : Except Diagnostic Expr := do
+  complete (← lines source.toUTF8).flatten
+
+private def definition (sigLine eqLine : Line) : Except Diagnostic Definition := do
+  let x :: ⟨":",_⟩ :: ts := sigLine | throw (problem (start sigLine) "expected a signature")
+  unless identifier x.text do throw (problem x.site "expected a definition name")
+  if ts.isEmpty then throw (problem (after sigLine) "expected a type")
   let signature ← complete ts
-  let y :: rhs ← lex eqLine | throw s!"expected equation for '{x}'"
-  unless x == y do throw s!"expected equation for '{x}', got '{y}'"
-  let (xs, rest) := rhs.span identifier
-  let "=" :: body := rest | throw s!"expected '=' in equation for '{x}'"
+  let y :: rhs := eqLine | throw (problem (after sigLine) s!"expected equation for '{x.text}'")
+  unless x.text == y.text do
+    throw ⟨.grammar,y.site,s!"expected equation for '{x.text}', got '{y.text}'",
+      some (x.site,"signature declared here")⟩
+  let (xs, rest) := rhs.span (fun t => identifier t.text)
+  let ⟨"=",_⟩ :: body := rest
+    | throw (problem (if rest.isEmpty then after eqLine else start rest)
+        s!"expected '=' in equation for '{x.text}'")
+  if body.isEmpty then throw (problem (after eqLine) "expected an equation body")
   return ⟨x, signature, xs.foldr (fun z b => .lam z none none b) (← complete body)⟩
 
-/-- Start signatures and equations in column one. Indent continuation lines. -/
-private def groups (source : ByteArray) : Except String (List (List (List Char))) := do
+private def groups (source : ByteArray) : Except Diagnostic (List Block) := do
   let mut blocks := []
-  for cs in (← stripComments source).splitOn '\n' do
-    if cs.all Char.isWhitespace then continue
-    if cs.head?.any Char.isWhitespace then
-      let g :: gs := blocks | throw "unexpected indentation"
-      blocks := (cs :: g) :: gs
-    else blocks := [cs] :: blocks
-  if blocks.isEmpty then throw "expected a definition"
+  for ts in ← lines source do
+    if (start ts).column > 1 then
+      let g :: gs := blocks | throw (problem (start ts) "unexpected indentation")
+      blocks := (ts :: g) :: gs
+    else blocks := [ts] :: blocks
+  if blocks.isEmpty then throw (problem ⟨1,1,1⟩ "expected a definition")
   return blocks.reverse.map List.reverse
 
-private def pairs : List (List (List Char)) → Except String (List Definition)
+private def pairs : List Block → Except Diagnostic (List Definition)
   | [] => pure []
-  | [_] => .error "missing equation"
+  | [s] => .error (problem (start s.flatten) "missing equation")
   | s :: e :: rest => do return (← definition s.flatten e.flatten) :: (← pairs rest)
 
-def parseFileBytes (source : ByteArray) : Except String (List Definition) := do
+def parseFileBytes (source : ByteArray) : Except Diagnostic (List Definition) := do
   pairs (← groups source)
 
 def parseFile (source : String) := parseFileBytes source.toUTF8
 
 structure DataDecl where
-  name : String
-  params : List (String × Expr)
+  name : Token
+  params : List (Token × Expr)
   index : Option Expr
-  ctors : List (String × Expr)
+  ctors : List (Token × Expr)
 
 private def header : Parser DataDecl := do
   expect "data"
   let name ← binderName
-  let mut params : List (String × Expr) := []
+  let mut params : List (Token × Expr) := []
   for _ in (← get) do
-    if (← get).head? != some "(" then break
+    if (← peek) != some "(" then break
     expect "("
     expect "%0"
     let x ← binderName
-    if x == name || params.any (fun p => p.1 == x) then throw s!"duplicate parameter '{x}'"
+    if x.text == name.text || params.any (fun p => p.1.text == x.text) then
+      throw (problem x.site s!"duplicate parameter '{x.text}'")
     expect ":"
     let a ← expression (← get).length
     expect ")"
     params := (x,a) :: params
   expect ":"
-  let "where" :: ts := (← get).reverse | throw "expected 'where' after family type"
+  let ⟨"where",last⟩ :: ts := (← get).reverse | throw (missing "expected 'where' after family type")
+  if ts.isEmpty then throw (problem last "expected a family type")
   let ty ← liftM (complete ts.reverse)
   let index ← match ty with
-    | .sort => pure none
-    | .pi _ .zero a .sort => pure (some a)
-    | _ => throw "expected Type or one explicit %0 index followed by -> Type"
+    | .sort _ => pure none
+    | .pi _ _ .zero a (.sort _) => pure (some a)
+    | _ => throw (problem ty.site "expected Type or one explicit %0 index followed by -> Type")
   return ⟨name, params.reverse, index, []⟩
 
--- The first constructor sets the block indentation. A deeper line
--- continues the current signature, even across comments and blank lines.
-private def constructors (lines : List (List Char)) : Except String (List (String × Expr)) := do
-  let indent := fun (cs : List Char) => (cs.takeWhile Char.isWhitespace).length
-  let first :: _ := lines | return []
+private def constructors (input : Block) : Except Diagnostic (List (Token × Expr)) := do
+  let first :: _ := input | return []
+  let indent := (start first).column
   let mut blocks := []
-  for cs in lines do
-    if indent cs < indent first then throw "misaligned constructor"
-    if indent cs == indent first then blocks := [cs] :: blocks
+  for ts in input do
+    if (start ts).column < indent then throw (problem (start ts) "misaligned constructor")
+    if (start ts).column == indent then blocks := [ts] :: blocks
     else
-      let g :: gs := blocks | throw "missing constructor"
-      blocks := (cs :: g) :: gs
-  let mut ctors : List (String × Expr) := []
+      let g :: gs := blocks | throw (problem (start ts) "missing constructor")
+      blocks := (ts :: g) :: gs
+  let mut ctors : List (Token × Expr) := []
   for block in blocks.reverse do
-    let x :: ":" :: ts ← lex block.reverse.flatten | throw "expected a constructor signature"
-    unless identifier x && !["elim", "elimW", "elim0"].contains x do
-      throw s!"invalid or reserved constructor '{x}'"
-    if ctors.any (fun p => p.1 == x) then throw s!"duplicate constructor '{x}'"
+    let row := block.reverse.flatten
+    let x :: ⟨":",_⟩ :: ts := row | throw (problem (start row) "expected a constructor signature")
+    unless identifier x.text && !["elim", "elimW", "elim0"].contains x.text do
+      throw ⟨.declaration,x.site,s!"invalid or reserved constructor '{x.text}'",none⟩
+    if let some (prior,_) := ctors.find? (fun p => p.1.text == x.text) then
+      throw ⟨.declaration,x.site,s!"duplicate constructor '{x.text}'",some (prior.site,"first declared here")⟩
+    if ts.isEmpty then throw (problem (after row) "expected a constructor type")
     ctors := (x, ← complete ts) :: ctors
   return ctors.reverse
 
-/-- A declaration prefix followed by ordinary signed definitions. -/
-def parseSource (source : ByteArray) : Except String (List DataDecl × List Definition) := do
+def parseSource (source : ByteArray) : Except Diagnostic (List DataDecl × List Definition) := do
   let mut ds := []
   let blocks ← groups source
   for block in blocks do
-    let line :: lines := block | throw "empty block"
-    let ts ← lex line
-    -- Keep data and where available as ordinary identifiers outside a header.
-    let "data" :: x :: _ := ts | break
-    unless identifier x do break
-    let (decl, _) ← header.run ts
-    let ctors ← (constructors lines).mapError fun e => s!"{decl.name}: {e}"
-    ds := {decl with ctors} :: ds
+    let ts :: rest := block | throw (problem ⟨1,1,1⟩ "empty block")
+    let ⟨"data",_⟩ :: x :: _ := ts | break
+    unless identifier x.text do break
+    let (decl, _) ← (header.run ts).mapError (locate ts)
+    ds := {decl with ctors := ← constructors rest} :: ds
   return (ds.reverse, ← pairs (blocks.drop ds.length))
 
 end Linea.Surface

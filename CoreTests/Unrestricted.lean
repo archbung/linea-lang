@@ -39,8 +39,11 @@ def compares : {n : Nat} → Term (18+n) → Term (18+n) → Bool
 def report (t a : String) : String :=
   match check scope t (some a) with
   | .ok _ => "accepted"
-  | .error .exhausted => "exhausted"
-  | .error (.invalid s) => s
+  | .error (.exhausted _) => "exhausted"
+  | .error (.invalid d) => match d.category with
+    | .typing => "type"
+    | .usage => "usage"
+    | _ => "unexpected failure"
 
 def equation (a l u : String) : Bool := Id.run do
   let .ok src := check scope l (some a) | return false
@@ -72,7 +75,7 @@ def dupW := "\\A B p -> SplitW A B (\\t -> Sigma A (\\u -> A)) (\\x y -> Pack A 
 def vecUse := "%w ((%0 m : Nat) -> %w Vec Nat m -> %w Nat -> Nat) -> (%0 n : Nat) -> %w Vec Nat n -> Nat"
 def vecBoth := "\\k n xs -> IndW Nat (\\j ys -> Nat) Zero (\\m x t a -> k m t a) n xs"
 def vecLeak := "\\k n xs -> IndW Nat (\\j ys -> Nat) Zero (\\m x t a -> Succ m) n xs"
-def rejected (t a : String) : Bool := decide (report t a = "Core rejected the type or usage")
+def rejected (t a : String) : Bool := decide (report t a = "usage")
 def checks := [
   equation capTy capL capR,
   decide (report fstW fstTy = "accepted"),
@@ -84,7 +87,7 @@ def checks := [
   rejected vecLeak vecUse,
   rejected vecBoth ("%1 ((%0 m : Nat) -> %w Vec Nat m -> %w Nat -> Nat) -> (%0 n : Nat) -> %w Vec Nat n -> Nat"),
   rejected vecBoth ("%w ((%0 m : Nat) -> %w Vec Nat m -> %w Nat -> Nat) -> (%0 n : Nat) -> %1 Vec Nat n -> Nat"),
-  rejected ("\\A P z m n x xs -> m n x xs (IndW A P z m (Succ n) xs)") consEq]
+  decide (report "\\A P z m n x xs -> m n x xs (IndW A P z m (Succ n) xs)" consEq = "type")]
 #guard checks.all id
 -- A hypothetical linear Cons method can be spent once at the call.
 -- Unrolling needs it twice, once here and once for the recursive answer.

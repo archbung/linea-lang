@@ -108,7 +108,7 @@ private def program :=
   | _ => false
 
 #guard match check { env with fuel := 0 } "(\\x -> x) Zero" with
-  | .error .exhausted => true
+  | .error (.exhausted _) => true
   | _ => false
 
 -- Comments separate tokens and cannot join pieces of a name, grade or arrow.
@@ -136,9 +136,9 @@ private def commented :=
 #guard (parseFile "x : Nat{-line\r\nbreak-}\r\nx = Zero").isOk
 #guard !(parseFile "x : Nat\nx = {- preserve\n-}\nZero").isOk
 
-private def diagnostic {α : Type} (r : Except String α) (msg : String) : Bool :=
+private def diagnostic {α : Type} (r : Except Diagnostic α) (msg : String) : Bool :=
   match r with
-  | .error s => decide (s = msg)
+  | .error s => decide (s!"{s.site.line}:{s.site.column}: {s.message}" = msg)
   | .ok _ => false
 
 #guard diagnostic (parseFile "x : Nat\r\nx = Zero {- outer\n  {- inner")
