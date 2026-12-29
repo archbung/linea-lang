@@ -76,7 +76,7 @@ where
     | '-' :: '>' :: cs, word, ts => do scan cs "" ("->" :: (← flush word ts))
     | c :: cs, word, ts => do
       if c.isWhitespace then scan cs "" (← flush word ts)
-      else if ['(', ')', ':', '=', '\\'].contains c then
+      else if ['(', ')', '.', ':', '=', '\\'].contains c then
         scan cs "" (String.singleton c :: (← flush word ts))
       else scan cs (word.push c) ts
 
@@ -157,7 +157,10 @@ private def expression : Nat → Parser Expr
           | "Type" => pure Expr.sort
           | x => do
             unless identifier x do throw s!"unexpected '{x}' in expression"
-            pure (.name x)
+            if (← get).head? == some "." then
+              expect "."
+              pure (.name (x ++ "." ++ (← binderName)))
+            else pure (.name x)
         head := some (match head with
           | none => atom
           | some f => .app f atom)
@@ -187,23 +190,90 @@ private def definition (sigLine eqLine : List Char) : Except String Definition :
   return ⟨x, signature, xs.foldr (fun z b => .lam z none none b) (← complete body)⟩
 
 /-- Start signatures and equations in column one. Indent continuation lines. -/
-def parseFileBytes (source : ByteArray) : Except String (List Definition) := do
-  let mut groups := []
+private def groups (source : ByteArray) : Except String (List (List (List Char))) := do
+  let mut blocks := []
   for cs in (← stripComments source).splitOn '\n' do
     if cs.all Char.isWhitespace then continue
     if cs.head?.any Char.isWhitespace then
-      let g :: gs := groups | throw "unexpected indentation"
-      groups := (cs :: g) :: gs
-    else groups := [cs] :: groups
-  if groups.isEmpty then throw "expected a definition"
-  -- Each continuation already starts with whitespace. Join each group once.
-  return ← pairs (groups.reverse.map fun lines => lines.reverse.flatten)
-where
-  pairs : List (List Char) → Except String (List Definition)
-    | [] => pure []
-    | [_] => .error "missing equation"
-    | s :: e :: rest => do return (← definition s e) :: (← pairs rest)
+      let g :: gs := blocks | throw "unexpected indentation"
+      blocks := (cs :: g) :: gs
+    else blocks := [cs] :: blocks
+  if blocks.isEmpty then throw "expected a definition"
+  return blocks.reverse.map List.reverse
+
+private def pairs : List (List (List Char)) → Except String (List Definition)
+  | [] => pure []
+  | [_] => .error "missing equation"
+  | s :: e :: rest => do return (← definition s.flatten e.flatten) :: (← pairs rest)
+
+def parseFileBytes (source : ByteArray) : Except String (List Definition) := do
+  pairs (← groups source)
 
 def parseFile (source : String) := parseFileBytes source.toUTF8
+
+structure DataDecl where
+  name : String
+  params : List (String × Expr)
+  index : Option Expr
+  ctors : List (String × Expr)
+
+private def header : Parser DataDecl := do
+  expect "data"
+  let name ← binderName
+  let mut params : List (String × Expr) := []
+  for _ in (← get) do
+    if (← get).head? != some "(" then break
+    expect "("
+    expect "%0"
+    let x ← binderName
+    if x == name || params.any (fun p => p.1 == x) then throw s!"duplicate parameter '{x}'"
+    expect ":"
+    let a ← expression (← get).length
+    expect ")"
+    params := (x,a) :: params
+  expect ":"
+  let "where" :: ts := (← get).reverse | throw "expected 'where' after family type"
+  let ty ← liftM (complete ts.reverse)
+  let index ← match ty with
+    | .sort => pure none
+    | .pi _ .zero a .sort => pure (some a)
+    | _ => throw "expected Type or one explicit %0 index followed by -> Type"
+  return ⟨name, params.reverse, index, []⟩
+
+-- The first constructor sets the block indentation. A deeper line
+-- continues the current signature, even across comments and blank lines.
+private def constructors (lines : List (List Char)) : Except String (List (String × Expr)) := do
+  let indent := fun (cs : List Char) => (cs.takeWhile Char.isWhitespace).length
+  let first :: _ := lines | return []
+  let mut blocks := []
+  for cs in lines do
+    if indent cs < indent first then throw "misaligned constructor"
+    if indent cs == indent first then blocks := [cs] :: blocks
+    else
+      let g :: gs := blocks | throw "missing constructor"
+      blocks := (cs :: g) :: gs
+  let mut ctors : List (String × Expr) := []
+  for block in blocks.reverse do
+    let x :: ":" :: ts ← lex block.reverse.flatten | throw "expected a constructor signature"
+    unless identifier x && !["elim", "elimW", "elim0"].contains x do
+      throw s!"invalid or reserved constructor '{x}'"
+    if ctors.any (fun p => p.1 == x) then throw s!"duplicate constructor '{x}'"
+    ctors := (x, ← complete ts) :: ctors
+  return ctors.reverse
+
+/-- A declaration prefix followed by ordinary signed definitions. -/
+def parseSource (source : ByteArray) : Except String (List DataDecl × List Definition) := do
+  let mut ds := []
+  let blocks ← groups source
+  for block in blocks do
+    let line :: lines := block | throw "empty block"
+    let ts ← lex line
+    -- Keep data and where available as ordinary identifiers outside a header.
+    let "data" :: x :: _ := ts | break
+    unless identifier x do break
+    let (decl, _) ← header.run ts
+    let ctors ← (constructors lines).mapError fun e => s!"{decl.name}: {e}"
+    ds := {decl with ctors} :: ds
+  return (ds.reverse, ← pairs (blocks.drop ds.length))
 
 end Linea.Surface

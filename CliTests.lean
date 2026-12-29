@@ -23,3 +23,7 @@ def main : IO Unit := do
   check #["shared", "missing"] 2 "" "usage: core [shared|missing]\n"
   check #["examples/binders.linea"] 0 "checked id\nchecked apply\nchecked example\nchecked direct\n" "" "surface"
   check #[] 2 "" "usage: surface FILE\n" "surface"
+  check #["examples/data.linea"] 0
+    "admitted Empty\nadmitted Nat\nadmitted Vec\nchecked singleton\n" "" "surface"
+  check #["examples/invalid-data.linea"] 1 ""
+    "bad: 'Empty.elim0' requires exactly one fieldless constructor\n" "surface"

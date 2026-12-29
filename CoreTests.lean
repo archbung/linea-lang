@@ -1,3 +1,4 @@
+import CoreTests.Data
 import CoreTests.Generate
 import CoreTests.Unrestricted
 import CoreTests.Shared
