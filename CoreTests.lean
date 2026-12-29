@@ -1,3 +1,4 @@
+import CoreTests.Normalization
 import CoreTests.Reducibility
 import CoreTests.PartialEliminator
 import CoreTests.Diagnostics
