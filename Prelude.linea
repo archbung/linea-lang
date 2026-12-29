@@ -51,3 +51,19 @@ singleton A x = Vec.Cons A Zero x (Vec.Nil A)
 
 one : Vec Nat (Succ Zero)
 one = singleton Nat Zero
+
+-- Nat.elim may reuse its base. Recurse on linear functions so the
+-- base is the identity and the seed is supplied only once, at the end.
+foldNat : (%0 A : Type) -> %1 A ->
+          %w ((%0 k : Nat) -> %1 A -> A) -> %1 Nat -> A
+foldNat A seed step n =
+  Nat.elim (\_ -> %1 A -> A) (\x -> x) (\k rec x -> step k (rec x)) n seed
+
+-- Both equations hold for an arbitrary seed and step.
+_ : (%0 A : Type) -> (%0 z : A) -> (%0 s : (%0 k : Nat) -> %1 A -> A) ->
+    Id A (foldNat A z s Zero) z
+_ A z s = Refl A z
+
+_ : (%0 A : Type) -> (%0 z : A) -> (%0 s : (%0 k : Nat) -> %1 A -> A) ->
+    (%0 k : Nat) -> Id A (foldNat A z s (Succ k)) (s k (foldNat A z s k))
+_ A z s k = Refl A (s k (foldNat A z s k))

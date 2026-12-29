@@ -57,7 +57,9 @@ def main : IO Unit := do
   check #["Prelude.linea"] 0
     ("admitted Empty\nadmitted Unit\nadmitted Bit\nadmitted Nat\nadmitted Sigma\nadmitted Id\n" ++
      "admitted Ur\nadmitted List\nadmitted Vec\nadmitted Fin\nadmitted Tree\n" ++
-     "checked Pair\nchecked mkPair\nchecked dup\nchecked singleton\nchecked one\n") "" "surface"
+     "checked Pair\nchecked mkPair\nchecked dup\nchecked singleton\nchecked one\n" ++
+     "checked foldNat\n") "" "surface"
+  check #["--prelude","examples/fold-nat.linea"] 0 "checked add\n" "" "surface"
   check #["--prelude","examples/exhausted.linea"] 2 ""
     ("examples/exhausted.linea:26:6: inconclusive: normalization fuel exhausted\n" ++
      "  | xs = Vec.Nil Nat\n  |      ^^^^^^^\n") "surface"

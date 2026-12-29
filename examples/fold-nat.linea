@@ -1,0 +1,8 @@
+add : %1 Nat -> %1 Nat -> Nat
+add x y = foldNat Nat x (\_ acc -> Succ acc) y
+
+_ : Id Nat (add Zero (Succ Zero)) (Succ Zero)
+_ = Refl Nat (Succ Zero)
+
+_ : (%0 x : Nat) -> Id Nat (add x Zero) x
+_ x = Refl Nat x
