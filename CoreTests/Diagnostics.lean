@@ -175,4 +175,14 @@ private def sweep : Bool := Id.run do
 
 #guard sweep
 
+#guard signedAndRun "Tree Nat Zero" "Tip On Zero" "Tip Zero Zero" .typing 10 2
+  "expected Nat, found Bit" 4
+#guard signedAndRun "Vec Bit (Succ Zero)" "Vec.Cons {Bit} On Off (Vec.Nil {Bit})"
+  "Vec.Cons {Bit} Zero Off (Vec.Nil {Bit})" .typing 21 2 "expected Nat, found Bit"
+#guard pair "#run Vec.Nil {Zero}" "#run Vec.Nil {Nat}"
+  ⟨.typing,⟨1,15,4⟩,"expected Type, found Nat",none⟩
+#guard pair "f : {%0 A : Type} -> Tree Nat Zero\nf = Tip On Zero"
+  "f : {%0 A : Type} -> Tree Nat Zero\nf = Tip Zero Zero"
+  ⟨.typing,⟨2,9,2⟩,"expected Nat, found Bit",some (⟨1,9,1⟩,"signature declared here")⟩
+
 end DiagnosticTests

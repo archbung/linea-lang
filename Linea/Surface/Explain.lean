@@ -149,8 +149,13 @@ def explain (ds : Library d) (names : List (String × Nat)) (fuel : Nat)
     let v : Checker.Valid ds .empty := trivial
     let some ty := Checker.infer m ok v a | return generic
     let .ok _ _ := Checker.sorted ok ty
-      | return (typeProblem ds ok m global v [] (sig.getD src) a).getD
-          ⟨.typing,(sig.getD src).site,"invalid signature",none⟩
+      | match sig with
+        | some written =>
+          return (typeProblem ds ok m global v [] written a).getD
+            ⟨.typing,written.site,"invalid signature",none⟩
+        -- A dependent result may repeat an ill-typed input at a different
+        -- position. Only the application spine aligns with the run request.
+        | none => return (typeProblem ds ok m global v [] src t).getD generic
     let some answer := Checker.infer m ok v t | return generic
     let .ok actual _ _ := answer
       | return (typeProblem ds ok m global v [] src t).getD generic
