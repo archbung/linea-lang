@@ -250,7 +250,10 @@ Use [`Surface.check` or `Surface.checkFile`](../Linea/Surface.lean)
 with a library and a source name table for declared constants. The
 [tests](../CoreTests/Surface.lean) supply Nat and check the exact elaboration
 of `(\x -> x) Zero`. Fuel bounds each normalization search. Exit status
-0 means checked, 1 reports invalid input and 2 reports usage or exhaustion.
+0 means checked and 1 means the program was rejected. Status 2 covers
+incorrect command usage, an unreadable file (`cannot read FILE`) or
+inconclusive checking when search runs out of fuel. Errors go to stderr
+and suppress all program output.
 
 Each successful `Checked` value includes a proof of `Checker.Judgment`
 for the generated term and type. `demand_attained` and `demand_le`

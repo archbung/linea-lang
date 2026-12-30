@@ -168,7 +168,43 @@ private def diagnosticPair (bad good : String) (error : String → String) : IO 
   IO.FS.writeFile path good
   check #["--prelude",path] 0 "checked f\n" "" "surface"
 
+private def surfaceFailures : IO Unit := do
+  -- A regular file cannot have a child, even on a developer's machine.
+  let missing := "examples/exhausted.linea/missing.linea"
+  check #["--prelude",missing] 2 "" s!"cannot read {missing}\n" "surface"
+  check #[missing] 2 "" s!"cannot read {missing}\n" "surface"
+  -- Reuse step through step128, replacing only the final definition.
+  let steps ← IO.FS.withFile "examples/exhausted.linea" .read fun file => do
+    let mut definitions := ""
+    for _ in [:24] do
+      definitions := definitions ++ (← file.getLine)
+    pure definitions
+  let path := ".lake/build/fuel.linea"
+  let checked := "checked step\nchecked step2\nchecked step4\nchecked step8\n" ++
+    "checked step16\nchecked step32\nchecked step64\nchecked step128\nchecked xs\n"
+  -- Expected-type normalization can exhaust before the body reaches Core.
+  IO.FS.writeFile path (steps ++ "xs : {%0 n : Nat} -> Vec Nat (step128 Zero)\nxs = Vec.Nil {Nat}")
+  check #["--prelude",path] 2 ""
+    (s!"{path}:26:6: inconclusive: normalization fuel exhausted\n" ++
+     "  | xs = Vec.Nil {Nat}\n  |      ^^^^^^^\n") "surface"
+  IO.FS.writeFile path (steps ++ "xs : {%0 n : Nat} -> Vec Nat Zero\nxs = Vec.Nil {Nat}")
+  check #["--prelude",path] 0 checked "" "surface"
+  for (binders,lhs) in [("{%0 n : Nat}", "xs = "), ("(%0 n : Nat)", "xs n = "),
+      ("(%0 n : Nat)", "xs = \\n -> "), ("{%0 n : Nat} -> (%0 m : Nat)", "xs m = ")] do
+    let signature := "xs : " ++ binders ++ " -> Id Nat Zero Zero\n"
+    let body := lhs ++ "Refl {Nat} {step128 Zero}"
+    IO.FS.writeFile path (steps ++ signature ++ body)
+    -- All four prefixes are ASCII. String.length pulls in Classical.choice.
+    let width := lhs.toUTF8.size
+    let indent := String.ofList (List.replicate width ' ')
+    check #["--prelude",path] 2 ""
+      (s!"{path}:26:{width + 1}: inconclusive: normalization fuel exhausted\n" ++
+       s!"  | {body}\n  | {indent}^^^^\n") "surface"
+    IO.FS.writeFile path (steps ++ signature ++ lhs ++ "Refl {Nat} {Zero}")
+    check #["--prelude",path] 0 checked "" "surface"
+
 def main : IO Unit := do
+  surfaceFailures
   diagnosticPair "f : Nat\nf = Succ On" "f : Nat\nf = Succ Zero" fun path =>
     s!"{path}:2:10: error[type] expected Nat, found Bit\n  | f = Succ On\n  |          ^^\n" ++
     s!"{path}:1:5: note signature declared here\n"
