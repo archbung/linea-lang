@@ -58,6 +58,16 @@ lake exe core
 lake exe cliTests
 ```
 
+### Add a diagnostic regression
+
+In [Diagnostics](CoreTests/Diagnostics.lean), call `pair` with a failing
+program, a minimal repair and the exact category, span, message and note.
+Use `signedAndRun` when both forms should agree. Count columns from one
+in the `#run` line. The helper adjusts for the shorter equation prefix.
+Use `diagnosticPair` in [CliTests](CliTests.lean) for rendered errors and
+exit codes. Check inconclusive results separately with exit 2. Run
+`lake test` (including all 135 branch combinations) and `lake exe cliTests`.
+
 ### How CI works
 
 The test target uses Lake's `precompileImports` to run the imported

@@ -161,7 +161,20 @@ private def server : IO Unit := do
   IO.FS.writeFile more "next : %1 Nat -> Nat\nnext x = Succ x\n#run next Zero\n"
   check #["--prelude",more] 0 "checked next\nSucc Zero\n" "" "surface"
 
+private def diagnosticPair (bad good : String) (error : String → String) : IO Unit := do
+  let path := ".lake/build/diagnostic.linea"
+  IO.FS.writeFile path bad
+  check #["--prelude",path] 1 "" (error path) "surface"
+  IO.FS.writeFile path good
+  check #["--prelude",path] 0 "checked f\n" "" "surface"
+
 def main : IO Unit := do
+  diagnosticPair "f : Nat\nf = Succ On" "f : Nat\nf = Succ Zero" fun path =>
+    s!"{path}:2:10: error[type] expected Nat, found Bit\n  | f = Succ On\n  |          ^^\n" ++
+    s!"{path}:1:5: note signature declared here\n"
+  diagnosticPair "f : %1 Nat -> Nat\nf x = Zero" "f : %1 Nat -> Nat\nf x = x" fun path =>
+    s!"{path}:2:3: error[usage] linear binder 'x' is unused\n  | f x = Zero\n  |   ^\n" ++
+    s!"{path}:1:5: note signature declared here\n"
   server
   check #["--prelude","examples/implicit.linea"] 0
     ("checked id\nchecked oneBit\nchecked keep\nZero\nZero\nZero\n" ++
