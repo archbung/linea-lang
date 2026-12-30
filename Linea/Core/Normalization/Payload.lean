@@ -1,5 +1,7 @@
 import Linea.Core.Normalization.Parameters
 
+/-! Connect constructor fields to the inputs needed by elimination.
+changeParams and changeIndex handle conversion before exposeRule. -/
 namespace Linea.Core.Reducibility.Computability
 
 open Indexed Dispatch

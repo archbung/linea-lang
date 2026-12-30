@@ -2,6 +2,8 @@ import Linea.Core.Normalization.Dispatch
 import Linea.Core.Normalization.Candidates
 import Linea.Core.Normalization.Data
 
+/-! Introduce uniform parameters before the remaining arguments.
+ParamComp follows their computability through changes of scope. -/
 namespace Linea.Core.Reducibility.Computability.Application
 open Linea.Core Linea.Core.Dispatch Linea.Core.Reducibility
 open Linea.Core.Reducibility.Computability Indexed

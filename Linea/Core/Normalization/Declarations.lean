@@ -4,6 +4,8 @@ import Linea.Core.Normalization.Payload
 import Linea.Core.Normalization.Constructors
 import Linea.Core.Normalization.Eliminators
 
+/-! admittedBoth feeds allSlots into normalizeBoth in Candidates.
+allSlots works in declaration order, using entryAction at each slot. -/
 namespace Linea.Core.Reducibility.Computability
 open Dispatch Indexed
 

@@ -4,6 +4,8 @@ import Linea.Core.Canonical
 import Linea.Core.ExtendTyping
 import Linea.Core.Preservation
 
+/-! What must a valuation satisfy? Follow the use of Real in
+Meaning.noBottom and the rules for dependent functions in piIntro. -/
 namespace Linea.Core.Semantics
 
 namespace Meaning

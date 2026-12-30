@@ -1,5 +1,7 @@
 import Linea.Core.Semantics.Operations
 
+/-! GraphCode describes a family value by its constructor and fields.
+Use decode to unpack membership and inductionOn to descend to children. -/
 namespace Linea.Core.Semantics
 
 namespace GraphCode

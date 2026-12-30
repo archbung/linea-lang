@@ -2,7 +2,8 @@ import Linea.Core.Normalization.Declarations
 
 /-! Strong normalization follows from admission and static typing, including
 under binders and in erased arguments. The result uses the original Step
-relation and includes declarations with more than one scrutiny mode. -/
+relation and includes declarations with more than one scrutiny mode.
+Follow Library.normalizeBoth to admittedBoth in Declarations. -/
 
 namespace Linea.Core
 variable {d n : Nat} {ds : Library d}

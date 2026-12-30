@@ -1,5 +1,7 @@
 import Linea.Core.Normalization.Dispatch
 
+/-! How do two interpretations agree on a datum? dataUnique compares
+the fields of reachable constructors, descending into recursive children. -/
 namespace Linea.Core.Reducibility.Computability
 open Dispatch Indexed
 variable {d n m k : Nat} {b : Bool}

@@ -22,4 +22,6 @@ import Linea.Core.Positivity
 import Linea.Core.LiteralStrengthening
 import Linea.Core.Semantics
 
-/-! Public entry point for scoped syntax, typing, usage, inductive families, certificates and checking. -/
+/-! Scoped syntax, inductive families, typing, usage and certificates.
+Joint.checked collects the guarantees. Follow Normalization for termination
+and Semantics for the graph interpretation. -/
