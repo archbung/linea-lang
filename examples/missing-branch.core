@@ -1,0 +1,4 @@
+-- Off selects the arm using x, but the other arm must pay for x too.
+((\ (%1 x : Bit) ->
+  ((((Bit.elim %0 (\ (%0 b : Bit) -> Bit)) %1 x) %1 Off) %1 Off))
+  %1 On) : Bit

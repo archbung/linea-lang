@@ -25,7 +25,8 @@ private def branch := node domain second result
 
 private theorem accepted : Library.admit [tree branch] = true := by decide +kernel
 
-example : branch.fields.independent (allowed (fun j => j.val < (key 0).level.val)) :=
+private theorem branchIndependent :
+    branch.fields.independent (allowed (fun j => j.val < (key 0).level.val)) :=
   Library.independent accepted (D := tree branch) (c := branch) (by simp) (.tail _ (.head _))
 
 -- The original scope check allows every earlier local. Attempt to use
@@ -38,7 +39,7 @@ private def blocked (c : Constructor 4 true 1) : Bool :=
 #guard blocked (node domain second (.var 0))
 
 -- The stronger conclusion itself excludes right, independently of inference.
-example : ¬ (node domain second (.var 0)).fields.independent
+private theorem excludesRight : ¬ (node domain second (.var 0)).fields.independent
     (allowed (fun j => j.val < (key 0).level.val)) := fun h => h.2.2.2.2
 
 end Tests.LiteralStrengthening

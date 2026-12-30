@@ -14,7 +14,7 @@ run_cmd do
   unless (demo.getModuleIdx? `Linea.Core).isSome do
     throwError "Demo does not exercise the public library"
   let mut count : Nat := 0
-  let mut modules : Nat := 0
+  let mut modules : NameSet := {}
   let mut used : NameSet := {}
   for file in ← root.walkDir (fun p => pure (p != root / ".lake")) do
     unless file.extension == some "lean" do continue
@@ -23,7 +23,7 @@ run_cmd do
     let env := if mod == `CoreDemo then demo else if mod == `CliTests then cli else
       if mod == `SurfaceMain then surface else tests
     let some i := env.getModuleIdx? mod | throwError "Missing import for {mod}"
-    modules := modules + 1
+    modules := modules.insert mod
     for decl in env.header.moduleData[i.toNat]!.constNames do
       unless env.contains decl do throwError "Missing declaration {decl} from {mod}"
       count := count + 1
@@ -32,4 +32,23 @@ run_cmd do
           throwError "{mod}: {decl} depends on {ax}"
         used := used.insert ax
   if count == 0 then throwError "No declarations audited"
-  logInfo m!"Modules: {modules}. Declarations: {count}. Axioms: {used.toArray.qsort Name.lt}"
+
+  -- Inspect each production root in isolation. Beyond Lean's prelude,
+  -- Core can import only audited Core modules. The executables may also
+  -- use the rest of Linea, including the parser and standard library.
+  let init ← importModules #[{ module := `Init }] {}
+  let core ← importModules #[{ module := `Linea.Core }] {}
+  for (env, entry, scope) in [(core, `Linea.Core, `Linea.Core),
+      (demo, `CoreDemo, `Linea), (surface, `SurfaceMain, `Linea)] do
+    for mod in env.header.moduleNames do
+      if (init.getModuleIdx? mod).isSome then continue
+      unless modules.contains mod && (mod == entry || scope.isPrefixOf mod) do
+        throwError "{entry} imports unexpected module {mod}"
+
+  let some (.inductInfo term) := core.find? `Linea.Core.Term
+    | throwError "Missing Core term inductive"
+  let forms := [`Linea.Core.Term.var, `Linea.Core.Term.univ, `Linea.Core.Term.pi,
+    `Linea.Core.Term.lam, `Linea.Core.Term.app]
+  unless term.ctors.length == forms.length && forms.all term.ctors.contains do
+    throwError "Unexpected Core term constructors: {term.ctors}"
+  logInfo m!"Modules: {modules.toArray.size}. Declarations: {count}. Axioms: {used.toArray.qsort Name.lt}"
