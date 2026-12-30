@@ -71,6 +71,62 @@ theorem demand_le (s : Signature d) (b : Term (d+(n+1))) {q : Grade}
   rw [← h]
   exact fit (Slot.loc (d := d) (0 : Fin (n+1)))
 
+-- Read only uniform parameters, in declaration order, from the expected
+-- family. Never solve an index equation or fill an ordinary erased field.
+private def fillParameter (env : Environment d) (site : Span) (fn : Term (d+n))
+    (remaining : Nat) (expected : Option (Term (d+n))) : Except Error (Term (d+n)) := do
+  let invalid := failure .scope site "'_' cannot be used as an expression"
+  let some (key,args) := Dispatch.view (d := d) (n := n) fn [] | throw invalid
+  let some f := env.library.find? fun f => (Dispatch.pick f key).isSome | throw invalid
+  let some ctor := Dispatch.pick f key | throw invalid
+  unless args.length < f.arity do
+    throw (failure .typing site "only uniform constructor parameters can be inferred")
+  unless args.length + 1 + remaining == (Dispatch.ctorGrades f ctor).length do
+    throw (failure .typing site "supply every constructor field when inferring parameters")
+  let needed := failure .typing site "cannot infer this parameter without a matching expected family"
+  let some ty := expected | throw needed
+  let some (owner,params) := Dispatch.view (d := d) (n := n) (← normal site env ty) [] | throw needed
+  unless owner.val == f.key.level.val && params.length == f.arity + f.index.isSome.toNat do throw needed
+  let some (.zero,v) := params[args.length]? | throw needed
+  return v
+
+-- This pilot handles only the two flat constructors of Bit or Decision.
+-- Resolve labels through the owner even if a local shadows a short name.
+private def caseHead (env : Environment d) (ctx : Scope (d+n)) (scrut : Token)
+    (expected : Option (Term (d+n))) (labels : List (Token × Nat)) :
+    Except Error (Pair (d+n)) := do
+  let some (_,ty) := ctx scrut.text | throw (failure .scope scrut.site s!"unknown name '{scrut.text}'")
+  let some result := expected | throw (failure .typing scrut.site "expected a result type for case")
+  let domain ← normal scrut.site env ty
+  let bad := failure .typing scrut.site "expected a flat Bit or Decision scrutinee"
+  let some (key,args) := Dispatch.view (d := d) (n := n) domain [] | throw bad
+  let some f := env.library.find? fun f => f.key.level.val == key.val | throw bad
+  let family := globalName env.library env.names key
+  unless ["Bit","Decision"].contains family && !f.recursive && f.index.isNone &&
+      f.arity == args.length && f.ctors.length == 2 && f.scrut == .one do throw bad
+  if let some (extra,_) := labels[2]? then throw (failure .grammar extra.site "extra case branch")
+  for (c,i) in f.ctors.zipIdx do
+    let name := globalName env.library env.names c.key.level
+    let some (label,count) := labels[i]? | throw (failure .grammar scrut.site s!"missing branch for {name}")
+    unless env.names.lookup (family ++ "." ++ label.text) == some c.key.name do
+      throw (failure .grammar label.site s!"expected branch for {name} in declaration order")
+    let arity := (Dispatch.fieldGrades c.fields).length
+    unless count == arity do
+      throw (failure .grammar label.site s!"expected {arity} field binders for {name}")
+  -- Instantiate just the uniform parameters and the constant motive.
+  -- Ordinary application then checks the methods and the scrutinee.
+  let motive := Term.lam .zero domain result.weaken
+  let params := args ++ [(.zero,motive)]
+  let mut headTy := f.eliminatorType.rename fun i => Slot.decl (n := n) i.rev
+  for (_,arg) in params do
+    let .pi .zero _ body := headTy | throw bad
+    headTy := body.instantiate arg
+  return (Dispatch.applyArgs f.elim.term params, headTy)
+
+private def Expr.omission : Expr → Option Span
+  | .omitted site => some site
+  | _ => none
+
 -- In a direct lambda application, an untyped binder needs a domain
 -- from its argument. Ordinary calls go in the other direction.
 private def needsDomain : Expr → Nat → Bool
@@ -86,6 +142,8 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     (pending : List (Option (Term (d+n)))) : Except Error (Pair (d+n)) := do
   match e with
   | .sort _ => return (.univ 0, .univ 1)
+  | .omitted site => throw (failure .scope site "'_' cannot be used as an expression")
+  | .caseHead scrut labels => caseHead env ctx scrut expected labels
   | .name tok =>
     let x := tok.text
     if let some p := ctx x then return p
@@ -135,6 +193,9 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     let .pi q a b := actual | do
       let ty := showTerm (globalName env.library env.names) [] actual
       throw (failure .typing f.site s!"expected a function, found {ty}")
+    if let some site := arg.omission then
+      let v ← fillParameter env site fn pending.length expected
+      return (.app q fn v, b.instantiate v)
     let (v,_) ← match supplied with
       | some p => pure p
       | none => elaborate env ctx arg (some a) []

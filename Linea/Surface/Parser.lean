@@ -18,13 +18,15 @@ def Token.binding (t : Token) : Option String :=
 inductive Expr where
   | name (token : Token)
   | sort (site : Span)
+  | omitted (site : Span)
+  | caseHead (scrutinee : Token) (labels : List (Token × Nat))
   | pi (site : Span) (x : Option String) (q : Grade) (domain body : Expr)
   | lam (binder : Token) (q : Option Grade) (domain : Option Expr) (body : Expr)
   | app (fn arg : Expr)
 
 def Expr.site : Expr → Span
-  | .name t | .lam t .. => t.site
-  | .sort s | .pi s .. => s
+  | .name t | .lam t .. | .caseHead t .. => t.site
+  | .sort s | .pi s .. | .omitted s => s
   | .app f _ => f.site
 
 structure Definition where
@@ -193,7 +195,9 @@ private def expression : Nat → Parser Expr
             expect ")"
             pure a
           | "Type" => pure (Expr.sort t.site)
-          | "_" => throw ⟨.scope,t.site,"'_' cannot be used as an expression",none⟩
+          | "_" => do
+            if head.isNone then throw ⟨.scope,t.site,"'_' cannot be used as an expression",none⟩
+            pure (Expr.omitted t.site)
           | x => do
             unless identifier x do throw (problem t.site s!"unexpected '{x}' in expression")
             if (← peek) == some "." then
@@ -240,6 +244,33 @@ def coreTokens (source : ByteArray) : Except Diagnostic (List Token) := do
 def parse (source : String) : Except Diagnostic Expr := do
   complete (← lines source.toUTF8).flatten
 
+-- An experimental flat case occupies an equation body. Recognize it by
+-- layout so "case" and "of" can still appear as ordinary identifiers.
+private def equationBody (ts : Line) : Except Diagnostic Expr := do
+  let ⟨"case",_⟩ :: scrut :: ⟨"of",kw⟩ :: first :: rest := ts | return ← complete ts
+  let (_,afterBinders) := rest.span fun t => identifier t.text
+  unless identifier scrut.text && first.site.line > kw.line && identifier first.text &&
+      afterBinders.head?.map Token.text == some "->" do return ← complete ts
+  if scrut.binding.isNone then throw (problem scrut.site "expected a named scrutinee")
+  let indent := first.site.column
+  let mut groups := []
+  for t in first :: rest do
+    if t.site.column < indent then throw (problem t.site "misaligned branch")
+    if t.site.column == indent then groups := [t] :: groups
+    else
+      let g :: gs := groups | throw (problem t.site "expected a branch")
+      groups := (t :: g) :: gs
+  let mut labels := []
+  let mut methods := []
+  for g in groups do
+    let tag :: row := g.reverse | throw (problem kw "expected a branch")
+    let (xs,rest) := row.span fun t => identifier t.text
+    let ⟨"->",_⟩ :: body := rest | throw (problem tag.site "expected a flat constructor branch")
+    if body.isEmpty then throw (problem (after row) "expected a branch body")
+    labels := (tag,xs.length) :: labels
+    methods := xs.foldr (fun x b => Expr.lam x none none b) (← complete body) :: methods
+  return .app (methods.foldl Expr.app (.caseHead scrut labels)) (.name scrut)
+
 private def definition (sigLine eqLine : Line) : Except Diagnostic Definition := do
   let x :: ⟨":",_⟩ :: ts := sigLine | throw (problem (start sigLine) "expected a signature")
   unless identifier x.text do throw (problem x.site "expected a definition name")
@@ -254,7 +285,7 @@ private def definition (sigLine eqLine : Line) : Except Diagnostic Definition :=
     | throw (problem (if rest.isEmpty then after eqLine else start rest)
         s!"expected '=' in equation for '{x.text}'")
   if body.isEmpty then throw (problem (after eqLine) "expected an equation body")
-  return ⟨x, signature, xs.foldr (fun z b => .lam z none none b) (← complete body)⟩
+  return ⟨x, signature, xs.foldr (fun z b => .lam z none none b) (← equationBody body)⟩
 
 private def groups (source : ByteArray) : Except Diagnostic (List Block) := do
   let mut blocks := []

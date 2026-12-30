@@ -16,7 +16,8 @@ private def anonymous := "'_' cannot be used as an expression"
 #guard reports "f : %1 Nat -> Nat\nf = \\_ -> _" .scope 2 11 1 anonymous
 #guard reports "f : %1 Nat -> Nat\nf = \\(%1 _ : Nat) -> _" .scope 2 22 1 anonymous
 #guard reports "f : (%0 _ : Type) -> _ -> _\nf A x = x" .scope 1 22 1 anonymous
-#guard reports "f : Nat\nf =\n  Succ _" .scope 3 8 1 anonymous
+#guard reports "f : Nat\nf =\n  Succ _" .typing 3 8 1
+  "only uniform constructor parameters can be inferred" (some (⟨1,5,3⟩,"signature declared here"))
 #guard reports "_ : Nat\n_ = Zero\nf : Nat\nf = _" .scope 4 5 1 anonymous
 #guard reports "f : Nat\nf = _.Zero" .scope 2 5 1 anonymous
 #guard reports "f : Nat\nf = Nat._" .scope 2 9 1 "'_' cannot be used as a constructor name"

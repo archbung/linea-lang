@@ -1,0 +1,11 @@
+-- Experimental flat cases use the same branch allowance as Bit.elim.
+choose : %1 Bit -> %1 Bit -> Bit
+choose b x = case b of
+  Off -> x
+  On -> x
+
+wrap : (%0 A : Type) -> %1 A -> Vec A (Succ Zero)
+wrap A x = Vec.Cons _ Zero x (Vec.Nil _)
+
+#run choose On Off
+#run wrap Bit On
