@@ -71,6 +71,8 @@ theorem entryAction (h : ds.admit = true) {key : Key d} {A : Term d}
     · exact reads h hd p
     · exact indices h hd p
 
+/-- Induct on declaration order (the reverse of variable order).
+First interpret a slot's type using earlier entries, then prove its action. -/
 theorem allSlots (h : ds.admit = true) : Declarations (actual h) := by
   let M := actual h
   have ok := Library.loaded h
@@ -85,24 +87,22 @@ theorem allSlots (h : ds.admit = true) : Declarations (actual h) := by
         Comp M (n := 0) (.var l) (ds.types l) :=
       fun l h => ih l (Nat.lt_of_lt_of_le h (Nat.le_of_lt_succ lt))
     obtain ⟨scope,j,typed⟩ := Library.sorted_entry ok i
-    have v : Restricted M (n := 0) (m := 0) ds.types Term.var (earlier i.rev) := by
+    have earlierComputable : Restricted M (n := 0) (m := 0) ds.types Term.var (earlier i.rev) := by
       intro l p
       rw [Term.subst_var]
       exact prior l ((Library.earlier_slot i.rev l).mp p)
-    have t := literal (Literal.derives (d := d) (n := 0) typed) scope v
-    rw [Term.subst_var,Term.subst_var] at t
-    obtain ⟨key,U,mem,e⟩ := covers_level ok i.rev
-    have atSlot : Slot.decl (n := 0) key.level = i := by
-      rw [e]
+    have typeComputable :=
+      literal (Literal.derives (d := d) (n := 0) typed) scope earlierComputable
+    rw [Term.subst_var,Term.subst_var] at typeComputable
+    obtain ⟨key,U,mem,rfl⟩ := Library.covers ok i
+    have atKey : ds.types (Slot.decl (n := 0) key.level) = U := Library.entry ok mem
+    rw [atKey] at typeComputable ⊢
+    have level : (Slot.decl (n := 0) key.level).rev = key.level := by
       apply Fin.ext
-      simp [Fin.rev,Slot.decl]
+      simp only [Fin.rev,Slot.decl]
       omega
-    have ty : ds.types i = U := atSlot ▸ (show ds.types (Slot.decl (n := 0) key.level) = U from Library.entry ok mem)
-    rw [ty] at t ⊢
-    have p := entryAction h mem (by rw [e]; exact prior) ⟨_,t.graph.raise (fun _ _ => trivial)⟩
-    unfold Key.term at p
-    rw [atSlot] at p
-    exact p
+    rw [level] at prior
+    exact entryAction h mem prior ⟨_,typeComputable.graph.raise (fun _ _ => trivial)⟩
 
 theorem admittedSN (h : ds.admit = true) : Checker.TypedSN ds := typedSN (allSlots h)
 

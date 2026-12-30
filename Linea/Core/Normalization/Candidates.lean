@@ -29,6 +29,8 @@ structure Atoms (ds : Library d) where
 
 variable {M : Atoms ds} {L K : Nat → Prop}
 
+/-- Relate a type to a predicate on terms. L selects the allowed universe
+levels and U supplies their predicates. G.cand proves the candidate laws. -/
 inductive Graph (M : Atoms ds) (L : Nat → Prop) (U : ∀ i, L i → ∀ {n}, Pred (d+n)) :
     {n : Nat} → Term (d+n) → Pred (d+n) → Prop where
   | base {n : Nat} {t : Term (d+n)} {P : Pred (d+n)} {R : Subgraph d} :
@@ -47,6 +49,9 @@ def Uni (M : Atoms ds) (i : Nat) : ∀ {n}, Pred (d+n) :=
 termination_by i
 abbrev G (M : Atoms ds) (L : Nat → Prop) {n} := @Graph d ds M L (fun j _ => Uni M j) n
 abbrev Top (M : Atoms ds) {n} := @G d ds M (fun _ => True) n
+
+/-- The type has an interpretation containing the term. Comp.sn extracts
+termination, while the function case also controls application. -/
 def Comp (M : Atoms ds) (t a : Term (d+n)) := ∃ P, Top M a P ∧ P t
 
 theorem G.baseOf {R : Subgraph d} (atom : M.atom t P R)
@@ -236,10 +241,13 @@ theorem snPi (q : Grade) (ha : StronglyNormalizing ds a) (hb : StronglyNormalizi
       | piL e => exact ih _ e (.intro _ smaller)
       | piR e => exact jh _ e
 
+/-- A substitution fixes the declarations and gives each variable a
+computable image at its substituted type. -/
 structure Real (M : Atoms ds) (Γ : Context (d+n)) (s : Subst (d+n) (d+m)) : Prop where
   fixed : Fixed s
   images : ∀ i, Comp M (s i) ((Γ i).subst s)
 
+/-- Computability after every such substitution, including under binders. -/
 def Sem (M : Atoms ds) (Γ : Context (d+n)) (t a : Term (d+n)) :=
   ∀ {m} {s : Subst (d+n) (d+m)}, Real M Γ s → Comp M (t.subst s) (a.subst s)
 
@@ -340,6 +348,8 @@ theorem fundamental (M : Atoms ds) (h : Typed ds Γ t a) : Sem M Γ t a := by
 def Declarations (M : Atoms ds) :=
   ∀ i : Fin d, Comp M (n := 0) (.var i) (ds.types i)
 
+/-- Start with computable declarations and lift the identity substitution
+once per valid local. This lets normalizeBoth recover the original terms. -/
 theorem realize {l : Locals d n} (decl : Declarations M) (v : Checker.Valid ds l) :
     Real M (n := n) (m := n) (l.context ds.signature) Term.var := by
   induction l with
@@ -348,11 +358,12 @@ theorem realize {l : Locals d n} (decl : Declarations M) (v : Checker.Valid ds l
     rw [Term.subst_var]
     exact decl i
   | push l a ih =>
-    obtain ⟨v,_,h⟩ := v
-    have r := ih v
-    have b := r.lift (fundamental M h r)
-    rw [Subst.lift_var] at b
-    exact b
+    obtain ⟨validPrefix,_,domainTyped⟩ := v
+    have prefixRealizes := ih validPrefix
+    have domainComputable := fundamental M domainTyped prefixRealizes
+    have extended := prefixRealizes.lift domainComputable
+    rw [Subst.lift_var] at extended
+    exact extended
 
 theorem normalizeBoth {l : Locals d n} (decl : Declarations M)
     (v : Checker.Valid ds l) (h : Checker.Typing ds l t a) :
