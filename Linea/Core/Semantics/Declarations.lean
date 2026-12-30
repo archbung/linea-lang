@@ -141,6 +141,8 @@ theorem rowReal (laws : Laws) (ok : ds.admit = true) (m : F ∈ ds)
     subst F
     exact elimIntro laws ok m prior s
 
+/-- At each declaration, earlier values justify the generated type.
+rowReal then supplies a member for the family, constructor or eliminator. -/
 theorem allReal (laws : Laws) (ok : ds.admit = true) : Real ds.types (vals ds) := by
   suffices ∀ n, ∀ i : Fin d, i.rev.val < n → H (vals ds i) (den (ds.types i) (vals ds)) from
     fun i => this d i i.rev.isLt
@@ -174,6 +176,8 @@ every generated slot. The interpretation forgets grades. -/
 theorem real (ok : ds.admit = true) : Real ds.types (vals ds) :=
   allReal GraphCode.laws ok
 
+/-- No term closed over the admitted table can produce an inhabitant of
+every type in a universe. Meaning.noBottom uses an empty equality type. -/
 theorem noBottom (ok : ds.admit = true) (i : Nat) (q : Grade) (t : Term d) :
     ¬ Typed ds (n := 0) ds.types t (.pi q (.univ i) (.var 0)) :=
   Meaning.noBottom (Library.loaded ok) (real ok) i q t

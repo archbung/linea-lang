@@ -40,16 +40,17 @@ theorem realImages (ok : ds.load = true) {Γ : Context (d+n)} {Δ : Context (d+m
 theorem noBottom (ok : ds.load = true) (real : Real ds.types (world ds codes))
     (i : Nat) (q : Grade) (t : Term d) :
     ¬ Typed ds (n := 0) ds.types t (.pi q (.univ i) (.var 0)) := by
-  intro h
-  let zero := node .eq (atom (.lit false)) (atom (.lit true))
-  have hz : H zero (atom (.u i)) := enter (.eqty rfl)
-  have app : Typed ds (n := 1) (Context.push ds.types (.univ i))
+  intro polymorphic
+  let emptyEquality := node .eq (atom (.lit false)) (atom (.lit true))
+  have inUniverse : H emptyEquality (atom (.u i)) := enter (.eqty rfl)
+  have atVariable : Typed ds (n := 1) (Context.push ds.types (.univ i))
       (.app q t.weaken (.var 0)) (.var 0) :=
-    HasType.app (b := .var 0) .univ (.var (i := 0)) (h.weaken (.univ i)) (.var (i := 0))
-  have k := fundamental ok app ((pin (ds := ds) (codes := codes)).push zero)
-    (real.push (a := .univ i) hz)
-  have w := (Domain.pathH.mp (show H _ zero from k)).1
-  simp [atom, Domain.node_eq] at w
+    HasType.app (b := .var 0) .univ (.var (i := 0)) (polymorphic.weaken (.univ i)) (.var (i := 0))
+  -- Interpret the fresh type variable by equality of two distinct literals.
+  have inhabitant := fundamental ok atVariable ((pin (ds := ds) (codes := codes)).push emptyEquality)
+    (real.push (a := .univ i) inUniverse)
+  have endpointsEqual := (Domain.pathH.mp (show H _ emptyEquality from inhabitant)).1
+  simp [atom, Domain.node_eq] at endpointsEqual
 
 end Meaning
 
