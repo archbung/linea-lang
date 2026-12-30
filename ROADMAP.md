@@ -16,9 +16,10 @@ and [inspect the Lean proofs](docs/README.md#implementation-and-proofs).
 
 The [finite handler](examples/server.linea) uses [`#run`](docs/surface.md#run-a-closed-expression)
 to evaluate examples in the same file as its equations. How far can we
-take this approach? Can a programmer prove that equal keys keep their
-original order for an input of unknown length? Which arguments could
-the checker infer, and how would it explain a failed proof?
+take this approach? Linea can [prove stability](docs/standard-library.md#prove-stability-for-an-unknown-vector)
+for a vector of unknown length with bit keys. Can it also prove
+sortedness and permutation for that vector? Which arguments could the
+checker infer, and how would it explain a failed proof?
 
 ## What would it take to serve requests indefinitely?
 

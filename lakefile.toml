@@ -36,6 +36,11 @@ path = "examples/sort.linea"
 text = false
 
 [[input_file]]
+name = "stabilitySource"
+path = "examples/stability.linea"
+text = false
+
+[[input_file]]
 name = "addSource"
 path = "examples/add.core"
 text = false
@@ -44,7 +49,7 @@ text = false
 name = "CoreTests"
 # Run the imported checker and evaluator as native code in test guards.
 precompileImports = true
-needs = ["choiceSource", "mirrorSource", "sortSource", "addSource"]
+needs = ["choiceSource", "mirrorSource", "sortSource", "stabilitySource", "addSource"]
 
 [[lean_exe]]
 name = "core"
