@@ -1,6 +1,8 @@
 import Linea.Core.Checker
 import Linea.Core.Reducibility
 
+/-! Why does typing imply termination? fundamental proves computability
+under substitutions. realize supplies the identity case for normalizeBoth. -/
 namespace Linea.Core.Reducibility.Computability
 variable {d n m k i j : Nat} {ds : Library d} {q : Grade}
   {a x t u : Term (d+n)} {b : Term (d+(n+1))}

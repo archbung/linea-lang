@@ -3,6 +3,8 @@ import Linea.Core.Semantics.Stability
 import Linea.Core.Semantics.Elimination
 import Linea.Core.Semantics.Codes
 
+/-! real assembles the valuation of an admitted table from the
+introduction and elimination proofs. noBottom applies it to a closed type. -/
 namespace Linea.Core.Semantics
 
 namespace GraphReal

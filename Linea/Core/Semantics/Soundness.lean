@@ -1,5 +1,7 @@
 import Linea.Core.Semantics.Declarations
 
+/-! GraphReal.typing combines global declarations and local values.
+Follow data for constructor evidence and canonicalData for a reduction. -/
 namespace Linea.Core.Semantics
 
 namespace GraphReal

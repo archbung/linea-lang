@@ -1,5 +1,7 @@
 import Linea.Core.Semantics.Parameters
 
+/-! familyIntro and ctorIntro show how generated families and
+constructors inhabit their graph types under the parameter assumptions. -/
 namespace Linea.Core.Semantics
 
 namespace GraphBuild

@@ -2,6 +2,8 @@ import Linea.Core.Semantics.Environments
 import Linea.Core.Semantics.Codes
 import Linea.Core.LiteralStrengthening
 
+/-! Interpret parameters and ordinary fields in the graph model.
+small supplies the universe constraint needed for the family code. -/
 namespace Linea.Core.Semantics
 
 namespace GraphBuild

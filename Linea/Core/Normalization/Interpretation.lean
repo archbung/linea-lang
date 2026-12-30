@@ -3,6 +3,8 @@ import Linea.Core.Normalization.Data
 import Linea.Core.Normalization.Formation
 import Linea.Core.Normalization.Parameters
 
+/-! Build the atomic part of the computability argument. nodeUnique
+justifies the interpretation used by model. -/
 namespace Linea.Core.Reducibility.Computability
 
 variable {d : Nat} {ds : Library d} {D E : Family d}

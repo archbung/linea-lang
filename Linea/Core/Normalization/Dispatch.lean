@@ -2,6 +2,8 @@ import Linea.Core.Preservation
 import Linea.Core.Checker
 import Linea.Core.Reducibility
 
+/-! Follow a saturated eliminator through dispatch. contractEq identifies
+the chosen method call and eliminate handles recursive answers. -/
 namespace Linea.Core.Reducibility.Indexed
 open Linea.Core Dispatch Reducibility
 variable {d n k : Nat} {ds : Library d} {r : Rule d} {b : Bool}

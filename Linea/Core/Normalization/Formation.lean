@@ -1,6 +1,8 @@
 import Linea.Core.Normalization.Parameters
 import Linea.Core.LiteralStrengthening
 
+/-! Use the earlier slots to interpret ordinary fields and indices.
+CoveredEnv records which entries suffice for each annotation. -/
 namespace Linea.Core.Reducibility.Computability
 variable {d k n : Nat} {ds : Library d} {M : Atoms ds} {D : Family d}
   {Γ : Context (d+k)} {s : Subst (d+k) (d+n)} {p : Fin (d+k) → Prop}

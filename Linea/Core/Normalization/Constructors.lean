@@ -1,5 +1,7 @@
 import Linea.Core.Normalization.Parameters
 
+/-! familyComp and ctorComp turn the family interpretation into
+computability of the generated family and constructor slots. -/
 namespace Linea.Core.Reducibility.Computability
 open Indexed Dispatch
 variable {d : Nat} {ds : Library d}
