@@ -110,12 +110,28 @@ private def needsDomain : Expr → Nat → Bool
   | .lam _ _ _ b, i+1 => needsDomain b i
   | _, _ => false
 
+-- Retain written applications such as add Zero x before definitions expand.
+private def endpoint (e : Expr) (nested := false) : Option String := do
+  match e with
+  | .name tok => return tok.text
+  | .sort _ => return "Type"
+  | .app f x =>
+    let text := (← endpoint f false) ++ " " ++ (← endpoint x true)
+    return if nested then "(" ++ text ++ ")" else text
+  | _ => none
+
+private def equationSides (goal : Option Expr) : Option (String × String) := do
+  let some (.app (.app (.app (.name head) _) lhs) rhs) := goal | none
+  guard (head.text == "Id")
+  return (← endpoint lhs, ← endpoint rhs)
+
 /-- Each pending application contributes one slot, even for an annotated
 binder. The result expectation is available after these slots are consumed. -/
 private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     (e : Expr) (expected : Option (Term (d+n)))
     (pending : List (Option (Term (d+n))))
-    (args : List (Arguments.Graded (d+n)) := []) (signature := false) (live := false) :
+    (args : List (Arguments.Graded (d+n)) := []) (signature := false) (live := false)
+    (goal : Option Expr := none) :
     Except Error (Arguments.Expansion (d+n)) := do
   match e with
   | .sort _ => return ⟨.univ 0, .univ 1,e⟩
@@ -127,7 +143,7 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
   | .name tok =>
     let x := tok.text
     if let some ((fn,ty),slots) := ctx x then
-      return ← Arguments.applyGraded env tok fn ty slots args expected
+      return ← Arguments.applyGraded env tok fn ty slots args expected (equationSides goal)
     if env.ambiguous.contains x then
       let candidates := env.names.filterMap fun (name,_) => do
         let [_,short] := (name.toUTF8.data.toList.map fun b => Char.ofNat b.toNat).splitOn '.'
@@ -165,8 +181,11 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
         pure (a,some src)
       | none, some a => pure (a,none)
       | none, none => throw (failure .typing tok.site s!"missing domain for '{x}'")
+    let bodyGoal := match pending,goal with
+      | [],some (.pi _ _ _ _ result _) => some result
+      | _,_ => none
     let ⟨b,tb,bodySrc⟩ ← elaborate env (n := n+1) (extend ctx tok.binding a) body result
-      (pending.drop 1 |>.map (Option.map Term.weaken)) (live := live)
+      (pending.drop 1 |>.map (Option.map Term.weaken)) (live := live) (goal := bodyGoal)
     let some q := written <|> grade <|> demand env.library.signature (n := n) b
       | do
         -- An erased argument need not pay for its binders. Until the
@@ -189,7 +208,7 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
           let placeholder := match value with | .omitted _ => true | _ => false
           ⟨⟨value.site, false, none, placeholder, fun hint => elaborate env ctx value hint []⟩,
             fun hint => elaborate env ctx value hint [] (live := live)⟩
-      return ← elaborate env ctx f expected [] (actual :: args) (live := live)
+      return ← elaborate env ctx f expected [] (actual :: args) (live := live) (goal := goal)
     let supplied ← if needsDomain f 0 then do
         pure (some (← elaborate env ctx arg none []))
       else pure none
@@ -212,7 +231,7 @@ private def verify (env : Environment d) (ctx : Scope d) (body : Expr)
     let _ ← sortLevel s.site env (n := 0) ta
     pure (a,src)
   let hint := expected.map Prod.fst
-  let ⟨t,inferred,src⟩ ← elaborate env (n := 0) ctx body hint [] (live := true)
+  let ⟨t,inferred,src⟩ ← elaborate env (n := 0) ctx body hint [] (live := true) (goal := signature)
   let a := hint.getD inferred
   match Checker.tryCheck env.library env.fuel .empty t a Budget.empty with
   | none => throw (.exhausted body.site)
