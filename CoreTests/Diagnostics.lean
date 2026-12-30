@@ -322,4 +322,21 @@ private def inherited := "data Nat : Type where\ndata D (%0 k : Nat) : Type wher
 #guard pair "f : Bit -> Nat\nf b = \\x -> x" "f : Bit -> Nat\nf b = Zero"
   ⟨.typing,⟨2,8,1⟩,"expected Nat, found function binding 'x'",simpleSig⟩
 
+#guard pair "f = Zero" "f : Nat\nf = Zero"
+  ⟨.grammar,⟨1,1,1⟩,"missing signature for 'f' before its equation",none⟩
+#guard pair "f : Nat" "f : Nat\nf = Zero" ⟨.grammar,⟨1,1,1⟩,"missing equation for 'f'",none⟩
+#guard pair "data N : Type where\n  Z : N\nf : N\nf = Z\ndata D : Type where"
+  "data N : Type where\n  Z : N\ndata D : Type where\nf : N\nf = Z"
+  ⟨.grammar,⟨5,1,4⟩,"put data declarations before definitions",none⟩ (fun s => load s)
+#guard pair "data Box (%0 Box : Type) : Type where" "data Box (%0 A : Type) : Type where"
+  ⟨.grammar,⟨1,14,3⟩,"parameter 'Box' conflicts with the family name",
+    some (⟨1,6,3⟩,"family declared here")⟩ (fun s => load s)
+#guard pair "data Box (%0 A : Type) (%0 A : Type) : Type where"
+  "data Box (%0 A : Type) (%0 B : Type) : Type where"
+  ⟨.grammar,⟨1,28,1⟩,"duplicate parameter 'A'",some (⟨1,14,1⟩,"first declared here")⟩ (fun s => load s)
+#guard pair "f : Nat -> Nat\nf of = Zero" "f : Nat -> Nat\nf x = Zero"
+  ⟨.grammar,⟨2,3,2⟩,"reserved word 'of' cannot be an equation parameter",none⟩
+#guard pair "f : Nat -> Nat\nf case = Zero" "f : Nat -> Nat\nf x = Zero"
+  ⟨.grammar,⟨2,3,4⟩,"reserved word 'case' cannot be an equation parameter",none⟩
+
 end DiagnosticTests

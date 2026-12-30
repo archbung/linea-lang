@@ -358,6 +358,9 @@ private def definition (sigLine eqLine : Line) : Except Diagnostic Equation := d
     throw ⟨.grammar,y.site,s!"expected equation for '{x.text}', got '{y.text}'",
       some (x.site,"signature declared here")⟩
   let (xs, rest) := rhs.span (fun t => surfaceName t.text)
+  if let t :: _ := rest then
+    if ["case","of"].contains t.text then
+      throw (problem t.site s!"reserved word '{t.text}' cannot be an equation parameter")
   let ⟨"=",_⟩ :: body := rest
     | throw (problem (if rest.isEmpty then after eqLine else start rest)
         s!"expected '=' in equation for '{x.text}'")
@@ -377,8 +380,19 @@ private def groups (source : ByteArray) : Except Diagnostic (List Block) := do
 
 private def pairs : List Block → Except Diagnostic (List Equation)
   | [] => pure []
-  | [s] => .error (problem (start s.flatten) "missing equation")
-  | s :: e :: rest => do return (← definition s.flatten e.flatten) :: (← pairs rest)
+  | s :: tail => do
+    let row := s.flatten
+    match row with
+    | x :: ⟨":",_⟩ :: _ =>
+      let e :: rest := tail | throw (problem x.site s!"missing equation for '{x.text}'")
+      return (← definition row e.flatten) :: (← pairs rest)
+    | x :: rest =>
+      if x.text == "data" && rest.any (fun t => t.text == "where") && rest.any (fun t => t.text == ":") then
+        throw (problem x.site "put data declarations before definitions")
+      if rest.any (fun t => t.text == "=") then
+        throw (problem x.site s!"missing signature for '{x.text}' before its equation")
+      throw (problem x.site "expected a signature")
+    | [] => throw (problem (start row) "expected a signature")
 
 def parseEquations (source : ByteArray) : Except Diagnostic (List Equation) := do
   pairs (← groups source)
@@ -405,8 +419,12 @@ private def header : Parser DataDecl := do
     expect "("
     expect "%0"
     let x ← binderName
-    if x.binding.isSome && (x.text == name.text || params.any (fun p => p.1.text == x.text)) then
-      throw (problem x.site s!"duplicate parameter '{x.text}'")
+    if x.text == name.text then
+      throw ⟨.grammar,x.site,s!"parameter '{x.text}' conflicts with the family name",
+        some (name.site,"family declared here")⟩
+    if x.binding.isSome then
+      if let some (first,_) := params.find? (fun p => p.1.text == x.text) then
+        throw ⟨.grammar,x.site,s!"duplicate parameter '{x.text}'",some (first.site,"first declared here")⟩
     expect ":"
     let a ← expression (← get).length
     expect ")"
