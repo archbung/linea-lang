@@ -231,4 +231,48 @@ private def otherRefl := "data B : Type where\n  X : B\n  Y : B\n" ++
   ⟨.typing,⟨2,5,4⟩,"Refl cannot establish this equality by computation: Off and On reduce to different forms",
     some (⟨1,5,2⟩,"signature declared here")⟩
 
+private def declPair (bad good : String) (line col : Nat) (msg : String)
+    (note : Option (Span × String) := none) (width := 1) : Bool :=
+  let header := "data N : Type where\n  Z : N\n"
+  pair (header ++ bad) (header ++ good) ⟨.declaration,⟨line,col,width⟩,msg,note⟩ (fun s => load s)
+
+private def familyHeader := "data V : %0 N -> Type where\n  E : V Z\ndata W : %0 V "
+#guard declPair (familyHeader ++ "N -> Type where\n  C : W E")
+  (familyHeader ++ "Z -> Type where\n  C : W E") 5 15 "invalid type or index argument in family header 'W'"
+#guard declPair "data W : Type where\n  C : %1 N ->\n    (W -> N) -> W"
+  "data W : Type where\n  C : %1 N ->\n    W -> W" 5 6
+  "only direct, uniform recursive fields are allowed"
+private def indexed := "data K : %0 N -> Type where\n  U : "
+private def invalidIndex := "K ((\\(%0 _ : Type) -> Z) (K Z))"
+private def goodIndex := "K ((\\(%0 _ : Type) -> Z) N)"
+#guard declPair (indexed ++ invalidIndex) (indexed ++ goodIndex) 4 33
+  "result index cannot refer to the family being declared"
+#guard declPair (indexed ++ "%1 " ++ invalidIndex ++ " -> K Z")
+  (indexed ++ "%1 " ++ goodIndex ++ " -> K Z") 4 36
+  "recursive child index cannot refer to the family being declared"
+private def familyNote := some (Span.mk 3 6 1,"family declared here")
+#guard declPair (indexed ++ "K N") (indexed ++ "K Z") 4 9
+  "invalid result index in constructor 'U'" familyNote
+#guard declPair (indexed ++ "%1 K N -> K Z") (indexed ++ "%1 K Z -> K Z") 4 12
+  "invalid recursive child index in constructor 'U'" familyNote
+
+private def param := "data V : %0 N -> Type where\n  E : V Z\ndata W (%0 x : V "
+#guard declPair (param ++ "N) : Type where") (param ++ "Z) : Type where")
+  5 18 "invalid type or index argument in family header 'W'"
+#guard declPair "data W : Type where\n  C : %1 (N ->\n    W) -> W"
+  "data W : Type where\n  C : %1 (N ->\n    N) -> W" 5 5
+  "only direct, uniform recursive fields are allowed"
+
+private def indexedPrefix := "data V : %0 N -> Type where\n  E : V Z\ndata W "
+#guard declPair (indexedPrefix ++ "(%0 f : N -> V N) : Type where")
+  (indexedPrefix ++ "(%0 f : N -> V Z) : Type where") 5 23
+  "invalid type or index argument in family header 'W'"
+#guard declPair (indexedPrefix ++ ": Type where\n  C : %1 (N ->\n    V N) -> W")
+  (indexedPrefix ++ ": Type where\n  C : %1 (N ->\n    V Z) -> W") 7 7
+  "invalid field type or universe in constructor 'C'" (some (⟨5,6,1⟩,"family declared here"))
+
+#guard declPair "data W : Type where\n  C : %1 (Type ->\n    N) -> W"
+  "data W : Type where\n  C : %1 (N ->\n    N) -> W" 4 11
+  "invalid field type or universe in constructor 'C'" familyNote 4
+
 end DiagnosticTests
