@@ -1,0 +1,2 @@
+-- Nil has length zero.
+(Vec.Nil %0 Bit) : ((Vec %0 Bit) %0 (Succ %1 Zero))

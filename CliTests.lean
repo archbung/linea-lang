@@ -1,4 +1,8 @@
+import Linea.Explicit
+import Linea.Library
+
 /-! Run from the package root. Read one more line than expected to detect trailing output. -/
+local instance : BEq String := ⟨fun a b => decide (a = b)⟩
 
 private def check (args : Array String) (code : UInt32) (out err : String) (exe := "core") : IO Unit := do
   let child ← IO.Process.spawn {
@@ -14,6 +18,88 @@ private def check (args : Array String) (code : UInt32) (out err : String) (exe 
   -- Use decidable equality directly to stay within the package axiom audit.
   unless decide (actual = code ∧ stdout = out ∧ stderr = err) do
     throw <| IO.userError s!"unexpected result from {exe}, stdout [{stdout}], stderr [{stderr}]"
+
+open Linea.Core in
+-- Observe the same closed request before normalizing its source.
+-- Compare the complete strict data here and the weak constructor by
+-- name. No claim about external stores follows from these closed calls.
+private def sameResult (ds : Library d) (r : Linea.Explicit.Request d) : Bool :=
+  match Checker.check ds .empty r.term r.expected Budget.empty with
+  | .isFalse _ => false
+  | .isTrue ok =>
+    let c : Runtime.Closing ds (.empty : Locals d 0) Budget.empty Fin.elim0 :=
+      Runtime.Closing.ofLocals (fun i => Fin.elim0 i) (fun i => Fin.elim0 i)
+    let strict := Runtime.observeTotal .strict ok c
+    let weak := Runtime.observeTotal .name ok c
+    let answer := Runtime.erase (Checker.evaluateTotal ok).value
+    strict.2.isEmpty && weak.2.isEmpty && strict.1 == answer &&
+      (Dispatch.view (d := d) (n := 0) weak.1 []).map (fun h => h.1.val) ==
+        (Dispatch.view (d := d) (n := 0) answer []).map (fun h => h.1.val)
+
+-- Elaborate a closed call to the actual example, then recheck its
+-- expanded Core through both file commands. Keep the files for replay.
+private def replay (client : String) (cases : List (String × String)) (calls : String) : IO Unit := do
+  let bytes ← IO.FS.readBinFile ("examples/" ++ client ++ ".linea")
+  let .ok s := Linea.Library.checkBytes (bytes ++ ("\n" ++ calls).toUTF8)
+    | throw <| IO.userError s!"failed to load {client} calls"
+  for (name,expected) in cases do
+    let some entry := s.definitions.lookup name
+      | throw <| IO.userError s!"missing {name} in {client}"
+    let text := Linea.Explicit.printRequest s.env ⟨entry.term,entry.type⟩
+    let .ok r := Linea.Explicit.parse s.env text.toUTF8
+      | throw <| IO.userError s!"failed to parse {name}"
+    unless r.term == entry.term && r.expected == entry.type do
+      throw <| IO.userError s!"printing changed the call or type of {name}"
+    unless sameResult s.env.library r do
+      throw <| IO.userError s!"erased execution disagrees on {name}"
+    let path := s!".lake/build/explicit/{name}.core"
+    IO.FS.writeFile path (text ++ "\n")
+    check #["check",path] 0 "accepted\n" ""
+    check #["eval",path] 0 (expected ++ "\n") ""
+
+private def clients : IO Unit := do
+  IO.FS.createDirAll ".lake/build/explicit"
+  replay "fold-nat" [("fold", "3")] "
+fold : Nat
+fold = add (Succ Zero) (Succ (Succ Zero))
+"
+  -- Negation after clearing yields On. The reverse order yields Off.
+  replay "choice" [("choice","On"), ("other","Off"), ("passedChoice","On"), ("lateChoice","Off")] "
+neg : Endo
+neg x = Bit.elim (\\_ -> Bit) On Off x
+clear : Endo
+clear x = Bit.elim (\\_ -> Bit) Off Off x
+choice : Bit
+choice = direct Off neg clear Off
+other : Bit
+other = direct Off neg clear On
+passedChoice : Bit
+passedChoice = passed Off neg clear Off
+lateChoice : Bit
+lateChoice = late Off neg clear On
+"
+  let fork := "((((Fork %0 Bit) %0 Zero) %1 (((Tip %0 Bit) %0 Zero) %1 On)) %1 " ++
+    "(((Tip %0 Bit) %0 Zero) %1 Off))"
+  replay "mirror" [("reflected", fork)] "
+reflected : Tree Bit (Succ Zero)
+reflected = mirror Bit (Succ Zero) (Fork Bit Zero (Tip Bit Zero Off) (Tip Bit Zero On))
+"
+  -- Original positions distinguish the two Off rows. Check the entire
+  -- vector so either leaving the input alone or reversing a tie fails.
+  let row := "((Sigma %0 Bit) %0 (\\ (%0 x0 : Bit) -> Nat))"
+  let cons := fun (n bit pos tail : String) =>
+    s!"((((Vec.Cons %0 {row}) %0 {n}) %1 " ++
+    s!"((((Pack %0 Bit) %0 (\\ (%0 x0 : Bit) -> Nat)) %1 {bit}) %1 {pos})) %1 {tail})"
+  let one := "(Succ %1 Zero)"
+  let two := s!"(Succ %1 {one})"
+  let ordered := cons two "Off" one (cons one "Off" two (cons "Zero" "On" "Zero" s!"(Vec.Nil %0 {row})"))
+  replay "sort" [("sorted", ordered)] "
+sorted : Vec (Row Nat) (Succ (Succ (Succ Zero)))
+sorted = sortBits Nat (Succ (Succ (Succ Zero)))
+  (Vec.Cons (Row Nat) (Succ (Succ Zero)) (Pack Bit (\\_ -> Nat) On Zero)
+    (Vec.Cons (Row Nat) (Succ Zero) (Pack Bit (\\_ -> Nat) Off (Succ Zero))
+      (singleton (Row Nat) (Pack Bit (\\_ -> Nat) Off (Succ (Succ Zero))))))
+"
 
 def main : IO Unit := do
   check #[] 0 "shared: true\nmissing: false\n" ""
@@ -32,7 +118,9 @@ def main : IO Unit := do
   check #["eval",indexed] 0 "((Refl %0 Nat) %0 Zero)\n" ""
   check #["eval",indexed,"1024"] 0 "((Refl %0 Nat) %0 Zero)\n" ""
   check #["eval",indexed,"1024","128"] 2 "" "inconclusive: evaluator fuel exhausted\n"
-  for path in ["examples/bad-use.core","examples/bad-type.core"] do
+  clients
+  for path in ["examples/bad-use.core","examples/bad-type.core","examples/missing-branch.core",
+      "examples/seed-capture.core","examples/wrong-index.core"] do
     check #["check",path] 1 "" "rejected: expected type or usage check failed\n"
     check #["eval",path] 1 "" "rejected: expected type or usage check failed\n"
   check #["examples/binders.linea"] 0 "checked id\nchecked apply\nchecked example\nchecked direct\n" "" "surface"

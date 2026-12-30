@@ -110,7 +110,10 @@ private theorem indexRun (p : Running S r) (i : Index d b n) :
   | none => exact ⟨p,fun h => h⟩
   | atTerm => exact ⟨p.app _ _,fun h => p.unerase h⟩
 
-theorem iota (ok : ds.load = true) (e : step ds x = some t) :
+/-- A successful root dispatch completes the method group and preserves
+every accepted budget. Distinct levels prevent the scanner from treating
+simultaneous constructor fields as mutually exclusive methods. -/
+theorem distinctIota (nd : (ds.flatMap keys).Nodup) (e : step ds x = some t) :
     Running ds.signature x ∧ ∀ {a}, Demand ds.signature x a → Demand ds.signature t a := by
   obtain ⟨rule,c,ps,qs,P,ms,i,fs,f,hd,hc,hp,_,hm,hg,hf,rfl,rfl⟩ := decompose e
   obtain ⟨r,paid⟩ := methodBlock (P := P) hd hp hm (List.mem_of_getElem? hf)
@@ -124,7 +127,7 @@ theorem iota (ok : ds.load = true) (e : step ds x = some t) :
   · rw [on,scale_zero,add_empty]
     exact erasedSupply on method _ _ _ _
   · have mem := List.mem_of_find?_eq_some hc
-    have sep := disjoint ok (selected hd).1
+    have sep := disjoint_of_nodup nd (selected hd).1
       (.tail _ (List.mem_map_of_mem mem))
     have startEq : scan (n := n) ds.signature c.key.term = .run (.var (Slot.decl c.key.level)) := by
       simp [Key.term,scan,Slot.split_decl,start,Library.signature,sep]
@@ -144,6 +147,10 @@ theorem iota (ok : ds.load = true) (e : step ds x = some t) :
       simpa only [add_empty] using (fits_self (a := u)).add small
     · intro recurs
       exact sat (List.any_eq_true.mpr ⟨c,mem,recurs⟩)
+
+theorem iota (ok : ds.load = true) (e : step ds x = some t) :
+    Running ds.signature x ∧ ∀ {a}, Demand ds.signature x a → Demand ds.signature t a :=
+  distinctIota (nodup ok) e
 
 theorem Demand.steps (ok : ds.load = true) (h : Demand ds.signature x a) (e : Steps ds x t) :
     Demand ds.signature t a := by

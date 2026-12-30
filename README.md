@@ -347,6 +347,45 @@ and a common reduct with the output retain the type and the sum of
 those allowances. `specializeProof` preserves each checked proof's
 zero allowance.
 
+[`Source.complete`](CoreTests/SortingIntegration.lean) builds those
+judgments for the quoted program on the 51-slot prelude. Start with
+a valid telescope, a small payload type and any finite list of literal
+bit keys. For each payload that occurs, give a term of that type and
+an allowance covering its demand. Count repeated occurrences separately.
+The proof substitutes the terms in [open templates](CoreTests/SortingTemplates.lean)
+and inducts over the input and the [permutation](CoreTests/SortingPermutation.lean).
+It proves a directed path to the stable partition. Each finite reduct
+joins that output at the summed allowance.
+
+The same call occurs in [order](CoreTests/SortingScan.lean),
+permutation and [stability](CoreTests/SortingBins.lean) judgments.
+The permutation witness also works at the encoded output. Each live
+observation of the grouped payloads is funded separately. The three
+witnesses themselves have zero allowance. `Source.ties` instantiates
+the result with three unknown linear payloads. These are scoped
+judgments. The source generator and printer have separate finite tests.
+
+### Use one judgment throughout
+
+[`Joint.checked`](Linea/Core/Joint.lean) takes a quantitative judgment
+for any admitted library and valid locals. It supplies a successful
+decision and certificate, strong normalization, total evaluation and
+uniqueness of the source normal form. Graph membership quantifies over
+realizing locals. Source reducts keep the type and budget. A path of
+`k` contractions gives at most `k` runtime contractions, since steps in
+annotations can disappear. All finite paths from the erasure retain
+payment and any two join. The weak observation clause takes a typed
+closing store with paid live images and counts reads plus residual work.
+
+[Client proofs](CoreTests/Joint.lean) apply this result to the fold,
+both open choices and their identity proof, and the mirror functions
+and bodies. For example, the direct base puts the seed in a reusable
+method and fails at one. Supplying the seed after recursion succeeds.
+[Quotation](CoreTests/Reify.lean) constructs syntax. Regression tests
+compare it with the loaded programs. Lean checks the judgments again.
+An open judgment by itself supplies neither a realizing environment
+nor a store of closed declarations for a machine run.
+
 ### Check the library from Lean
 
 For Lean clients, import [`Linea.Library`](Linea/Library.lean). Lake tracks
@@ -359,7 +398,10 @@ the client names. Plain `surface FILE` still starts empty. The Core target
 [Signature tests](CoreTests/Prelude.lean) compare all 51 generated types
 and names in order. [Open equations](CoreTests/PreludeEquations.lean)
 check 34 distinct eliminator and constructor pairs with certificates at
-both endpoints. Empty contributes no equation. [Conversion tests](CoreTests/PreludeConversion.lean)
+both endpoints. The tests also abstract the locals at their actual
+grades, print and parse each closed request and check the evaluation.
+Empty contributes no equation. Its two eliminators stay neutral under
+the binders. [Conversion tests](CoreTests/PreludeConversion.lean)
 distinguish transport along Refl from a neutral proof, and check index
 errors, branch usage and replay addresses. These are finite regressions.
 The declaration checker alone would also admit a different Vec whose
@@ -1075,8 +1117,31 @@ The demo prints `shared: true` and `missing: false`. Run
 ordering, scope extension, all 27 grade combinations, typed branch and field
 examples, partial application, erasure and a three-method group.
 [CLI tests](CliTests.lean) check both output streams and exit codes.
+They print seven expanded calls from the four clients. On these closed
+inputs they compare strict erased results and weak constructor heads
+with the source and check that both logs are empty. Replay the tied
+sort after running `lake exe cliTests` with
+
+```sh
+lake exe core check .lake/build/explicit/sorted.core
+lake exe core eval .lake/build/explicit/sorted.core
+```
+
+The three payloads occur in order 1, 2, 0. Reversing the two Off
+payloads would preserve key order and fail this test.
+
+[Literal inference](Linea/Core/LiteralSoundness.lean) remains sound when
+a slot's type needs conversion to inhabit a universe. The conversion
+must be stable under substitutions fixing declarations. For successful
+[root dispatch](Linea/Core/UsagePreservation.lean), distinct internal
+levels suffice for usage preservation. [Two controls](CoreTests/DistinctIota.lean)
+separate that premise from distinct external names.
+
 The [audit](Audit.lean) checks the compiled library, tests and executables
 for dependencies on axioms outside `propext` and `Quot.sound`.
+It also verifies all five term constructors and checks the transitive
+imports of Core and the two production executables. Core imports only
+its own modules and Lean's prelude.
 Build first so all executable modules are available.
 
 ## License

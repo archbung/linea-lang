@@ -1,5 +1,5 @@
 import CoreTests.Sorting.Rows
-import CoreTests.Prelude
+import CoreTests.Sorting.Sweeps
 
 /-! Reduce a call on any literal word to the stable partition. Check a
 finite set of open equations on the definitions from the source file.
@@ -41,7 +41,7 @@ variable {n : Nat} (c : Code)
 
 def lift (t : T 0) : T n := t.rename fun i => Slot.decl i.rev
 
-private theorem lift_fixed (t : T 0) {s : Subst (51+5) (51+n)} (h : Fixed s) :
+theorem lift_fixed {m : Nat} (t : T 0) {s : Subst (51+m) (51+n)} (h : Fixed s) :
     (lift t).subst s = lift t := by
   unfold lift
   rw [Term.subst_rename, Term.rename_eq_subst]
@@ -74,12 +74,15 @@ def equations (a k x y t : T n) : List (T n × T n) :=
         if b && !d then c.cons a (c.succ k) v (c.ins a k t u)
         else c.cons a (c.succ k) u (c.ins a k t v))
 
-def test (ds : Library 51) (x y : T n) : Bool :=
+private def searchTest (ds : Library 51) (x y : T n) : Bool :=
   if ok : ds.load then
     match search ds x 128, search ds y 128 with
     | some l, some r => @decide (Conv ds x y) (Checker.compare ok l r)
     | _, _ => false
   else false
+
+def test (ds : Library 51) (x y : T n) : Bool :=
+  Sweeps.test ds 8 x y || searchTest ds x y
 
 def laws (ds : Library 51) :=
   (c.equations (n := 5) (.var 0) (.var 1) (.var 2) (.var 3) (.var 4)).all
@@ -87,8 +90,10 @@ def laws (ds : Library 51) :=
 
 variable {ds : Library 51} {c : Code}
 
-private theorem sound {x y : T n} (h : test ds x y = true) : Conv ds x y := by
-  unfold test at h
+theorem sound {x y : T n} (h : test ds x y = true) : Conv ds x y := by
+  rcases Bool.or_eq_true_iff.mp h with h | h
+  · exact Sweeps.test_sound h
+  unfold searchTest at h
   split at h
   · split at h
     · rename_i l r _ _

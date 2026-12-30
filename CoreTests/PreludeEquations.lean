@@ -1,4 +1,5 @@
 import CoreTests.Prelude
+import Linea.Explicit
 
 /-! Open constructor equations. Each method application is specified
 independently of dispatch. Check both endpoints at the same type and
@@ -27,6 +28,23 @@ private def outline : {n : Nat} → Ctx n → Certificate.Outline 51 n
   | _, .empty => .empty
   | _, .push l a => .push (outline l) (plan a)
 
+-- The text interface takes closed requests. Abstract each local with
+-- its actual allowance, newest first, on both sides of the equation.
+private def close : {n : Nat} → Ctx n → List Grade → T n → T n → T n →
+    Option (Linea.Explicit.Request 51 × T 0)
+  | _, .empty, [], x, y, a => some (⟨x,a⟩,y)
+  | _, .push l b, q :: qs, x, y, a =>
+    close l qs (.lam q b x) (.lam q b y) (.pi q b a)
+  | _, _, _, _, _, _ => none
+
+private def replay (l : Ctx n) (qs : List Grade) (x y a : T n) : Bool := Id.run do
+  let some (r,normal) := close l qs x y a | return false
+  let text := Linea.Explicit.printRequest env r
+  let .ok parsed := Linea.Explicit.parse env text.toUTF8 | return false
+  let report ← Linea.Explicit.run env parsed none (.eval none) (pure ())
+  return parsed.term == r.term && parsed.expected == r.expected &&
+    decide (report = .normal (Linea.Explicit.render env (n := 0) normal) none)
+
 private def equation (l : Ctx n) (qs : List Grade) (x y a : T n) : Option Hit := do
   let u : Budget n := fun i => qs[i.val]?.getD .zero
   let ds := families
@@ -35,12 +53,23 @@ private def equation (l : Ctx n) (qs : List Grade) (x y a : T n) : Option Hit :=
   let (e,_) ← Dispatch.view f []
   let (c,_) ← Dispatch.view v []
   guard (qs.length == n && Dispatch.step ds x == some y && verify x && verify y)
+  guard (replay l qs x y a)
   return (e,c)
 
 private def head (x : String) (q : Grade) : String :=
   x ++ match q with | .one => ".elim" | .many => ".elimW" | .zero => ".elim0"
 
 private def child (q : Grade) := if q == .many then many else zero
+
+-- Empty has no constructor equations. Its two eliminators stay neutral
+-- under their binders, including the unknown scrutinee.
+private def emptyEliminator (q : Grade) : Bool := Id.run do
+  let e := head "Empty" q
+  let some (l,a) := telescope e 2 | return false
+  let x : T 2 := .app q (g e ·₀ .var 1) (.var 0)
+  return replay l [q,zero] x x a
+
+#guard emptyEliminator one && emptyEliminator many
 
 private def fieldless (q : Grade) : Option (List Hit) := do
   let e := head "Unit" q

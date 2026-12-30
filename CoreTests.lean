@@ -12,7 +12,10 @@ import CoreTests.Diagnostics
 import CoreTests.FoldNat
 import CoreTests.Choice
 import CoreTests.Mirror
-import CoreTests.Sorting
+import CoreTests.SortingIntegration
+import CoreTests.Joint
+import CoreTests.DistinctIota
+import CoreTests.LiteralSoundness
 import CoreTests.PreludeEquations
 import CoreTests.PreludeConversion
 import CoreTests.Data

@@ -1,0 +1,5 @@
+-- A reusable base cannot capture a linear seed, even at zero.
+((\ (%1 seed : Nat) ->
+  ((((Nat.elim %0 (\ (%0 n : Nat) -> Nat)) %w seed)
+    %w (\ (%0 k : Nat) -> (\ (%1 rec : Nat) -> (Succ %1 rec))))
+    %1 Zero)) %1 Zero) : Nat

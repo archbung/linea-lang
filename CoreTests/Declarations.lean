@@ -56,7 +56,7 @@ theorem open_child : program.step call = some (answer (.var 5)) := by
 
 -- Lookup uses levels even when names are sparse. The owner is shared
 -- with its constructors, but a constructor level selects no rule.
-example : Dispatch.find ds 6 = some (chain false).rule :=
+private theorem findChainRule : Dispatch.find ds 6 = some (chain false).rule :=
   Dispatch.found (ds := ds) (D := chain false) (Library.loaded program.admitted) (by simp [ds]) (List.mem_cons_self ..)
 #guard (Dispatch.find ds 5).isNone
 #guard (Dispatch.find ds 0).isNone

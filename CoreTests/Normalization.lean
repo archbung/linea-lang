@@ -340,7 +340,8 @@ end
 section
 variable {d n : Nat} {ds : Library d}
 
-example (ok : ds.admit = true) (l : Locals d n) (t a : Term (d+n)) (u : Budget n) :
+private def decideAdmitted (ok : ds.admit = true) (l : Locals d n)
+    (t a : Term (d+n)) (u : Budget n) :
     Decidable (Checker.Judgment ds l t a u) :=
   Checker.decideCheck ok (Checker.TypedSN.sorted (Library.typedSN ok)) l t a u
 

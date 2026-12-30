@@ -11,6 +11,8 @@ import Linea.Core.Observe
 import Linea.Core.RuntimeExecution
 import Linea.Core.RuntimeSpine
 import Linea.Core.RuntimeJoin
+import Linea.Core.Joint
+import Linea.Core.LiteralSoundness
 import Linea.Core.RuntimeNumerals
 import Linea.Core.Certificate
 import Linea.Core.Preservation

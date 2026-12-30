@@ -118,10 +118,10 @@ theorem nodup (ok : ds.load = true) : (ds.flatMap keys).Nodup := by
     have same := List.mem_singleton.mp hj
     omega
 
-/-- Loading makes family and constructor levels disjoint from all eliminators. -/
-theorem disjoint (ok : ds.load = true) (hd : D ∈ ds)
+/-- Distinct declaration levels separate families and constructors from every
+eliminator, including additional rules. No type or external name check is needed. -/
+theorem disjoint_of_nodup (nd : (ds.flatMap keys).Nodup) (hd : D ∈ ds)
     (hj : j ∈ D.key.level :: D.ctors.map (fun c => c.key.level)) : find ds j = none := by
-  have nd := nodup ok
   have m : j.val ∈ D.key.level.val :: D.ctors.map (fun c => c.key.level.val) := by
     simpa [List.map_map,Function.comp_def] using List.mem_map_of_mem (f := Fin.val) hj
   apply find_none.mpr
@@ -130,7 +130,6 @@ theorem disjoint (ok : ds.load = true) (hd : D ∈ ds)
   have a : j.val ∈ keys D := by rw [layout]; exact List.mem_append_left _ m
   have z : r.key.level.val ∈ B.rules.map (fun w => w.key.level.val) := List.mem_map_of_mem hr
   have b : j.val ∈ keys B := by rw [layout,← ej]; exact List.mem_append_right _ z
-  clear ok
   induction ds with
   | nil => contradiction
   | cons F ds ih =>
@@ -141,6 +140,11 @@ theorem disjoint (ok : ds.load = true) (hd : D ∈ ds)
       exact u.2.2 _ m _ z ej.symm
     · exact nd.2.2 _ a _ (List.mem_flatMap.mpr ⟨_,h2,b⟩) rfl
     · exact nd.2.2 _ b _ (List.mem_flatMap.mpr ⟨_,h1,a⟩) rfl
-    · exact ih h1 nd.2.1 h2
+    · exact ih nd.2.1 h1 h2
+
+/-- Loading makes family and constructor levels disjoint from all eliminators. -/
+theorem disjoint (ok : ds.load = true) (hd : D ∈ ds)
+    (hj : j ∈ D.key.level :: D.ctors.map (fun c => c.key.level)) : find ds j = none :=
+  disjoint_of_nodup (nodup ok) hd hj
 
 end Linea.Core.Dispatch
