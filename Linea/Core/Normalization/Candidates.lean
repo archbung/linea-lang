@@ -352,10 +352,11 @@ theorem realize {l : Locals d n} (decl : Declarations M) (v : Checker.Valid ds l
 theorem normalizeBoth {l : Locals d n} (decl : Declarations M)
     (v : Checker.Valid ds l) (h : Checker.Typing ds l t a) :
     StronglyNormalizing ds t ∧ StronglyNormalizing ds a := by
-  have r := realize decl v
-  obtain ⟨_,g⟩ := h.regular (Locals.Valid.formed v M.load)
-  simpa only [Term.subst_var] using
-    And.intro (fundamental M h r).sn (fundamental M g r).sn
+  have identityRealizes := realize decl v
+  obtain ⟨_, typeIsTyped⟩ := h.regular (Locals.Valid.formed v M.load)
+  have termTerminates := (fundamental M h identityRealizes).sn
+  have typeTerminates := (fundamental M typeIsTyped identityRealizes).sn
+  simpa only [Term.subst_var] using And.intro termTerminates typeTerminates
 
 theorem typedSN (decl : Declarations M) : Checker.TypedSN ds :=
   fun v h => (normalizeBoth decl v h).1
