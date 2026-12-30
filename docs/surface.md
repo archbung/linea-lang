@@ -9,6 +9,13 @@ Run `lake exe surface examples/binders.linea` to check the
 equation in column one. Indent continuation lines. Use `--` for line
 comments, ASCII names, `\` for lambdas and `->` for arrows.
 
+The surface language now reserves `case` and `of` for
+[case expressions](#experimental-constructor-notation). Rename either
+word wherever it was used as a name, including in binders and qualified
+constructors. For example, an application `case x of` followed by an
+indented arrow type could otherwise read like a branch. Names such as
+`caseFn` and `offset` still work. Explicit Core syntax is unchanged.
+
 Block comments `{- ... -}` can span lines and nest without a fixed
 depth limit. They count as whitespace and preserve line breaks, so a
 definition following a comment still has to start in column one.
@@ -40,7 +47,9 @@ example A x = apply A (\y -> y) (id A x)
 `Type` denotes universe zero. Application associates left and binds
 tighter than the right-associative arrow. Types and values use the same
 binders and applications. Write every argument, including `A` in `id A x`.
-The grammar has no `forall`, `/\`, `@` or implicit arguments.
+The grammar has no `forall`, `/\`, `@` or implicit application. The
+[experimental notation](#experimental-constructor-notation) lets you
+mark a constructor parameter for local inference.
 
 A grade belongs to a binder. `%0` erases an input, `%1` requires one
 live use and `%w` permits dropping or repeating it. Unmarked domains,
@@ -75,8 +84,9 @@ _ = Refl Nat Zero
 An equation signed with `_` checks an assertion without exporting a name.
 You can write several in one file. Run
 `lake exe surface --prelude examples/anonymous.linea` to check all three
-equations. Only `keep` appears in the output. A bare `_` in a term or
-type is an error, including the final `_` in `\_ -> _`.
+equations. Only `keep` appears in the output. A bare `_` cannot
+refer to a binder, including the final `_` in `\_ -> _`. In a constructor
+argument position it can request inference as described below.
 
 ### Local inference
 
@@ -86,6 +96,54 @@ the newest slot's demand from the Core usage scanner. Identity chooses
 `%1`. In `\y -> f y` an unrestricted input to `f` requires `%w` even
 though `y` occurs once. A bare `\y -> y` without a domain source
 needs an annotation. This local algorithm does no general unification.
+
+## Experimental constructor notation
+
+Run `lake exe surface --prelude examples/cases.linea` to try two opt-in
+forms. You can still supply every parameter and call the eliminators directly.
+
+```linea
+wrap : (%0 A : Type) -> %1 A -> Vec A (Succ Zero)
+wrap A x = Vec.Cons _ Zero x (Vec.Nil _)
+
+choose : %1 Bit -> %1 Bit -> Bit
+choose b x = case b of
+  Off -> x
+  On -> x
+```
+
+In `wrap`, both underscores stand for `A`. The first comes from
+the expected result `Vec A (Succ Zero)`. The second comes from the
+expected tail `Vec A Zero`. Write `_` only in a uniform, erased
+parameter position of a fully applied constructor. The elaborator
+normalizes the expected type, checks the family head and copies the
+parameter at that position. Write the predecessor `Zero` explicitly
+because it is a field. A bare `#run Vec.Nil _` lacks an expected type.
+Use `#run Vec.Nil Bit` instead. An ambiguous `Nil` still needs its owner.
+
+Use `case name of` as the entire body of a signed equation. Indent
+the branches equally, in declaration order. Indent a continuation
+further. The named scrutinee supplies the family and its parameters.
+The expected result type supplies a constant motive. Both uses of
+`x` in `choose` share a single allowance. Its body expands to `Bit.elim (\_ -> Bit) x x b`. Each branch must use
+the linear input once.
+
+In [server.linea](../examples/server.linea), compare `byCases` with
+`handle`. The first branch binds the received vector.
+
+```linea
+byCases : (i : Nat) -> (%0 n : Nat) -> %1 Decision i n -> Reply i n
+byCases i n d = case d of
+  Ready xs -> Done _ _ i (Refl _ _) xs
+  Stop -> Cancelled _ _ i (Refl _ _)
+```
+
+This experiment limits cases to unindexed, nonrecursive families named
+`Bit` and `Decision` with two constructors. Branch labels resolve through
+the scrutinee’s family even if a local shares a constructor name. Field
+binders are local to one branch. Use the explicit eliminator for dependent motives or
+induction. The [comparison tests](../CoreTests/Cases.lean) also try
+omissions on mirror. The proof still needs explicit transports.
 
 ## Declare data
 
@@ -129,7 +187,7 @@ Without `--prelude`, the CLI starts with an empty table. [`Surface.loadBytes`](.
 admits the complete table and checks signed definitions in order. Earlier
 definitions expand to checked closed terms. Use `Source.checkBytes` for
 further signed clients or `Source.client` for a file with run commands.
-There are no imports, patterns or recursive equations in this fragment.
+Imports, general pattern matching and recursive equations remain open.
 Use [`Surface.check` or `Surface.checkFile`](../Linea/Surface.lean)
 with a library and a source name table for declared constants. The
 [tests](../CoreTests/Surface.lean) supply Nat and check the exact elaboration

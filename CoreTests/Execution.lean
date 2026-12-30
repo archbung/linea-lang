@@ -10,6 +10,8 @@ private def roundTrip (src : String) : Bool := Id.run do
   return x.term == y.term && x.expected == y.expected
 
 #guard roundTrip "Type 12 : Type 13"
+-- Surface keywords remain available in explicit Core.
+#guard roundTrip "(\\ (%1 case : Nat) -> case) : (forall (%1 of : Nat) -> Nat)"
 #guard roundTrip "(\\ (%0 x : Type 1) -> (\\ (%1 x : x) -> x)) : Type 0"
 #guard roundTrip "(\\ (%w Nat : Type 0) -> (\\ (%0 y : Nat) -> Nat)) : Type 1"
 #guard roundTrip "(Vec.Nil %0 Nat) : ((Vec %0 Nat) %0 Nat.Zero)"

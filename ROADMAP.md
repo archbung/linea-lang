@@ -18,8 +18,9 @@ The [finite handler](examples/server.linea) uses [`#run`](docs/surface.md#run-a-
 to evaluate examples in the same file as its equations. How far can we
 take this approach? Linea can [prove stability](docs/standard-library.md#prove-stability-for-an-unknown-vector)
 for a vector of unknown length with bit keys. Can it also prove
-sortedness and permutation for that vector? Which arguments could the
-checker infer, and how would it explain a failed proof?
+sortedness and permutation for that vector? How much of a proof can
+[experimental constructor notation](docs/surface.md#experimental-constructor-notation)
+simplify, and how would the checker explain a failed proof?
 
 ## What would it take to serve requests indefinitely?
 

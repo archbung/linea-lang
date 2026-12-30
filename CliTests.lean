@@ -110,7 +110,7 @@ private def server : IO Unit := do
     "admitted Decision\nadmitted Reply\nchecked Bits\nchecked pair\nchecked route\n" ++
     "checked exchange\nchecked handle\nchecked success\nchecked cancel\nchecked a\n" ++
     "checked b\nchecked two\nchecked blockA\nchecked blockB\nchecked answerB\n" ++
-    "checked answerA\nchecked cancelA\n"
+    "checked answerA\nchecked cancelA\nchecked byCases\n"
   let expected := checked ++ pair ++ "On Off\n" ++
     "Done (Succ Zero) (Succ (Succ Zero)) (Succ Zero) (Refl Nat (Succ Zero)) " ++
     "(Cons Bit (Succ Zero) On (Cons Bit Zero Off (Nil Bit)))\n" ++
@@ -119,11 +119,26 @@ private def server : IO Unit := do
     "Cancelled Zero (Succ (Succ Zero)) Zero (Refl Nat Zero)\n"
   check #[path] 0 expected "" "surface"
   let src ← IO.FS.readBinFile path
+  let .ok s := Linea.Surface.loadBytes src | throw <| IO.userError "server did not check"
+  let some explicit := s.definitions.lookup "handle" | throw <| IO.userError "missing handle"
+  let some cases := s.definitions.lookup "byCases" | throw <| IO.userError "missing byCases"
+  unless explicit.term == cases.term && explicit.type == cases.type do
+    throw <| IO.userError "case syntax changed the handler"
+  -- Inspect the open body before evaluation. The newest slot holds the
+  -- decision, then the erased length and finally the live request ID.
+  let .lam .many _ (.lam .zero _ (.lam .one _ body)) := cases.term
+    | throw <| IO.userError "unexpected handler binders"
+  let pays := fun i n d => Linea.Core.Usage.check s.env.library.signature (n := 3) body
+    (fun j => if j.val == 0 then d else if j.val == 1 then n else i)
+  unless pays .one .zero .one && !(pays .zero .zero .one) && !(pays .one .zero .zero) do
+    throw <| IO.userError "unexpected handler budget"
   let more := ".lake/build/server.linea"
   IO.FS.writeBinFile more (src ++ ("#run route (pair Off Off)\n#run route (pair On Off)\n" ++
     "#run route (pair On On)\n#run handle a Zero (Ready a Zero (Nil Bit))\n" ++
-    "#run handle a Zero (Stop a Zero)\n").toUTF8)
+    "#run handle a Zero (Stop a Zero)\n" ++
+    "#run byCases a Zero (Ready _ _ (Nil _))\n#run byCases a Zero (Stop _ _)\n").toUTF8)
   check #[more] 0 (expected ++ pair ++ "Off Off\n" ++ pair ++ "Off On\n" ++ pair ++ "On On\n" ++
+    "Done Zero Zero Zero (Refl Nat Zero) (Nil Bit)\nCancelled Zero Zero Zero (Refl Nat Zero)\n" ++
     "Done Zero Zero Zero (Refl Nat Zero) (Nil Bit)\nCancelled Zero Zero Zero (Refl Nat Zero)\n")
     "" "surface"
   -- Count LF bytes directly to avoid the UInt8 equality instance in splitOn.
@@ -141,6 +156,8 @@ private def server : IO Unit := do
 
 def main : IO Unit := do
   server
+  check #["--prelude","examples/cases.linea"] 0
+    "checked choose\nchecked wrap\nOff\nVec.Cons Bit Zero On (Vec.Nil Bit)\n" "" "surface"
   check #[] 0 "shared: true\nmissing: false\n" ""
   check #["shared"] 0 "accepted\n" ""
   check #["missing"] 1 "rejected\n" ""

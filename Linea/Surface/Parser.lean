@@ -18,13 +18,15 @@ def Token.binding (t : Token) : Option String :=
 inductive Expr where
   | name (token : Token)
   | sort (site : Span)
+  | omitted (site : Span)
+  | caseHead (scrutinee : Token) (labels : List (Token × Nat))
   | pi (site : Span) (x : Option String) (q : Grade) (domain body : Expr)
   | lam (binder : Token) (q : Option Grade) (domain : Option Expr) (body : Expr)
   | app (fn arg : Expr)
 
 def Expr.site : Expr → Span
-  | .name t | .lam t .. => t.site
-  | .sort s | .pi s .. => s
+  | .name t | .lam t .. | .caseHead t .. => t.site
+  | .sort s | .pi s .. | .omitted s => s
   | .app f _ => f.site
 
 structure Definition where
@@ -77,6 +79,9 @@ where
 def identifier (s : String) : Bool :=
   (bytes s).head?.any letter && s != "Type" && s != "forall"
 
+-- Explicit Core shares the lexical identifier test above. Only the
+-- surface grammar reserves these two words.
+private def surfaceName (s : String) := identifier s && s != "case" && s != "of"
 
 private def lex (line : Nat) (s : List Char) (levels : Bool) : Except Diagnostic (List Token) :=
   scan s 1 "" []
@@ -130,7 +135,7 @@ private def expect (what : String) : Parser Unit := do
 
 private def binderName : Parser Token := do
   let t ← takeToken
-  unless identifier t.text do throw (problem t.site s!"expected binder name, got '{t.text}'")
+  unless surfaceName t.text do throw (problem t.site s!"expected binder name, got '{t.text}'")
   return t
 
 private def marker : Parser (Option Grade) := do
@@ -193,9 +198,11 @@ private def expression : Nat → Parser Expr
             expect ")"
             pure a
           | "Type" => pure (Expr.sort t.site)
-          | "_" => throw ⟨.scope,t.site,"'_' cannot be used as an expression",none⟩
+          | "_" => do
+            if head.isNone then throw ⟨.scope,t.site,"'_' cannot be used as an expression",none⟩
+            pure (Expr.omitted t.site)
           | x => do
-            unless identifier x do throw (problem t.site s!"unexpected '{x}' in expression")
+            unless surfaceName x do throw (problem t.site s!"unexpected '{x}' in expression")
             if (← peek) == some "." then
               expect "."
               let y ← binderName
@@ -240,21 +247,55 @@ def coreTokens (source : ByteArray) : Except Diagnostic (List Token) := do
 def parse (source : String) : Except Diagnostic Expr := do
   complete (← lines source.toUTF8).flatten
 
+-- An experimental flat case occupies the entire equation body.
+private def equationBody (ts : Line) : Except Diagnostic Expr := do
+  let ⟨"case",_⟩ :: args := ts | return ← complete ts
+  let scrut :: rest := args | throw (problem (after ts) "expected a named scrutinee")
+  unless surfaceName scrut.text && scrut.binding.isSome do
+    throw (problem scrut.site "expected a named scrutinee")
+  let ⟨"of",kw⟩ :: branches := rest
+    | throw (problem (if rest.isEmpty then after ts else start rest) "expected 'of' after scrutinee")
+  let first :: rest := branches | throw (problem (after ts) "expected a case branch")
+  unless first.site.line > kw.line do
+    throw (problem first.site "start each branch on an indented line")
+  let indent := first.site.column
+  let mut groups := []
+  for t in first :: rest do
+    if t.site.column < indent then throw (problem t.site "misaligned branch")
+    if t.site.column == indent then groups := [t] :: groups
+    else
+      let g :: gs := groups | throw (problem t.site "expected a branch")
+      groups := (t :: g) :: gs
+  let mut labels := []
+  let mut methods := []
+  for g in groups do
+    let branch := g.reverse
+    let tag :: row := branch | throw (problem kw "expected a branch")
+    unless surfaceName tag.text && tag.binding.isSome do
+      throw (problem tag.site "expected a constructor name")
+    let (xs,rest) := row.span fun t => surfaceName t.text
+    let ⟨"->",_⟩ :: body := rest
+      | throw (problem (if rest.isEmpty then after branch else start rest) "expected '->' after pattern")
+    if body.isEmpty then throw (problem (after row) "expected a branch body")
+    labels := (tag,xs.length) :: labels
+    methods := xs.foldr (fun x b => Expr.lam x none none b) (← complete body) :: methods
+  return .app (methods.foldl Expr.app (.caseHead scrut labels)) (.name scrut)
+
 private def definition (sigLine eqLine : Line) : Except Diagnostic Definition := do
   let x :: ⟨":",_⟩ :: ts := sigLine | throw (problem (start sigLine) "expected a signature")
-  unless identifier x.text do throw (problem x.site "expected a definition name")
+  unless surfaceName x.text do throw (problem x.site s!"expected a definition name, got '{x.text}'")
   if ts.isEmpty then throw (problem (after sigLine) "expected a type")
   let signature ← complete ts
   let y :: rhs := eqLine | throw (problem (after sigLine) s!"expected equation for '{x.text}'")
   unless x.text == y.text do
     throw ⟨.grammar,y.site,s!"expected equation for '{x.text}', got '{y.text}'",
       some (x.site,"signature declared here")⟩
-  let (xs, rest) := rhs.span (fun t => identifier t.text)
+  let (xs, rest) := rhs.span (fun t => surfaceName t.text)
   let ⟨"=",_⟩ :: body := rest
     | throw (problem (if rest.isEmpty then after eqLine else start rest)
         s!"expected '=' in equation for '{x.text}'")
   if body.isEmpty then throw (problem (after eqLine) "expected an equation body")
-  return ⟨x, signature, xs.foldr (fun z b => .lam z none none b) (← complete body)⟩
+  return ⟨x, signature, xs.foldr (fun z b => .lam z none none b) (← equationBody body)⟩
 
 private def groups (source : ByteArray) : Except Diagnostic (List Block) := do
   let mut blocks := []
@@ -323,7 +364,7 @@ private def constructors (input : Block) : Except Diagnostic (List (Token × Exp
   for block in blocks.reverse do
     let row := block.reverse.flatten
     let x :: ⟨":",_⟩ :: ts := row | throw (problem (start row) "expected a constructor signature")
-    unless identifier x.text && !["_", "elim", "elimW", "elim0"].contains x.text do
+    unless surfaceName x.text && !["_", "elim", "elimW", "elim0"].contains x.text do
       throw ⟨.declaration,x.site,s!"invalid or reserved constructor '{x.text}'",none⟩
     if let some (prior,_) := ctors.find? (fun p => p.1.text == x.text) then
       throw ⟨.declaration,x.site,s!"duplicate constructor '{x.text}'",some (prior.site,"first declared here")⟩
