@@ -65,16 +65,59 @@ private def fails (src : String) (cat : Category) (site : Span) : Bool :=
 #guard fails ("bad : %1 Bit -> %1 Bit -> Pair Bit Bit\nbad b x = case b of\n" ++
   "  Off -> mkPair Bit Bit x Off\n  On -> mkPair Bit Bit x x") .usage ⟨4,26,1⟩
 
--- Ordinary identifiers remain available outside a case layout.
-#guard match Linea.Library.check "
-case : %1 Bit -> %1 Bit -> Bit
-case a b = Bit.elim (\\_ -> Bit) b b a
-f : %1 Bit -> %1 Bit -> Bit
-f b of = case b of
+-- The old application layout overlaps with case syntax. Reject it at
+-- the declaration. Renaming the two identifiers preserves application.
+#guard fails "case : Bit -> Bit -> Bit -> Type
+case x y z = Bit
+f : Bit -> Bit -> Type
+f x of = case x of
+  Off -> Bit
+#run f On Off
+" .grammar ⟨1,1,4⟩
+
+#guard match Linea.Library.check "caseFn : Bit -> Bit -> Bit -> Type
+caseFn x y z = Bit
+f : Bit -> Bit -> Type
+f x offset = caseFn x offset
+  Off -> Bit
 #run f On Off
 " with
-  | .ok s => s.results == ["Off"]
+  | .ok s => s.results == ["(%w #1 : Bit) -> Bit"]
   | _ => false
+
+-- Every name role rejects both keywords at the offending token.
+private def reserved (word : String) : Bool :=
+  let bad := fun (text : String) line col =>
+    match parseSource text.toUTF8 with
+    | .error d => decide (d.site = ⟨line,col,word.toUTF8.size⟩)
+    | _ => false
+  let head := "f : Bit -> Bit\nf x = case x of\n  "
+  bad s!"data {word} : Type where" 1 6 &&
+  bad s!"data X (%0 {word} : Type) : Type where" 1 12 &&
+  bad s!"data X : Type where\n  {word} : X" 2 3 &&
+  bad s!"{word} : Bit\n{word} = Off" 1 1 &&
+  bad s!"f : Bit\n{word} = Off" 2 1 &&
+  bad s!"f : Bit -> Bit\nf {word} = Off" 2 3 &&
+  bad s!"f : (%1 {word} : Bit) -> Bit\nf x = x" 1 9 &&
+  bad s!"f : Bit -> Bit\nf = \\{word} -> Off" 2 6 &&
+  bad s!"f : Bit -> Bit\nf = \\(%1 {word} : Bit) -> Off" 2 10 &&
+  bad s!"f : Bit -> Bit\nf x = case {word} of\n  Off -> x\n  On -> x" 2 12 &&
+  bad (head ++ word ++ " -> Off\n  On -> On") 3 3 &&
+  bad (head ++ "Off " ++ word ++ " -> Off\n  On -> On") 3 7 &&
+  bad s!"#run {word}.On" 1 6 &&
+  bad s!"#run Bit.{word}" 1 10 &&
+  bad s!"#run {word} On" 1 6 &&
+  bad s!"#run f {word}" 1 8
+
+#guard reserved "case"
+#guard reserved "of"
+
+#guard fails "f : Bit -> Bit\nf x = case x of" .grammar ⟨2,16,1⟩
+#guard fails "f : Bit -> Bit\nf x = case x Off" .grammar ⟨2,14,3⟩
+#guard fails "f : Bit -> Bit\nf x = case x of Off -> On" .grammar ⟨2,17,3⟩
+#guard fails "f : Bit -> Bit\nf x = case x of\n  Off = On\n  On -> Off" .grammar ⟨3,7,1⟩
+#guard fails "f : Bit -> Bit\nf x = case x of\n  Off ->\n  On -> Off" .grammar ⟨3,9,1⟩
+#guard fails "f : Bit -> Bit\nf x = case x of\n   Off -> On\n  On -> Off" .grammar ⟨4,3,2⟩
 
 -- Match the global constructor Off even under a local of the same name.
 -- The right-hand side still refers to the local.

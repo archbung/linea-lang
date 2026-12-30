@@ -9,6 +9,13 @@ Run `lake exe surface examples/binders.linea` to check the
 equation in column one. Indent continuation lines. Use `--` for line
 comments, ASCII names, `\` for lambdas and `->` for arrows.
 
+The surface language now reserves `case` and `of` for
+[case expressions](#experimental-constructor-notation). Rename either
+word wherever it was used as a name, including in binders and qualified
+constructors. For example, an application `case x of` followed by an
+indented arrow type could otherwise read like a branch. Names such as
+`caseFn` and `offset` still work. Explicit Core syntax is unchanged.
+
 Block comments `{- ... -}` can span lines and nest without a fixed
 depth limit. They count as whitespace and preserve line breaks, so a
 definition following a comment still has to start in column one.
@@ -93,7 +100,7 @@ needs an annotation. This local algorithm does no general unification.
 ## Experimental constructor notation
 
 Run `lake exe surface --prelude examples/cases.linea` to try two opt-in
-forms. Existing explicit programs need no changes.
+forms. You can still supply every parameter and call the eliminators directly.
 
 ```linea
 wrap : (%0 A : Type) -> %1 A -> Vec A (Succ Zero)

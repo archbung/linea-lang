@@ -1,4 +1,5 @@
--- Experimental flat cases use the same branch allowance as Bit.elim.
+-- Indent both branches after case b of.
+-- Both alternatives share the same allowance for x as Bit.elim.
 choose : %1 Bit -> %1 Bit -> Bit
 choose b x = case b of
   Off -> x
