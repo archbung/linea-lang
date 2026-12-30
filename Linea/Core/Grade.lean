@@ -18,7 +18,9 @@ instance : LE Grade := ⟨fun used allowed => used = allowed ∨ allowed = many�
 instance (a b : Grade) : Decidable (a ≤ b) :=
   inferInstanceAs (Decidable (a = b ∨ b = many))
 
-/-- Both possible branches must fit. The guard is charged separately. -/
+/-- Both possible branches must fit. The guard is charged separately.
+A numerical maximum would let zero uses in one arm satisfy an exact
+one-use promise just because the other arm uses the input once. -/
 def join (a b : Grade) : Grade := if a = b then a else many
 
 /-- The shared allowance is the least one covering both branch demands. -/

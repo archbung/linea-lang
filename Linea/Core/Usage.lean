@@ -7,6 +7,10 @@ namespace Linea.Core
 
 namespace Usage
 
+/-- A shared group has two methods plus `extra`. While pending, skip
+the erased prefix. Once collecting, `extra` counts the methods still
+needed before the final one. Even collecting 0 still needs that last arm.
+Letting an unfinished group escape could lose the sharing constraint. -/
 inductive State (k : Nat) where
   | run (cost : Cost k)
   | pending (erased extra : Nat)

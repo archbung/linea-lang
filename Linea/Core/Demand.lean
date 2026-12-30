@@ -62,6 +62,8 @@ inductive Use : {n : Nat} → Cost n → Budget n → Prop where
   | var (i : Fin n) : Use (.var i) (single i)
   | atom : Use (n := n) .atom empty
   | seq : Use (n := n) s a → Use t b → Use (.seq s t) (add a b)
+  -- The same allowance must work whichever arm runs. Use widen on
+  -- each arm separately before joining them at a common allowance.
   | alt : Use (n := n) s a → Use t a → Use (.alt s t) a
   | pay (q) : Use (n := n) t a → Use (.pay q t) (scale q a)
   | erase : Use (n := n) (.pay .zero t) empty
