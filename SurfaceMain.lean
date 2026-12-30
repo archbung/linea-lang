@@ -11,7 +11,9 @@ def main (args : List String) : IO UInt32 := do
     | do
       IO.eprintln "usage: surface [--prelude] FILE"
       return 2
-  let source ← IO.FS.readBinFile path
+  let source ← try IO.FS.readBinFile path catch _ =>
+    IO.eprintln s!"cannot read {path}"
+    return 2
   let result := if preludeMode then Linea.Library.checkBytes source else loadBytes source
   match result with
   | .ok result =>

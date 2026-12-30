@@ -131,6 +131,12 @@ private def equationSides (goal : Option Expr) : Option (String × String) := do
   guard (head.text == "Id")
   return (← endpoint lhs, ← endpoint rhs)
 
+-- A folded equation can start with binders copied from the signature.
+-- When search gives no inner location, point past the leading lambdas.
+private def Expr.bodySite : Expr → Span
+  | .lam _ _ _ body => body.bodySite
+  | e => e.site
+
 /-- A named head receives delayed callArgs in the caller's scope. For a
 direct lambda, pendingDomains has one slot per application, even when an
 annotation supplies the domain. Consume these slots before matching the
@@ -175,7 +181,9 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     let x := tok.text
     let (grade, domainHint, bodyExpected) ← match pendingDomains, expected with
       | [], some ty => do
-        let expectedType ← normal tok.site env ty
+        let expectedType ← (normal tok.site env ty).mapError fun
+          | .exhausted _ => .exhausted body.bodySite
+          | err => err
         let .pi q a b := expectedType | do
           let want := showTerm (globalName env.library env.names) [] expectedType
           let found := if equationBinders != 0 then s!"extra parameter '{x}'" else s!"function binding '{x}'"
@@ -250,7 +258,7 @@ private def verify (env : Environment d) (ctx : Scope d) (body : Expr)
     (equationBinders := equationBinders)
   let target := expectedType.getD inferred
   match Checker.tryCheck env.library env.fuel .empty t target Budget.empty with
-  | none => throw (.exhausted body.site)
+  | none => throw (.exhausted body.bodySite)
   | some (.isFalse _) =>
     throw (.invalid (explain env.library env.names env.fuel src (declared.map Prod.snd) t target))
   | some (.isTrue h) => return ⟨t,target,h,(signature.map Expr.visibility).getD []⟩
