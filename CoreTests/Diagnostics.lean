@@ -126,4 +126,53 @@ private def capture := "f : %0 Bit -> %w Nat -> {%0 A : Type} -> %1 A -> A\n" ++
 #guard reports (capture ++ "{Bit} On") .usage 4 15 1
   "a reusable argument cannot capture linear binder 'x'" (some (⟨4,5,1⟩,"bound here"))
 
+-- An exhausted check satisfies neither half of a rejection / repair pair.
+private def pair (bad good : String) (expected : Diagnostic)
+    (run := Linea.Library.check) : Bool :=
+  match run bad with
+  | .error (.invalid d) => decide (d = expected) && (run good).isOk
+  | _ => false
+
+private def signedAndRun (ty bad good : String) (kind : Category)
+    (column width : Nat) (msg : String) (sigWidth := 3) : Bool :=
+  let signed := fun body => s!"f : {ty}\nf = {body}"
+  pair ("#run " ++ bad) ("#run " ++ good) ⟨kind,⟨1,column,width⟩,msg,none⟩ &&
+    pair (signed bad) (signed good)
+      ⟨kind,⟨2,column-1,width⟩,msg,some (⟨1,5,sigWidth⟩,"signature declared here")⟩
+
+#guard signedAndRun "Nat" "Succ On" "Succ Zero" .typing 11 2 "expected Nat, found Bit"
+#guard pair "f : %1 Nat -> Nat\nf x = Zero" "f : %1 Nat -> Nat\nf x = x"
+  ⟨.usage,⟨2,3,1⟩,"linear binder 'x' is unused",linearSig⟩
+
+-- One case for each vector of use counts and each declared grade.
+private def sweep : Bool := Id.run do
+  let .ok table := load ("data Bit : Type where\n  Off : Bit\n  On : Bit\n" ++
+    "data Three : Type where\n  A : Three\n  B : Three\n  C : Three\n" ++
+    "both : %1 Bit -> %1 Bit -> Bit\nboth a b = Bit.elim (\\_ -> Bit) b b a\n")
+    | return false
+  let arms := ["Off","x","(both x x)"]
+  let mut accepted := 0
+  let mut total := 0
+  for grade in ["%0","%1","%w"] do
+    for a in arms do
+      for b in arms do
+        let pairs := [(s!"case On of\n  Off -> {a}\n  On -> {b}", [a,b]),
+          (s!"Bit.elim (\\_ -> Bit) {a} {b} On", [a,b])]
+        let triples := arms.map fun c => (s!"Three.elim (\\_ -> Bit) {a} {b} {c} A", [a,b,c])
+        for (body,uses) in pairs ++ triples do
+          let src := s!"f : {grade} Bit -> Bit\nf x = {body}"
+          let allowed := decide (grade = "%w") ||
+            uses.all (fun arm => decide (arm = if grade = "%0" then "Off" else "x"))
+          total := total + 1
+          match table.client src.toUTF8 with
+          | .ok _ =>
+            unless allowed do return false
+            accepted := accepted + 1
+          | .error (.invalid d) =>
+            if allowed || decide (d.category ≠ .usage) then return false
+          | _ => return false
+  return total == 135 && accepted == 51
+
+#guard sweep
+
 end DiagnosticTests
