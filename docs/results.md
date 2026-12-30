@@ -1,0 +1,149 @@
+# What Linea has established
+
+[All guides](README.md) · [Why the proofs work](metatheory.md) · [Open questions](../ROADMAP.md)
+
+Start with a question about [checking](#checking), [evaluation](#evaluation),
+[erased execution](#erased-execution) or [programs](#programs).
+Search each linked file for the last part of the name. For example,
+look for `theorem complete` inside `namespace Source` for `Source.complete`.
+
+## Where the guarantees begin
+
+The **Lean proofs** below concern Core terms whose variable references
+already fit their scope. A **loaded** library passes structural checks
+on its declarations. **Admission** adds restrictions needed for results
+like termination. A **typed** term has the stated type. A **checked**
+term also satisfies its usage allowance in a valid local context.
+[Joint.checked](../Linea/Core/Joint.lean) collects the guarantees for
+a checked term in an admitted library.
+
+A **Linea proof** is a program whose type states a claim. For example,
+it can take an arbitrary tree and return evidence about that tree.
+The [surface checker](../Linea/Surface.lean) returns a `Checked` value
+with Lean evidence about the expanded Core term and type. Parsing and
+expansion are exercised by [finite tests](../CoreTests/Implicit.lean).
+Those comparisons leave open whether every source program expands as intended.
+
+## Checking
+
+### How little allowance is enough?
+
+For a use expression with any valid budget, inference finds one that
+fits every valid budget and works itself. This lets a caller infer demand
+without guessing. It concerns the static cost produced by the
+[scanner](../Linea/Core/Usage.lean). An exact zero and an exact one are
+different promises, so their shared allowance must permit reuse.
+See [Use.principal and Cost.sound](../Linea/Core/Demand.lean).
+Runtime reads need a separate argument below.
+
+### Can the checker always decide?
+
+[Checker.check and Checker.equal](../Linea/Core/Decision.lean) give total
+yes or no answers for scoped Core. The first decides admission, context
+validity, typing and usage together. The second checks both terms at a
+common type and compares them by computation, without a usage test.
+This gives an independent way to check an expansion. Surface search has
+a step limit. Running out leaves the answer unknown.
+
+### Can later declarations change an old comparison?
+
+[Extension.conservative](../Linea/Core/Extension.lean) lets us reuse a
+conversion result when the old library loads and the enlarged one is
+admitted. Two old terms are equal by computation after embedding exactly
+when they were equal before. Both ends must come from the old scope.
+A term using a new eliminator can compute to an old value.
+
+### Can a program produce a value of any requested type?
+
+[GraphReal.noBottom](../Linea/Core/Semantics/Declarations.lean) rules out
+a closed, typed function that takes any type in one universe and returns
+a member of it. Such a function could even fill an empty type. This
+consistency result holds for each universe and grade under admission.
+An open term can still assume an impossible input.
+
+## Evaluation
+
+### Does a step invalidate the check?
+
+[Checks.preserve](../Linea/Core/Preservation.lean) keeps the expected type
+and original budget along any finite sequence of Core steps in a loaded
+library. You can keep using a partly evaluated result in its old context.
+This alone permits loops.
+
+### Can evaluation order change the answer?
+
+[Confluence](../Linea/Core/Confluence.lean) says that two finite paths
+from one term in a loaded library can continue to a common term. Thus
+two fully reduced answers must agree, which makes comparison reliable.
+Even untyped terms have this joining property. They can still fail to finish.
+
+### Does evaluation end?
+
+[Library.normalizeBoth](../Linea/Core/Normalization.lean) proves that
+every reduction sequence ends for a typed term and its type in a valid
+context over an admitted library. Even steps inside functions count.
+This supports total type comparison without a usage or closedness
+requirement. It gives no fixed time limit.
+
+### Will I get a constructor?
+
+[Library.closedData](../Linea/Core/TotalEvaluation.lean) gives a unique
+fully reduced constructor value for a closed term typed at an applied
+family in an admitted library. A caller can inspect which constructor
+was returned. An open term can instead wait for an unknown input.
+
+## Erased execution
+
+### Can execution skip erased work?
+
+[Runtime.simulateCounted](../Linea/Core/Joint.lean) maps a path of
+`k` source contractions to at most `k` erased contractions, assuming
+admission and demand covered by the supplied budget. A step in a type
+may disappear entirely. This bounds the simulated path, not wall time
+or every possible execution.
+
+### When is a linear input read?
+
+[Runtime.observeTotal_sound](../Linea/Core/RuntimeExecution.lean) and
+[Outcome](../Linea/Core/RuntimeSoundness.lean) account for reads **plus
+remaining demand**. Start with a checked term in an admitted library.
+Each store entry must have its type after substitution. Entries for
+nonzero allowances must also pass the usage check with an empty budget.
+
+For the name and strict strategies, reads plus remaining demand fit the
+original budget. If the actual stopped term passes the static demand
+check at the empty budget, the log records exactly one read per linear
+slot. A weak stop can still leave work inside a constructor. Forcing both
+branches is excluded because they share a budget. See [runtime](runtime.md).
+
+## Programs
+
+### Choice
+
+[The Linea proof `same`](../examples/choice.linea) lets a caller use
+either `direct` or `late` to apply two linear bit functions to a data bit
+`x` in the order chosen by a second bit `b`. It proves equality of the
+results for every input by splitting on `b`. [Tests.Choice.beyondConversion](../CoreTests/Choice.lean)
+proves in Lean that the corresponding open Core terms at the specified
+slots are distinct by computation under loading. The source comparison
+in `checks` ties this example to those terms.
+
+### Mirror
+
+[The Linea proof `involution`](../examples/mirror.linea) says a tree
+at any given index can be recovered by mirroring twice. This is a
+round-trip guarantee. It leaves open whether children were exchanged.
+Check the fork equation in the same file and the
+[finite expansion checks](../CoreTests/Mirror.lean).
+
+### Stable sorting
+
+[The Linea proof `sortStable`](../examples/stability.linea) uses
+[sortBits](../examples/sort.linea) and shows that each bit key keeps
+its payload sequence for an arbitrary input vector. Ties retain their order.
+This alone allows the identity function. The Lean theorem
+[Source.complete](../CoreTests/SortingIntegration.lean) includes ordering
+and permutation for every finite list encoded with literal Boolean keys
+in the tested table. Payloads can be open given a valid context, a small
+payload type and typing and usage evidence for each input payload.
+[CLI replay](../CliTests.lean) checks one concrete tied sort.
