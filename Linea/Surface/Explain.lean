@@ -118,7 +118,7 @@ private def cause (s : Signature d) {n : Nat} (x : Token) (q : Grade)
     else s!"use linear binder '{x.text}' exactly once")
 termination_by structural src
 
-private def usageProblem (s : Signature d) {n : Nat} (src : Expr) (t : Term (d+n)) :
+def usageProblem (s : Signature d) {n : Nat} (src : Expr) (t : Term (d+n)) :
     Option Diagnostic := do
   match src,t with
   | .lam x _ _ body, .lam q _ b =>

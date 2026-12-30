@@ -185,4 +185,30 @@ private def sweep : Bool := Id.run do
   "f : {%0 A : Type} -> Tree Nat Zero\nf = Tip Zero Zero"
   ⟨.typing,⟨2,9,2⟩,"expected Nat, found Bit",some (⟨1,9,1⟩,"signature declared here")⟩
 
+private def nested (ty bad good : String) (col width : Nat) (msg : String) : Bool :=
+  let call := fun (head arg : String) => head ++ "(" ++ arg ++ ")"
+  let outer := "#run MkUr "
+  let explicit := outer ++ "{" ++ ty ++ "} "
+  pair (call outer bad) (call outer good) ⟨.typing,⟨1,col,width⟩,msg,none⟩ &&
+    pair (call explicit bad) (call explicit good)
+      ⟨.typing,⟨1,col+ty.toUTF8.size+3,width⟩,msg,none⟩
+
+#guard nested "Vec Bit Zero" "Vec.Nil {X = Bit}" "Vec.Nil {A = Bit}" 21 1
+  "unexpected hidden argument 'X' here"
+#guard nested "Bit" "On Zero" "On" 12 2 "expected a function, found Bit"
+#guard nested "Nat" "Succ {Nat} Zero" "Succ Zero" 17 1 "no hidden argument here"
+#guard pair "#run (\\x -> (\\(%1 y : Nat) -> Zero) x) Zero"
+  "#run (\\x -> (\\(%1 y : Nat) -> y) x) Zero"
+  ⟨.usage,⟨1,19,1⟩,"linear binder 'y' is unused",none⟩
+#guard (Linea.Library.check "#run List.Cons On List.Nil\n#run List.Cons {Bit} On List.Nil").isOk
+
+-- An erased argument still needs a grade for x, but need not spend y.
+#guard pair "#run (\\(%0 ignored : Nat) -> Zero) ((\\x -> (\\(%1 y : Nat) -> Zero) x) Zero)"
+  "#run (\\(%0 ignored : Nat) -> Zero) ((\\(%1 x : Nat) -> (\\(%1 y : Nat) -> Zero) x) Zero)"
+  ⟨.usage,⟨1,39,1⟩,"cannot infer demand for 'x'",none⟩
+
+#guard pair "#run Succ ((\\x -> (\\(%1 y : Nat) -> Zero) x) Zero)"
+  "#run Succ ((\\x -> (\\(%1 y : Nat) -> y) x) Zero)"
+  ⟨.usage,⟨1,25,1⟩,"linear binder 'y' is unused",none⟩
+
 end DiagnosticTests

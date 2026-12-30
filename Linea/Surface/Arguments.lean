@@ -41,11 +41,19 @@ structure Written (k : Nat) where
   placeholder : Bool
   read : Option (Term k) → Except Error (Expansion k)
 
+/-- The same argument can report a stronger usage error once its slot
+is known to be live. Neither reader changes the elaborated term. -/
+structure Graded (k : Nat) extends Written k where
+  readLive : Option (Term k) → Except Error (Expansion k)
+
+private def Graded.atGrade (arg : Graded k) (q : Grade) :=
+  if q == .zero then arg.read else arg.readLive
+
 private inductive Item (k : Nat) where
   | infer (site : Span) (name : String)
-  | given (arg : Written k)
+  | given (arg : Graded k)
 
-private def visible (a : Written k) : Except Error (Item k) := do
+private def visible (a : Graded k) : Except Error (Item k) := do
   if let some label := a.label then
     throw (failure .typing label.site s!"unexpected hidden argument '{label.text}' here")
   if a.braced then throw (failure .typing a.site "no hidden argument here")
@@ -54,7 +62,7 @@ private def visible (a : Written k) : Except Error (Item k) := do
 
 -- A label may skip hidden slots only. Never reorder a call or go back
 -- to a slot that a previous argument has already passed.
-private def align (head : Span) (slots : List (Option String)) (args : List (Written k)) :
+private def align (head : Span) (slots : List (Option String)) (args : List (Graded k)) :
     Except Error (List (Item k)) := do
   let mut rest := args
   let mut out := []
@@ -73,7 +81,8 @@ private def align (head : Span) (slots : List (Option String)) (args : List (Wri
       out := .infer head x :: out
   return out.reverse ++ (← rest.mapM visible)
 
-private abbrev Hints (k : Nat) := List (Nat × Term k)
+-- A failed speculative read matters only if its slot has no other evidence.
+private abbrev Hints (k : Nat) := List (Nat × Except Diagnostic (Term k))
 
 -- Compare only a variable itself or immediate arguments of the same
 -- declared family. A variable under Succ or append is never a clue.
@@ -81,25 +90,25 @@ private abbrev Hints (k : Nat) := List (Nat × Term k)
 -- Every candidate already lives in the caller's scope.
 private def inspect (env : Environment d) (site : Span) (pat : Term (d+k))
     (depth : Nat) (missing : List Nat)
-    : Option (Term (d+n) → Except Error (Hints (d+n))) := do
+    : Option (List Nat × (Term (d+n) → Except Error (Hints (d+n)))) := do
   let slot := fun (t : Term (d+k)) => do
     let .var i := t | none
     guard (i.val < depth)
     let j := depth - 1 - i.val
     guard (missing.contains j)
     some j
-  if let some j := slot pat then return fun actual => pure [(j,actual)]
+  if let some j := slot pat then return ([j], fun actual => pure [(j,.ok actual)])
   let (f,ps) ← Dispatch.view (d := d) pat []
   guard (env.library.any (fun family => family.key.level.val == f.val &&
       ps.length == family.arity + family.index.isSome.toNat))
   let keys := ps.map (fun p => slot p.2)
   guard (keys.any Option.isSome)
-  return fun ty => do
+  return (keys.filterMap id, fun ty => do
     let sameHead := (Dispatch.view (d := d) ty []).any fun (g,_) => f.val == g.val
     let actual ← if sameHead then pure ty else normal site env ty
     let some (g,xs) := Dispatch.view (d := d) actual [] | return []
     unless f.val == g.val && ps.length == xs.length do return []
-    return (keys.zip xs).filterMap fun (j,_,v) => j.map (·,v)
+    return (keys.zip xs).filterMap fun (j,_,v) => j.map (·,.ok v))
 
 -- Walk the *uninstantiated* telescope. Substitution or reduction here
 -- could accidentally turn a computed index into a matching variable.
@@ -109,40 +118,43 @@ private def collect {k : Nat} (env : Environment d) (site : Span) (depth : Nat) 
   match items with
   | [] =>
     let some target := expected | return ([],[])
-    let some read := inspect (n := n) env site ty depth missing | return ([],[])
+    let some (_,read) := inspect (n := n) env site ty depth missing | return ([],[])
     return (← read target,[])
   | arg :: rest =>
-    let .pi _ a b := ty | return ([],items)
+    let .pi q a b := ty | return ([],items)
     let (later,tail) ← collect (k := k+1) env site (depth+1) missing b rest expected
     let .given written := arg | return (later,arg :: tail)
-    let some read := inspect (n := n) env written.site a depth missing | return (later,arg :: tail)
-    match written.read none with
+    let some (slots,read) := inspect (n := n) env written.site a depth missing | return (later,arg :: tail)
+    match written.atGrade q none with
     | .error (.invalid problem) =>
       -- A lambda or nested call may still need an expected domain.
       -- Name resolution and grammar errors are independent of it.
-      if problem.category = .typing then return (later,arg :: tail)
+      if problem.category = .typing then
+        return (slots.map (·,.error problem) ++ later,arg :: tail)
       throw (.invalid problem)
     | .error (.exhausted s) => throw (.exhausted s)
     | .ok p =>
       let hints ← read p.type
       -- Reuse independently synthesized inputs during expansion.
-      return (hints ++ later, .given {written with read := fun _ => pure p} :: tail)
+      return (hints ++ later, .given {written with read := fun _ => pure p, readLive := fun _ => pure p} :: tail)
 termination_by items.length
 
 private def solution (env : Environment d) (site : Span) (name : String) (i : Nat)
     (hints : Hints (d+n)) : Except Error (Term (d+n)) := do
   let override := if name == "_" then "{value}" else "{" ++ name ++ " = value}"
-  let candidates := hints.filterMap fun (j,t) => if i == j then some t else none
-  let first :: more := candidates
-    | throw (failure .typing site s!"cannot infer '{name}', supply {override}")
+  let relevant := hints.filterMap fun (j,t) => if i == j then some t else none
+  let candidates := relevant.filterMap Except.toOption
+  let first :: more := candidates | do
+    if let .error problem :: _ := relevant then throw (.invalid problem)
+    throw (failure .typing site s!"cannot infer '{name}', supply {override}")
   for other in more do
     if first == other then continue
     if (← normal site env first) != (← normal site env other) then
       throw (failure .typing site s!"conflicting evidence for '{name}', check the inputs or supply {override}")
   return first
 
-def apply (env : Environment d) (tok : Token) (fn ty : Term (d+n))
-    (slots : List (Option String)) (args : List (Written (d+n))) (expected : Option (Term (d+n))) :
+def applyGraded (env : Environment d) (tok : Token) (fn ty : Term (d+n))
+    (slots : List (Option String)) (args : List (Graded (d+n))) (expected : Option (Term (d+n))) :
     Except Error (Expansion (d+n)) := do
   let head := tok.site
   let items ← align head slots args
@@ -161,7 +173,7 @@ def apply (env : Environment d) (tok : Token) (fn ty : Term (d+n))
       throw (failure .typing head s!"expected a function, found {found}")
     let (v,src) ← match item with
       | .given arg => do
-        let r ← arg.read (some a)
+        let r ← arg.atGrade q (some a)
         pure (r.term,r.source)
       | .infer site name => do
         unless q == .zero do throw (failure .typing site "expected an erased binder")
@@ -170,6 +182,11 @@ def apply (env : Environment d) (tok : Token) (fn ty : Term (d+n))
     t := .app q t v
     result := b.instantiate v
   return ⟨t,result,source⟩
+
+def apply (env : Environment d) (tok : Token) (fn ty : Term (d+n))
+    (slots : List (Option String)) (args : List (Written (d+n))) (expected : Option (Term (d+n))) :
+    Except Error (Expansion (d+n)) :=
+  applyGraded env tok fn ty slots (args.map fun arg => ⟨arg,arg.read⟩) expected
 
 end Arguments
 end Linea.Surface
