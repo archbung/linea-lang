@@ -1,5 +1,7 @@
 # Linea documentation
 
+[Look up a word in the glossary](glossary.md)
+
 ## Get started
 
 [Check your first function](getting-started.md#check-a-first-file), fix an

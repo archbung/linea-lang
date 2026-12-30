@@ -1,11 +1,11 @@
 # How does a declaration become a program?
 
-[All guides](README.md)
+[All guides](README.md) · [Glossary of terms including family](glossary.md#family)
 
-A [family](../Linea/Core/Family.lean) specifies a universe, erased uniform
-parameters, an optional erased index and constructors with graded fields.
+A [family](../Linea/Core/Family.lean) specifies a [universe](glossary.md#universe), erased uniform
+parameters, an optional erased [index](glossary.md#index) and constructors with graded fields.
 The generator supplies the family type, constructor types and a dependent
-eliminator for each selected mode. Each motive returns at the family
+[eliminator](glossary.md#eliminator) for each selected mode. Each [motive](glossary.md#motive) returns at the family
 level. Unit with one linear eliminator needs three slots.
 
 ```lean
@@ -70,7 +70,7 @@ second child itself as that index passes the scope check and fails admission.
 and [root ι operation](../Linea/Core/Dispatch.lean) use the same
 [rule lookup](../Linea/Core/Admission.lean). `Dispatch.find` selects by
 allocated level. A `Rule` exposes the owning family, the selected key
-and the scrutinee grade. Each family supplies one primary rule and any
+and the [scrutinee](glossary.md#scrutinee) grade. Each family supplies one primary rule and any
 `additional` keyed modes. Admission checks mode uniqueness. A fieldless
 singleton can therefore have a linear and an erased eliminator with a
 shared constructor. Even a partial application selects a single type. On raw input

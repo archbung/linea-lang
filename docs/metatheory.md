@@ -1,6 +1,6 @@
 # Metatheory
 
-[All guides](README.md)
+[All guides](README.md) · [Glossary of terms including preservation](glossary.md#preservation)
 
 ## Follow a single choice
 
@@ -17,7 +17,7 @@ Why can we still use the answer as promised?
   can use the same allowance of one. Replacing the second arm by
   `Zero` would fail this static test even with a known `Off` tag.
   Choosing a branch keeps the original allowance valid.
-- **Substitution.** Replace `x` by `Succ y`. Its cost is one use of
+- **[Substitution](glossary.md#substitution).** Replace `x` by `Succ y`. Its cost is one use of
   `y`, so a single use of `x` now costs one use of `y`. In general
   each replacement has a row of costs, one per new local. Multiply
   each row by the original allowance and add the rows. Two separate
@@ -36,9 +36,9 @@ Substituting the outer argument first gives `Succ ((\y -> y) Zero)`.
 Both reach `Succ Zero`. This matters inside a type too. A vector length
 can be written as either intermediate expression.
 
-Confluence generalizes the join to every pair of finite paths in a
+[Confluence](glossary.md#confluence) generalizes the join to every pair of finite paths in a
 loaded library. Once neither side can step, the only possible common
-answer is both sides themselves. Strong normalization guarantees that
+answer is both sides themselves. [Strong normalization](glossary.md#strong-normalization) guarantees that
 reduction ends. Knowing the answer has a constructor at its head needs
 more information, including a closed term typed at a declared family.
 An unknown variable can already be fully reduced.

@@ -1,25 +1,25 @@
 # Erasure and execution
 
-[All guides](README.md)
+[All guides](README.md) · [Glossary of terms including runtime read](glossary.md#runtime-read)
 
 [Erasure](../Linea/Core/Erasure.lean) keeps slot numbers, grades and binders.
-It replaces universes, Π types, annotations and erased operands with
+It replaces universes, Π types, annotations and [erased](glossary.md#erased) operands with
 `univ 0`. [Dispatch](../Linea/Core/ErasedDispatch.lean) restores the only
-possible tag for erased scrutiny from the actual rule head. Admission
+possible tag for erased scrutiny from the actual rule head. [Admission](glossary.md#admission)
 requires a single fieldless constructor there. Live recursion retains
 the original child where unrestricted elimination requires it.
 
 For admitted libraries and paid terms, [Runtime.forward](../Linea/Core/ErasedPaths.lean)
 maps each source step to zero or one compatible target steps. The proof
 uses the scanner even partway through a shared method group. A paid
-grade-zero binder has no surviving occurrence. Under loading alone,
+grade-zero binder has no surviving occurrence. Under [loading](glossary.md#loading) alone,
 `residual` preserves the allowance along **any finite target path** from
 a paid target. `result` reaches the erasure of a successful checked
 evaluation. [Neutral transport](../CoreTests/Transport.lean) shows why
 source reachability cannot be recovered from erasures alone.
 
 [Runtime.observe](../Linea/Core/Observe.lean) takes an open term, a
-strategy, a store of declaration slots and fuel. A read is one lookup
+strategy, a store of declaration slots and fuel. A [read](glossary.md#runtime-read) is one lookup
 of an original external slot. Internal β uses substitution. Dispatch
 and β have separate events in `Runtime.run`. Both machines stop at
 lambdas and skip erased arguments. Strict evaluation visits ordinary

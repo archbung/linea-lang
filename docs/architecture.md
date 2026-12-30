@@ -19,13 +19,13 @@ each file and search for the declaration name.
    checked [prelude](../Prelude.linea) and passes the bytes to
    [Source.client](../Linea/Surface.lean).
 2. [parseSource](../Linea/Surface/Parser.lean) separates the definition
-   from the run request. In `definition`, the equation binder becomes a
+   from the run request. In `definition`, the equation [binder](glossary.md#binder) becomes a
    lambda. Think of the body as `\x -> Succ x`. The parser keeps token
    positions for later errors.
 3. [checkProgram](../Linea/Surface.lean) starts with prelude names.
-   `verify` asks `elaborate` for a Core type from the signature and
+   `verify` asks `elaborate` for a [Core](glossary.md#core) type from the signature and
    uses it to guide the lambda. The signature supplies the missing
-   domain `Nat` and grade `%1`.
+   domain `Nat` and [grade](glossary.md#grade) `%1`.
 
 ## From names to slots
 
@@ -54,7 +54,7 @@ calls `quantitative`. It validates the local context, checks the term
 against its type with `checkType`, then calls
 [Usage.check](../Linea/Core/Usage.lean). Here the outside budget is
 empty because the function is closed. Inside the lambda, `scan` sees
-one use of slot 0 as a linear argument. That meets the binder's promise.
+one use of slot 0 as a [linear](glossary.md#linear) argument. That meets the binder's promise.
 
 Success supplies a proof of `Checker.Judgment`. Only then can
 [verify](../Linea/Surface.lean) package the term, type and proof in
@@ -68,7 +68,7 @@ After rejection, [explain](../Linea/Surface/Explain.lean) uses
 `usageProblem` to find the unused binder at line 2, column 6.
 [Error.render](../Linea/Surface/Diagnostic.lean) prints the original
 line, a caret and the signature note. The CLI returns 1 without running
-the request. Bounded normalization during elaboration or checking can
+the request. Bounded normalization during [elaboration](glossary.md#elaboration) or checking can
 also run out of fuel. That leaves the result unknown and returns 2.
 
 ## Evaluate the restored file
