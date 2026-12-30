@@ -78,6 +78,9 @@ theorem Ready.recover (w : Ready ds Γ) {F : Term (d+k)} {c : Term (d+n)}
       rw [Family.open_method] at N
       exact cont (rel.push (.refl x)) eF (.app _ ec (.refl x)) recs N
 
+/-- Root dispatch preserves the type in a ready context. Read the selected
+method from the eliminator, then use recover on the constructor. Only
+after inject relates their parameters can we supply the recursive answers. -/
 theorem Ready.iota (w : Ready ds Γ) (h : Typed ds Γ x A) (e : step ds x = some y) :
     Typed ds Γ y A := by
   obtain ⟨r,c,ps,qs,P,ms,j,xs,f,hd,hc,hp,hq,len,ok,pick,rfl,rfl⟩ := decompose e

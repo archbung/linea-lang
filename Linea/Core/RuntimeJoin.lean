@@ -314,6 +314,9 @@ private theorem commute (ok : ds.admit = true) {t : Term (d+n)}
   rw [eq] at next
   exact ⟨_,next,contract_rel D c m k⟩
 
+/-- Induct on one parallel step and inspect the competing step.
+When one fires a rule and the other changes the operands, commute
+preserves the root match so dispatch can still fire after joining them. -/
 private theorem Together.diamond (ok : ds.admit = true) (h : Together ds a c)
     (e : Together ds a x) : ∃ y, Together ds c y ∧ Together ds x y := by
   induction h with
@@ -341,9 +344,9 @@ private theorem Together.diamond (ok : ds.admit = true) (h : Together ds a c)
     | iota _ r gf gx t =>
       obtain ⟨_,lf,rf⟩ := ha gf
       obtain ⟨_,lx,rx⟩ := hx gx
-      obtain ⟨_,k,_⟩ := commute ok z r fa fx
-      obtain ⟨_,l,e⟩ := commute ok (z.next gx) t rf rx
-      exact ⟨_,.iota (z.next fx) k lf lx l,e⟩
+      obtain ⟨_,leftRoot,_⟩ := commute ok z r fa fx
+      obtain ⟨_,joinedRoot,contracted⟩ := commute ok (z.next gx) t rf rx
+      exact ⟨_,.iota (z.next fx) leftRoot lf lx joinedRoot,contracted⟩
   | beta z _ fx hb hx =>
     cases e with
     | app _ ga gx =>
@@ -363,16 +366,16 @@ private theorem Together.diamond (ok : ds.admit = true) (h : Together ds a c)
     | app _ gf gx =>
       obtain ⟨_,lf,rf⟩ := hf gf
       obtain ⟨_,lx,rx⟩ := hx gx
-      obtain ⟨_,k,_⟩ := commute ok z r gf gx
-      obtain ⟨_,l,e⟩ := commute ok (z.next fx) t lf lx
-      exact ⟨_,e,.iota (z.next gx) k rf rx l⟩
+      obtain ⟨_,rightRoot,_⟩ := commute ok z r gf gx
+      obtain ⟨_,joinedRoot,contracted⟩ := commute ok (z.next fx) t lf lx
+      exact ⟨_,contracted,.iota (z.next gx) rightRoot rf rx joinedRoot⟩
     | iota _ _ gf gx v =>
       obtain ⟨_,lf,rf⟩ := hf gf
       obtain ⟨_,lx,rx⟩ := hx gx
-      obtain ⟨_,k,p⟩ := commute ok (z.next fx) t lf lx
-      obtain ⟨_,l,q⟩ := commute ok (z.next gx) v rf rx
-      rw [Option.some.inj (l.symm.trans k)] at q
-      exact ⟨_,p,q⟩
+      obtain ⟨_,leftRoot,leftStep⟩ := commute ok (z.next fx) t lf lx
+      obtain ⟨_,rightRoot,rightStep⟩ := commute ok (z.next gx) v rf rx
+      rw [Option.some.inj (rightRoot.symm.trans leftRoot)] at rightStep
+      exact ⟨_,leftStep,rightStep⟩
 
 
 private theorem app_fixed (h : erase (.app q f x) = .app q f x) :
