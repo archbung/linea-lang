@@ -1,0 +1,117 @@
+# How does a declaration become a program?
+
+[All guides](README.md)
+
+A [family](../Linea/Core/Family.lean) specifies a universe, erased uniform
+parameters, an optional erased index and constructors with graded fields.
+The generator supplies the family type, constructor types and a dependent
+eliminator for each selected mode. Each motive returns at the family
+level. Unit with one linear eliminator needs three slots.
+
+```lean
+import Linea.Core
+open Linea.Core
+
+def unitBlock : Family 3 :=
+  { key := ⟨20, 0⟩, arity := 0, params := .nil, index := none,
+    universeLevel := 0, ctors := [⟨⟨9, 1⟩, .result .none⟩], elim := ⟨33, 2⟩ }
+
+#guard Library.resolve [unitBlock] 9 == some 1
+#guard (Library.install [unitBlock]).isSome
+```
+
+Each key pairs an external number with a level. Names may be sparse.
+Allocate one slot per entry, starting at level zero. Within each block
+put the family first, its constructors next and its eliminator heads last.
+Annotations use [scoped terms](../Linea/Core/Scope.lean) with the whole
+table allocated and the indicated number of locals. Use `Key.term` to
+refer to a declaration underneath binders.
+
+To request every permitted mode, supply the first eliminator key and
+call [`Family.generate`](../Linea/Core/Generate.lean) with the external
+names for the unrestricted and erased heads. It replaces the input's
+mode selection. Reserve two consecutive eliminator slots, or three for
+a single fieldless constructor. The generator fails if these slots do
+not fit. `Family.generated` proves the exact order, names and grades.
+The caller still checks allocation for collisions across the table.
+Explicit single-mode inputs can go directly to admission.
+[Examples](../CoreTests/Generate.lean) include a renamed indexed singleton,
+an empty family and a constructor with one erased field.
+
+[Loading and admission](../Linea/Core/Admission.lean) have different jobs.
+
+- `Library.load_iff` checks distinct names, the level order and formation
+  of every generated type using only earlier entries. [Literal inference](../Linea/Core/Literal.lean)
+  requires syntactically equal argument types and matching grades.
+  It can reject a term that would type-check after β reduction.
+- `Library.admit_iff` also checks that annotations refer only to earlier
+  blocks and local binders. The constructor body after opening parameters
+  must inhabit the family universe. Even an erased field of type U₀
+  rules out a family in U₀. Erased scrutiny requires one nullary constructor.
+- Use `.child` for direct recursion. It preserves parameters and supplies
+  the new index when required. An ordinary field cannot mention its own
+  family, even through a positive callback. Mutual and nested recursion
+  are outside this format. [Library.positive](../Linea/Core/Positivity.lean)
+  proves syntactic strict positivity of each admitted constructor type.
+
+For admitted constructors, [`Library.independent`](../Linea/Core/LiteralStrengthening.lean)
+shows that ordinary field types, child indices and the result index omit
+all earlier recursive children. The scope check alone permits those
+variables. Literal typing rules them out because the type of a child
+has the family at its head, and the family is unavailable in annotations.
+This result concerns stored syntax before substituting for parameters.
+
+For example, a [two-child constructor](../CoreTests/LiteralStrengthening.lean)
+binds `x : A`, a child at `x`, a function `f : A → A` and another child at
+`f x`. Its result index can use `f x` even after both children. Using the
+second child itself as that index passes the scope check and fails admission.
+
+`Library.install` returns a `Program` only after admission. Its signature
+and [root ι operation](../Linea/Core/Dispatch.lean) use the same
+[rule lookup](../Linea/Core/Admission.lean). `Dispatch.find` selects by
+allocated level. A `Rule` exposes the owning family, the selected key
+and the scrutinee grade. Each family supplies one primary rule and any
+`additional` keyed modes. Admission checks mode uniqueness. A fieldless
+singleton can therefore have a linear and an erased eliminator with a
+shared constructor. Even a partial application selects a single type. On raw input
+the first matching head wins, even if its constructor lookup fails.
+Loading excludes duplicate levels. `Library.selected_type` recovers
+the selected type in a loaded signature.
+
+Nonrecursive choices share methods. Recursive methods have grade ω.
+Following the elimination scheme in [Dybjer, Inductive Families](https://doi.org/10.1007/BF01211308),
+a method gets the original child and the recursive answer. Each rule's
+`scrut` is a grade. For single-mode Lean declarations, the former
+`live` values `true` and `false` correspond to `.one` and `.zero`.
+For a field of grade q the method binders are
+
+| Scrutiny | Ordinary field | Direct child | Answer |
+| --- | --- | --- | --- |
+| Linear | q | 0 | q |
+| Unrestricted | ω × q | ω × q | ω × q |
+| Erased | 0 | 0 | 0 |
+
+Only a fieldless singleton admits the last row. The preservation proof
+also covers loaded inputs with fields. At unrestricted scrutiny, a
+method can use both the vector tail and the recursive answer. The
+length stays erased. Constructor applications keep their original grades.
+
+[Open examples](../CoreTests/Unrestricted.lean) check projection, duplication
+and a linear capture in a nonrecursive method. The recursive Cons case
+explains the restriction on captures. A hypothetical linear method can
+appear once in the source, then twice in its reduct when the recursive
+call passes the method along. The usage proof charges the method separately
+from the scrutinee and uses reusability precisely at a direct child.
+
+`Program.step` requires a saturated eliminator and a matching saturated
+constructor with the generated grades. It returns `none` on a neutral
+scrutinee, wrong head, wrong grade or wrong arity. It does no type checking.
+The recursive call retains the eliminator parameters and computes its
+index from the constructor arguments. `Program.step_subst` proves successful
+steps survive substitution fixing the declarations. Substitution may expose
+a new step where none was possible before.
+
+[Tests](../CoreTests/Declarations.lean) include a declaration with an
+unrestricted field of type D ⊸ Empty. It loads and admits a typed loop
+at Empty in the raw table. One ι and one β step return to the same term.
+Admission rejects the declaration.
