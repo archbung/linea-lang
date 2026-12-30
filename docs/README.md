@@ -30,6 +30,7 @@ Start at the [installation steps](getting-started.md) if you need the tools.
 
 ## Contribute
 
+[Read a Lean proof](reading-lean.md) in the browser or check a small example.
 [Trace a first program](architecture.md) through parsing, checking and evaluation.
 [Run the checks](../CONTRIBUTING.md#run-and-verify) and follow the
 [pull request guide](../CONTRIBUTING.md#prepare-a-pull-request).
