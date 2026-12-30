@@ -122,8 +122,44 @@ Three proofs about the same call use no external allowance.
 The tests include a rejected singleton whose payload uses its linear
 argument in only one alternative. They check generated clients with
 512 probes per normalization. Larger terms can exhaust search. Each
-witness concerns one encoding. A proof inside Linea for an unknown
-vector remains open.
+of these witnesses concerns one encoding.
+
+### Prove stability for an unknown vector
+
+The Linea proof [`sortStable`](../examples/stability.linea) quantifies
+over the payload type, length and whole vector. All three are erased.
+
+```linea
+sortStable : (%0 A : Type) -> (%0 n : Nat) -> (%0 xs : Vec (Row A) n) ->
+             Id (Bins A) (bins A n (sortBits A n xs)) (bins A n xs)
+```
+
+`push` puts one payload at the front of its key's list. Exchanging
+`On x` with `Off y` adds to different lists, so either order gives the
+same bins. The other three key pairs keep their original order.
+`insertLaw` proves by vector induction that inserting any row has the
+same effect on the bins as putting that row at the front. Its induction
+hypothesis accepts **any** incoming row because the comparison chooses
+which row goes into the tail. A second induction applies this law to
+the sorted tail and uses its stability under `push`. As with the mirror
+proof, `evidence` uses `Id.elim0` to transport reflexivity along an
+erased argument. The induction goes in that argument, so the proof
+requires no live copy of the vector.
+
+Run `lake build CoreTests.Sorting.Stability` to check the proof.
+[The test](../CoreTests/Sorting/Stability.lean) concatenates `sort.linea`
+and `stability.linea` and checks them against the prelude with 512 probes
+per normalization. The command-line default of 128 runs out in
+`exchangeKeys`. This limit concerns the checker search. The statement
+has no length bound. The test checks the open proof again against a
+separately assembled Core type at zero allowance. Reflexivity alone
+fails on the unknown input. For `On x, Off y, Off z`, both
+`Off y, Off z, On x` and `Off z, Off y, On x` pass the order and
+permutation checks.
+Only the first output preserves both lists. Stability alone says nothing
+about whether `Off` precedes `On`.
+
+### Relate finite encodings to Core reductions
 
 In Lean, [`correct`](../CoreTests/Sorting/Rows.lean) proves order,
 permutation and preservation of both tie blocks for the stable
