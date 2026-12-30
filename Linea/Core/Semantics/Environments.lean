@@ -19,10 +19,7 @@ def world (ds : Library d) (codes : Family d → D) (i : Fin d) :=
 theorem pin : Pinned ds (n := 0) codes (world ds codes) := by
   intro j
   change globals ds codes (Slot.decl (n := 0) j).rev = globals ds codes j
-  congr 1
-  apply Fin.ext
-  simp only [Fin.rev,Slot.decl]
-  omega
+  rw [Slot.decl_rev]
 
 theorem realImages (ok : ds.load = true) {Γ : Context (d+n)} {Δ : Context (d+m)}
     {s : Subst (d+n) (d+m)} {e : Val (d+m)}

@@ -158,8 +158,7 @@ theorem allReal (laws : Laws) (ok : ds.admit = true) : Real ds.types (vals ds) :
     obtain ⟨k,T,entry,rfl⟩ := Library.covers load i
     have atKey : ds.types (Slot.decl (n := 0) k.level) = T := Library.entry load entry
     rw [atKey] at sorted ⊢
-    rw [show (Slot.decl (n := 0) k.level).rev = k.level from by
-      apply Fin.ext; simp only [Slot.decl, Fin.rev]; omega] at prior
+    rw [Slot.decl_rev] at prior
     obtain ⟨F,m,row⟩ := List.mem_flatMap.mp entry
     exact rowReal laws ok m row prior sorted
 

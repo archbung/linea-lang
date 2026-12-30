@@ -97,11 +97,7 @@ theorem allSlots (h : ds.admit = true) : Declarations (actual h) := by
     obtain ⟨key,U,mem,rfl⟩ := Library.covers ok i
     have atKey : ds.types (Slot.decl (n := 0) key.level) = U := Library.entry ok mem
     rw [atKey] at typeComputable ⊢
-    have level : (Slot.decl (n := 0) key.level).rev = key.level := by
-      apply Fin.ext
-      simp only [Fin.rev,Slot.decl]
-      omega
-    rw [level] at prior
+    rw [Slot.decl_rev] at prior
     exact entryAction h mem prior ⟨_,typeComputable.graph.raise (fun _ _ => trivial)⟩
 
 theorem admittedSN (h : ds.admit = true) : Checker.TypedSN ds := typedSN (allSlots h)
