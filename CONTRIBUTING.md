@@ -20,6 +20,31 @@ change to the language, describe which programs would change behavior.
    describing the change, the evidence and any limitations. Keep the branch
    current and wait for the required [Lean check](.github/workflows/lean.yml).
 
+## Write proofs for a reader in a browser
+
+Can someone follow the argument without a Lean goal display?
+
+- State the assumptions and conclusion so the theorem makes sense on
+  its own. Name facts by their role. In [normalizeBoth](Linea/Core/Normalization/Candidates.lean),
+  the identity substitution and typing of the type explain why we can
+  apply the same argument twice. Give a reusable step its own lemma.
+- Keep short computations short. [Grade.linear_iff](Linea/Core/Grade.lean)
+  exposes the key rewrite before deciding the remaining finite cases.
+  For larger arguments, name intermediate facts before using automation.
+- Keep `Checks` and `Checker.Judgment` as conjunctions. Follow
+  [the accessor decision](https://github.com/archbung/linea-lang/issues/67#issuecomment-8223115852)
+  for recurring facts such as `h.admitted` and `h.checks.typed`.
+  See the [checked comparison](https://github.com/archbung/linea-lang/issues/67#issuecomment-8223017072)
+  for a complete example.
+  In [Checks.preserve](Linea/Core/Preservation.lean), make validity,
+  typing and usage visible. Use a helper with named arguments when
+  constructing all three, or destructure a one-off grouping locally.
+- Open a module with its purpose and a useful entry point. Explain a
+  surprising invariant or step nearby. Put intuition, informal proofs,
+  diagrams and longer examples in a flat guide under `docs/`.
+- For a counterexample, name the assumption removed and show what
+  fails. Include a nearby passing case that restores it.
+
 ## Run and verify
 
 Use the [pinned Lean toolchain](lean-toolchain) with Lake. Run these
