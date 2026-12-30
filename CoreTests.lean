@@ -35,7 +35,17 @@ import CoreTests.Conversion
 import CoreTests.LiteralStrengthening
 import CoreTests.Semantics
 
-/-! Check the public operations against the allowed pairs of branch demands. -/
+/-! # Finding the application proofs
+
+* Choice.lean separates two open Core terms in `Tests.Choice.beyondConversion`.
+  The later `checks` guard compares them with the Linea definitions.
+* Sorting/Computation.lean proves `Tests.Sorting.Code.computes` from open
+  equations. SortingIntegration.lean specializes the full specification
+  to the quoted program in `Tests.Sorting.Source.complete`.
+* SortingSource.lean checks the link to the file. SortingTraces.lean
+  proves finite premises. Sorting.lean exercises concrete inputs.
+
+The checks below cover branch demands, substitution and small hand-built terms. -/
 namespace Tests
 open Linea.Core
 
