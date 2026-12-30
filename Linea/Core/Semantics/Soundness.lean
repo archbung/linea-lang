@@ -58,9 +58,13 @@ theorem Loc.fromReal (p : Pinned ds (codes ds) e)
     rw [eq]
     exact .more (ih pin tail) h
 
+/-- Admission supplies the global interpretation. The caller supplies
+members for the local domains through Loc, even for erased inputs. -/
 theorem typing (ok : ds.admit = true) (h : Checker.Typing ds l t a) (r : Loc ds l e) :
-    H (den t e) (den a e) :=
-  fundamental (Library.loaded ok) h r.pin (r.realize ok)
+    H (den t e) (den a e) := by
+  have globalsFixed := r.pin
+  have contextRealized := r.realize ok
+  exact fundamental (Library.loaded ok) h globalsFixed contextRealized
 
 theorem regular (ok : ds.admit = true) (valid : Checker.Valid ds l)
     (h : Checker.Typing ds l t a) (r : Loc ds l e) :

@@ -509,6 +509,8 @@ theorem allLocals (ok : ds.load = true) {t u : Term (d+n)} (h : Conv ds t u)
 
 open Domain (H piG readG enter dom fam)
 
+/-- A valuation assigns each variable a member of its denoted type.
+Here the images are graph values. Computability.Real works with syntax. -/
 def Real (Γ : Context n) (e : Val n) := ∀ i, H (e i) (den (Γ i) e)
 
 theorem Real.push {Γ : Context n} {e : Val n} {a : Term n} {x : D}

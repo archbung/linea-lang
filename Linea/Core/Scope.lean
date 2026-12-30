@@ -19,6 +19,12 @@ def loc (i : Fin n) : Fin (d+n) := ⟨i.val, by omega⟩
 and one local, level 0 occupies slot 2. A new local shifts it to slot 3. -/
 def decl (c : Fin d) : Fin (d+n) := ⟨n + (d - 1 - c.val), by omega⟩
 
+/-- With no locals, reversing a declaration slot recovers its level. -/
+theorem decl_rev (c : Fin d) : (decl (n := 0) c).rev = c := by
+  apply Fin.ext
+  simp only [Fin.rev,decl]
+  omega
+
 theorem decl_succ (c : Fin d) : decl (n := n+1) c = (decl c).succ := by
   apply Fin.ext
   simp only [decl, Fin.val_succ]
