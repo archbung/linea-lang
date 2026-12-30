@@ -69,7 +69,10 @@ theorem demand_le (s : Signature d) (b : Term (d+(n+1))) {q : Grade}
 private def caseHead (env : Environment d) (ctx : Scope (d+n)) (scrut : Token)
     (expected : Option (Term (d+n))) (labels : List (Token × Nat)) :
     Except Error (Pair (d+n)) := do
-  let some ((_,ty),_) := ctx scrut.text | throw (failure .scope scrut.site s!"unknown name '{scrut.text}'")
+  let some ((_,ty),_) := ctx scrut.text | do
+    if env.ambiguous.contains scrut.text then
+      throw (failure .scope scrut.site s!"ambiguous constructor '{scrut.text}', bind a qualified constructor to a name before case")
+    throw (failure .scope scrut.site s!"unknown name '{scrut.text}'")
   let some result := expected | throw (failure .typing scrut.site "expected a result type for case")
   let domain ← normal scrut.site env ty
   let bad := failure .typing scrut.site "expected a flat Bit or Decision scrutinee"
@@ -80,7 +83,10 @@ private def caseHead (env : Environment d) (ctx : Scope (d+n)) (scrut : Token)
       f.arity == args.length && f.ctors.length == 2 && f.scrut == .one do throw bad
   if let some (extra,_) := labels[2]? then throw (failure .grammar extra.site "extra case branch")
   for (c,i) in f.ctors.zipIdx do
-    let name := globalName env.library env.names c.key.level
+    let full := globalName env.library env.names c.key.level
+    let name := match (full.toUTF8.data.toList.map fun b => Char.ofNat b.toNat).splitOn '.' with
+      | [_,short] => String.ofList short
+      | _ => full
     let some (label,count) := labels[i]? | throw (failure .grammar scrut.site s!"missing branch for {name}")
     unless env.names.lookup (family ++ "." ++ label.text) == some c.key.name do
       throw (failure .grammar label.site s!"expected branch for {name} in declaration order")
@@ -131,7 +137,7 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     (e : Expr) (expected : Option (Term (d+n)))
     (pending : List (Option (Term (d+n))))
     (args : List (Arguments.Graded (d+n)) := []) (signature := false) (live := false)
-    (goal : Option Expr := none) :
+    (goal : Option Expr := none) (equationBinders := 0) :
     Except Error (Arguments.Expansion (d+n)) := do
   match e with
   | .sort _ => return ⟨.univ 0, .univ 1,e⟩
@@ -158,8 +164,6 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     if hidden then
       unless signature do
         throw (failure .typing site "hidden binders require a direct definition or constructor signature")
-      if body.visibility.contains x then
-        throw (failure .typing site "duplicate hidden parameter name")
     let ⟨a,ta,src⟩ ← elaborate env ctx domain none []
     let i ← sortLevel domain.site env ta
     let ⟨b,tb,rest⟩ ← elaborate env (n := n+1) (extend ctx x a) body none [] [] signature
@@ -169,7 +173,11 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     let x := tok.text
     let (grade, hint, result) ← match pending, expected with
       | [], some ty => do
-        let .pi q a b ← normal tok.site env ty | throw (failure .typing tok.site s!"expected a function for '{x}'")
+        let expectedType ← normal tok.site env ty
+        let .pi q a b := expectedType | do
+          let want := showTerm (globalName env.library env.names) [] expectedType
+          let found := if equationBinders != 0 then s!"extra parameter '{x}'" else s!"function binding '{x}'"
+          throw (failure .typing tok.site s!"expected {want}, found {found}")
         pure (some q, some a, some b)
       | _, _ => pure (none, pending.head?.join, expected.map Term.weaken)
     if let (some q, some r) := (written, grade) then
@@ -185,7 +193,7 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
       | [],some (.pi _ _ _ _ result _) => some result
       | _,_ => none
     let ⟨b,tb,bodySrc⟩ ← elaborate env (n := n+1) (extend ctx tok.binding a) body result
-      (pending.drop 1 |>.map (Option.map Term.weaken)) (live := live) (goal := bodyGoal)
+      (pending.drop 1 |>.map (Option.map Term.weaken)) (live := live) (goal := bodyGoal) (equationBinders := equationBinders - 1)
     let some q := written <|> grade <|> demand env.library.signature (n := n) b
       | do
         -- An erased argument need not pay for its binders. Until the
@@ -225,13 +233,15 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
 termination_by structural e
 
 private def verify (env : Environment d) (ctx : Scope d) (body : Expr)
-    (signature : Option Expr) : Except Error (Checked env.library) := do
+    (signature : Option Expr) (equationBinders := 0) : Except Error (Checked env.library) := do
   let expected ← signature.mapM fun s => do
+    if let some issue := s.hiddenConflict then throw (.invalid issue)
     let ⟨a,ta,src⟩ ← elaborate env (n := 0) ctx s none [] [] true
     let _ ← sortLevel s.site env (n := 0) ta
     pure (a,src)
   let hint := expected.map Prod.fst
   let ⟨t,inferred,src⟩ ← elaborate env (n := 0) ctx body hint [] (live := true) (goal := signature)
+    (equationBinders := equationBinders)
   let a := hint.getD inferred
   match Checker.tryCheck env.library env.fuel .empty t a Budget.empty with
   | none => throw (.exhausted body.site)
@@ -246,7 +256,7 @@ def check (env : Environment d) (source : String) (signature : Option String := 
   verify env (initial env) body ty
 
 private def checkProgram (env : Environment d) (prior : List (String × Checked env.library))
-    (defs : List Definition) (runs : List Expr) :
+    (defs : List Equation) (runs : List Expr) :
     Except Error (List (String × Checked env.library) × List (Checked env.library)) := do
   let mut ctx := initial env
   for (name,c) in prior do
@@ -257,7 +267,7 @@ private def checkProgram (env : Environment d) (prior : List (String × Checked 
     if decl.name.binding.isSome &&
         ((ctx decl.name.text).isSome || env.ambiguous.contains decl.name.text) then
       throw (failure .scope decl.name.site s!"duplicate name '{decl.name.text}'")
-    let checked ← (verify env ctx decl.body (some decl.signature)).mapError fun
+    let checked ← (verify env ctx decl.body (some decl.signature) decl.binderCount).mapError fun
       | .invalid d =>
         if d.site.line < decl.body.site.line then .invalid d
         else .invalid {d with note := d.note <|> some (decl.signature.site,"signature declared here")}
@@ -271,14 +281,14 @@ private def checkProgram (env : Environment d) (prior : List (String × Checked 
 
 /-- A definition-only client never executes commands. -/
 private def checkDefinitions (env : Environment d) (prior : List (String × Checked env.library))
-    (defs : List Definition) : Except Error (List (String × Checked env.library)) :=
+    (defs : List Equation) : Except Error (List (String × Checked env.library)) :=
   Prod.fst <$> checkProgram env prior defs []
 
 /-- Check every signed equation in order. Only named definitions are
 returned and available for expansion in later equations. -/
 def checkFileBytes (env : Environment d) (source : ByteArray) :
     Except Error (List (String × Checked env.library)) := do
-  checkDefinitions env [] (← (parseFileBytes source).mapError Error.invalid)
+  checkDefinitions env [] (← (parseEquations source).mapError Error.invalid)
 
 def checkFile (env : Environment d) (source : String) := checkFileBytes env source.toUTF8
 
@@ -455,7 +465,9 @@ private def family (env : Environment d) (decl : DataDecl) (start : Nat) :
       some ((f.key.term, f.familyType.rename fun i => Slot.decl (n := p.count) i.rev),[])
     else p.ctx x
   let mut cs : List f.Ctor := []
+  let inherited := decl.params.map fun (x,_) => (x.text,x.site)
   for (name,e) in decl.ctors do
+    if let some issue := e.hiddenConflict inherited then throw (.invalid issue)
     let t ← domain env ctx e true
     let body ← fields (resultSite e) f.index.isSome (f.head f.key) t
     cs := ⟨← key name.site (start + 1 + cs.length), body⟩ :: cs
@@ -482,9 +494,6 @@ private def add (env : Environment d) (decl : DataDecl) (start : Nat)
   let mut visibility := env.visibility
   let inherited := decl.params.map (fun p => some p.1.text)
   for ((tok,e),c) in decl.ctors.zip f.ctors do
-    for label in e.visibility do
-      if label.isSome && inherited.contains label then
-        throw (failure .declaration e.site "hidden field conflicts with an inherited parameter")
     visibility := (c.key.name, inherited ++ e.visibility) :: visibility
     let x := tok.text
     if x == name || owners.contains x then throw (failure .declaration tok.site s!"constructor '{x}' conflicts with family")
@@ -508,7 +517,7 @@ end DataDecl
 /-- Elaborate declarations in order, admit the complete table, then check
 all definitions. No partially populated table escapes on failure. -/
 def loadBytes (source : ByteArray) (fuel := 128) : Except Error Source := do
-  let ⟨ds,defs,runs⟩ ← (parseSource source).mapError Error.invalid
+  let ⟨ds,defs,runs⟩ ← (parseProgram source).mapError Error.invalid
   let size := (ds.map DataDecl.width).sum
   let mut env : Environment size := {library := [], fuel}
   let mut start := 0
@@ -542,15 +551,15 @@ def load (source : String) (fuel := 128) := loadBytes source.toUTF8 fuel
 /-- Check additional signed equations against a previously checked file. -/
 def Source.checkBytes (s : Source) (source : ByteArray) :
     Except Error (List (String × Checked s.env.library)) := do
-  checkDefinitions s.env s.definitions (← (parseFileBytes source).mapError Error.invalid)
+  checkDefinitions s.env s.definitions (← (parseEquations source).mapError Error.invalid)
 
 /-- Check a client with the available declarations and earlier definitions.
 Only the new definitions and requests are returned. -/
 def Source.client (s : Source) (input : ByteArray) : Except Error Source := do
-  let prog ← (parseSource input).mapError Error.invalid
-  if let decl :: _ := prog.declarations then
+  let (decls,defs,runs) ← (parseProgram input).mapError Error.invalid
+  if let decl :: _ := decls then
     throw (failure .declaration decl.name.site "cannot add data declarations to a loaded table")
-  let (defs,runs) ← checkProgram s.env s.definitions prog.definitions prog.runs
+  let (defs,runs) ← checkProgram s.env s.definitions defs runs
   return {s with definitions := defs, runs}
 
 end Linea.Surface

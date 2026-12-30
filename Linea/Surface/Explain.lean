@@ -63,6 +63,12 @@ private def typeProblem (ds : Library d) (ok : ds.load = true)
     {n : Nat} {l : Locals d n} (v : Checker.Valid ds l) (names : List String)
     (src : Expr) (t : Term (d+n)) : Option Diagnostic := do
   match src,t with
+  | .caseHead scrut _, .app _ fn motive =>
+    let .ok (.pi _ (.pi _ _ (.univ level)) _) _ _ ← Checker.infer m ok v fn | none
+    let .ok (.pi _ _ (.univ actual)) _ _ ← Checker.infer m ok v motive | none
+    guard (level < actual)
+    return ⟨.typing,scrut.site,
+      s!"case expects a result type in Type {level}, found one in Type {actual}",none⟩
   | .app f x, .app _ fn arg =>
     match ← Checker.infer m ok v fn with
     | .no _ => typeProblem ds ok m global v names f fn

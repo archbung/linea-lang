@@ -275,4 +275,51 @@ private def indexedPrefix := "data V : %0 N -> Type where\n  E : V Z\ndata W "
   "data W : Type where\n  C : %1 (N ->\n    N) -> W" 4 11
   "invalid field type or universe in constructor 'C'" familyNote 4
 
+#guard pair "#run Succ (\\x -> x)" "#run Succ Zero"
+  ⟨.typing,⟨1,13,1⟩,"expected Nat, found function binding 'x'",none⟩
+private def simpleSig := some (Span.mk 1 5 3,"signature declared here")
+#guard pair "n : Nat\nn x = x" "n : Nat\nn = Zero"
+  ⟨.typing,⟨2,3,1⟩,"expected Nat, found extra parameter 'x'",simpleSig⟩
+#guard pair "f : Bit -> Type\nf b = case b of\n  Off -> Nat\n  On -> Bit"
+  "f : Bit -> Type\nf b = Nat"
+  ⟨.typing,⟨2,12,1⟩,"case expects a result type in Type 0, found one in Type 1",simpleSig⟩
+#guard pair "f : Bit -> Type\nf b = Bit.elim (\\_ -> Type) Nat Bit b"
+  "f : Bit -> Bit\nf b = Bit.elim (\\_ -> Bit) Off On b"
+  ⟨.typing,⟨2,23,4⟩,"expected Type, found Type 1",simpleSig⟩
+
+private def bits := "data Bit : Type where\n  Off : Bit\n  On : Bit\ndata Flag : Type where\n  On : Flag\n"
+private def arms := " of\n  Off -> Off\n  On -> Bit.On"
+private def bitSig := some (Span.mk 6 5 3,"signature declared here")
+#guard pair (bits ++ "f : Bit\nf = case On" ++ arms)
+  (bits ++ "b : Bit\nb = Bit.On\nf : Bit\nf = case b" ++ arms)
+  ⟨.scope,⟨7,10,2⟩,"ambiguous constructor 'On', bind a qualified constructor to a name before case",
+    bitSig⟩ (fun s => load s)
+#guard pair (bits ++ "f : Bit -> Bit\nf b = case z" ++ arms)
+  (bits ++ "f : Bit -> Bit\nf On = case On" ++ arms)
+  ⟨.scope,⟨7,12,1⟩,"unknown name 'z'",bitSig⟩ (fun s => load s)
+#guard pair (bits ++ "f : Bit -> Bit\nf b = case b of\n  Off -> Off\n  Off -> Off")
+  (bits ++ "f : Bit -> Bit\nf b = case b" ++ arms)
+  ⟨.grammar,⟨9,3,3⟩,"expected branch for On in declaration order",bitSig⟩ (fun s => load s)
+
+private def duplicate (body : String) :=
+  pair ("f : Nat -> {%0 k : Nat} -> {%0 k : Nat} -> Nat\n" ++ body)
+    ("f : Nat -> {%0 k : Nat} -> {%0 l : Nat} -> Nat\n" ++ body)
+    ⟨.grammar,⟨1,32,1⟩,"duplicate hidden binder 'k'",some (⟨1,16,1⟩,"first declared here")⟩
+#guard duplicate "f x = Zero"
+#guard duplicate "f = \\x _ _ -> Zero"
+private def ctor := "data Nat : Type where\ndata D : Type where\n  C : {%0 k : Nat} -> {%0 "
+#guard pair (ctor ++ "k : Nat} -> D") (ctor ++ "l : Nat} -> D")
+  ⟨.grammar,⟨3,27,1⟩,"duplicate hidden binder 'k'",some (⟨3,11,1⟩,"first declared here")⟩
+  (fun s => load s)
+
+private def inherited := "data Nat : Type where\ndata D (%0 k : Nat) : Type where\n  C : {%0 "
+#guard pair (inherited ++ "k : Nat} -> D k") (inherited ++ "l : Nat} -> D k")
+  ⟨.grammar,⟨3,11,1⟩,"duplicate hidden binder 'k'",some (⟨2,12,1⟩,"first declared here")⟩
+  (fun s => load s)
+
+#guard pair "n : Nat\nn = \\x -> x" "n : Nat\nn = Zero"
+  ⟨.typing,⟨2,6,1⟩,"expected Nat, found function binding 'x'",simpleSig⟩
+#guard pair "f : Bit -> Nat\nf b = \\x -> x" "f : Bit -> Nat\nf b = Zero"
+  ⟨.typing,⟨2,8,1⟩,"expected Nat, found function binding 'x'",simpleSig⟩
+
 end DiagnosticTests

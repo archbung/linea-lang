@@ -312,20 +312,30 @@ def Expr.visibility : Expr → List (Option String)
   | .pi _ x _ _ b hidden => (if hidden then x else none) :: b.visibility
   | _ => []
 
+-- Check the entire telescope even if the equation stops before a hidden
+-- binder. Inherited constructor parameters precede all written fields.
+def Expr.hiddenConflict (ty : Expr) (seen : List (String × Span) := []) : Option Diagnostic := do
+  let .pi site x _ _ rest hidden := ty | none
+  if hidden then
+    let some label := x | none
+    if let some prior := seen.lookup label then
+      return ⟨.grammar,site,s!"duplicate hidden binder '{label}'",some (prior,"first declared here")⟩
+    rest.hiddenConflict ((label,site) :: seen)
+  else rest.hiddenConflict seen
+
 private def equationBinders (signature : Expr) (xs : List Token) :
     Except Diagnostic (List Token) := do
   let mut ty := signature
   let mut rest := xs
   let mut out := []
-  let mut hidden := []
+  if let some issue := signature.hiddenConflict then throw issue
   for _ in signature.visibility do
     let .pi site x _ _ body implicitArg := ty | break
     ty := body
     if implicitArg then
       let some name := x | throw (problem site "a hidden binder needs a name")
-      if hidden.contains name || xs.any (fun t => t.text == name) then
+      if xs.any (fun t => t.text == name) then
         throw (problem site s!"hidden binder '{name}' conflicts with another equation binder")
-      hidden := name :: hidden
       out := Token.mk name site :: out
     else
       let t :: ts := rest | break
@@ -333,7 +343,12 @@ private def equationBinders (signature : Expr) (xs : List Token) :
       out := t :: out
   return out.reverse ++ rest
 
-private def definition (sigLine eqLine : Line) : Except Diagnostic Definition := do
+/-- Keep the boundary between equation parameters and written lambdas.
+The plain syntax API still exposes the folded definition. -/
+structure Equation extends Definition where
+  binderCount : Nat
+
+private def definition (sigLine eqLine : Line) : Except Diagnostic Equation := do
   let x :: ⟨":",_⟩ :: ts := sigLine | throw (problem (start sigLine) "expected a signature")
   unless surfaceName x.text do throw (problem x.site s!"expected a definition name, got '{x.text}'")
   if ts.isEmpty then throw (problem (after sigLine) "expected a type")
@@ -348,7 +363,7 @@ private def definition (sigLine eqLine : Line) : Except Diagnostic Definition :=
         s!"expected '=' in equation for '{x.text}'")
   if body.isEmpty then throw (problem (after eqLine) "expected an equation body")
   let binders ← equationBinders signature xs
-  return ⟨x, signature, binders.foldr (fun z b => .lam z none none b) (← equationBody body)⟩
+  return ⟨⟨x, signature, binders.foldr (fun z b => .lam z none none b) (← equationBody body)⟩, binders.length⟩
 
 private def groups (source : ByteArray) : Except Diagnostic (List Block) := do
   let mut blocks := []
@@ -360,13 +375,16 @@ private def groups (source : ByteArray) : Except Diagnostic (List Block) := do
   if blocks.isEmpty then throw (problem ⟨1,1,1⟩ "expected a definition")
   return blocks.reverse.map List.reverse
 
-private def pairs : List Block → Except Diagnostic (List Definition)
+private def pairs : List Block → Except Diagnostic (List Equation)
   | [] => pure []
   | [s] => .error (problem (start s.flatten) "missing equation")
   | s :: e :: rest => do return (← definition s.flatten e.flatten) :: (← pairs rest)
 
-def parseFileBytes (source : ByteArray) : Except Diagnostic (List Definition) := do
+def parseEquations (source : ByteArray) : Except Diagnostic (List Equation) := do
   pairs (← groups source)
+
+def parseFileBytes (source : ByteArray) : Except Diagnostic (List Definition) := do
+  return (← parseEquations source).map Equation.toDefinition
 
 def parseFile (source : String) := parseFileBytes source.toUTF8
 
@@ -432,7 +450,7 @@ structure Program where
 
 -- Run expressions follow all declarations and equations. Keep their tokens
 -- in the ordinary layout and comment pass so diagnostics use file positions.
-def parseSource (source : ByteArray) : Except Diagnostic Program := do
+def parseProgram (source : ByteArray) : Except Diagnostic (List DataDecl × List Equation × List Expr) := do
   let mut ds := []
   let blocks ← groups source
   for block in blocks do
@@ -453,5 +471,9 @@ def parseSource (source : ByteArray) : Except Diagnostic Program := do
     if ts.isEmpty then throw (problem (after row) "expected an expression after '#run'")
     runs := (← complete ts) :: runs
   return ⟨ds.reverse, defs, runs.reverse⟩
+
+def parseSource (source : ByteArray) : Except Diagnostic Program := do
+  let (decls,defs,runs) ← parseProgram source
+  return ⟨decls,defs.map Equation.toDefinition,runs⟩
 
 end Linea.Surface
