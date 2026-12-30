@@ -9,6 +9,29 @@ open Dispatch
 variable {d n k : Nat} {ds : Library d} {D : Family d} {Γ : Context (d+n)}
   {s : Subst (d+k) (d+n)} {x y A : Term (d+n)}
 
+/-- A recursive field consumes two method arguments. The child and its
+recursive answer leave exactly the method type for the remaining fields. -/
+private theorem Ready.supplyChild (w : Ready ds Γ) {t : Subst (d+k) (d+n)}
+    {F G c r P f : Term (d+n)} {q : Grade} {j : Index d D.index.isSome k}
+    {fs : Fields d D.index.isSome (k+1)}
+    (rel : Related ds s t) (families : Conv ds F G)
+    (child : Typed ds Γ x (j.applyTo F s)) (recs : RecursiveCall D ds Γ r F P)
+    (method : Typed ds Γ f (D.method G P c t (.child q j fs))) :
+    Typed ds Γ
+      (.app (D.fieldGrade q) (.app (D.childGrade q) f x) (.app D.scrut (j.applyTo r s) x))
+      (D.method (k := k+1) G P (.app q c x) (Slot.cons x t) fs) := by
+  rw [Family.method] at method
+  have expectingAnswer := w.apply method child (rel.index j families)
+  rw [Term.open_pi,Term.open_app,Term.instantiate_weaken,Term.open_var,
+    Term.subst_weaken] at expectingAnswer
+  have answer := recs (j.eval s) x (by rw [Index.eval_eq]; exact child)
+  rw [Index.eval_eq,Index.eval_eq] at answer
+  have remaining := w.apply expectingAnswer answer (.app _ (rel.index j (.refl P)) (.refl x))
+  rw [Term.instantiate_weaken] at remaining
+  change Typed ds Γ _ ((D.method (n := n+1) _ _ _ _ fs).instantiate x) at remaining
+  rw [Family.open_method] at remaining
+  exact remaining
+
 /-- First recover the result index from the constructor. Defer the method
 application until family injectivity reconciles the two parameter lists. -/
 theorem Ready.recover (w : Ready ds Γ) {F : Term (d+k)} {c : Term (d+n)}
@@ -41,16 +64,16 @@ theorem Ready.recover (w : Ready ds Γ) {F : Term (d+k)} {c : Term (d+n)}
       have H : Has ds Γ (applyArgs (.app _ c x) xs) := ⟨_,h⟩
       obtain ⟨X,next⟩ := pr.advance w H.head
       rw [Term.open_sub] at next
-      obtain ⟨i,e,cont⟩ := ih next h tail
+      obtain ⟨i,resultType,supplyTail⟩ := ih next h tail
       have wk : F.weaken.subst (Slot.cons x s) = F.subst s := by
         rw [Term.weaken,Term.subst_rename]; rfl
-      rw [wk] at e cont
-      refine ⟨i,e,?_⟩
+      rw [wk] at resultType supplyTail
+      refine ⟨i,resultType,?_⟩
       intro t G c' r P f rel eF ec recs hf
       rw [Family.method] at hf
       have M := w.apply hf X (rel.sub a)
       rw [Family.open_method] at M
-      exact cont (rel.push (.refl x)) eF (.app _ ec (.refl x)) recs M
+      exact supplyTail (rel.push (.refl x)) eF (.app _ ec (.refl x)) recs M
   | child q j fs ih =>
     cases xs with
     | nil => contradiction
@@ -61,22 +84,14 @@ theorem Ready.recover (w : Ready ds Γ) {F : Term (d+k)} {c : Term (d+n)}
       have H : Has ds Γ (applyArgs (.app _ c x) xs) := ⟨_,h⟩
       obtain ⟨X,next⟩ := pr.advance w H.head
       rw [Term.open_sub] at next
-      obtain ⟨i,e,cont⟩ := ih next h tail
+      obtain ⟨i,resultType,supplyTail⟩ := ih next h tail
       have wk : F.weaken.subst (Slot.cons x s) = F.subst s := by
         rw [Term.weaken,Term.subst_rename]; rfl
-      rw [wk] at e cont
-      refine ⟨i,e,?_⟩
+      rw [wk] at resultType supplyTail
+      refine ⟨i,resultType,?_⟩
       intro t G c' r P f rel eF ec recs hf
-      rw [Family.method] at hf
-      have M := w.apply hf X (rel.index j eF)
-      rw [Term.open_pi,Term.open_app,Term.instantiate_weaken,Term.open_var,Term.subst_weaken] at M
-      have U := recs (j.eval s) x (by rw [Index.eval_eq]; exact X)
-      rw [Index.eval_eq,Index.eval_eq] at U
-      have N := w.apply M U (.app _ (rel.index j (.refl P)) (.refl x))
-      rw [Term.instantiate_weaken] at N
-      change Typed ds Γ _ ((D.method (n := n+1) _ _ _ _ fs).instantiate x) at N
-      rw [Family.open_method] at N
-      exact cont (rel.push (.refl x)) eF (.app _ ec (.refl x)) recs N
+      have remaining := w.supplyChild rel eF X recs hf
+      exact supplyTail (rel.push (.refl x)) eF (.app _ ec (.refl x)) recs remaining
 
 /-- Root dispatch preserves the type in a ready context. Read the selected
 method from the eliminator, then use recover on the constructor. Only
@@ -98,6 +113,7 @@ theorem Ready.iota (w : Ready ds Γ) (h : Typed ds Γ x A) (e : step ds x = some
   have q : Fixed t := env_fixed _
   have psEq : D.params.values t = ps := D.params.back _ hp
   have qsEq : D.params.values s = qs := D.params.back _ hq
+  -- Invert the eliminator with its own parameters ps.
   have B : Has ds Γ (block D ps P ms) := Has.index (Has.fn ⟨_,h⟩)
   unfold block at B
   unfold Family.eliminatorType at elim
@@ -109,21 +125,25 @@ theorem Ready.iota (w : Ready ds Γ) (h : Typed ds Γ x A) (e : step ds x = some
   have selectedMethod := choose (fun a => a.key.level.val == c.key.level.val) hc pick
   rw [Family.result_eq] at base
   obtain ⟨scrutineeTyped,resultType⟩ := base.suffix w j h
+  -- Recover the constructor's index using qs before relating qs to ps.
   have constructorCall : Has ds Γ (applyArgs (many .zero c.key.term qs) xs) := ⟨_,scrutineeTyped⟩
   unfold Family.constructorType Family.constructorBody at cons
   have constructorType := D.params.principal w p cons (by rw [qsEq]; exact constructorCall.head)
   rw [qsEq] at constructorType
   obtain ⟨i,familyAgreement,supplyMethod⟩ := w.recover (D := D) constructorType scrutineeTyped ok
-  obtain ⟨parameters,indices⟩ := r.owner.inject w.load mem p q familyAgreement
-  have constructorAgreement := parameters.sub (D.head c.key)
+  obtain ⟨parameterAgreement,indexAgreement⟩ := r.owner.inject w.load mem p q familyAgreement
+  have constructorAgreement := parameterAgreement.sub (D.head c.key)
   rw [D.head_sub _ p,qsEq] at constructorAgreement
+  -- Agreement lets us reuse the eliminator at each child's index.
   have recursiveAnswers : RecursiveCall D ds Γ (block D ps P ms) ((D.head D.key).subst s) P :=
-    fun i _ hx => w.recurse i parameters (parameters.sub _) (r.owner.principal w mem p) base.ty hx
+    fun i _ hx => w.recurse i parameterAgreement (parameterAgreement.sub _)
+      (r.owner.principal w mem p) base.ty hx
   obtain ⟨_,supplied,motiveType⟩ :=
-    supplyMethod parameters (parameters.sub _) constructorAgreement recursiveAnswers selectedMethod
+    supplyMethod parameterAgreement (parameterAgreement.sub _) constructorAgreement
+      recursiveAnswers selectedMethod
   obtain ⟨_,targetSorted⟩ := h.regular w.valid
   have atScrutinee :=
-    (Conv.app _ (indices P) (.refl (applyArgs (many .zero c.key.term qs) xs))).trans resultType
+    (Conv.app _ (indexAgreement P) (.refl (applyArgs (many .zero c.key.term qs) xs))).trans resultType
   exact .conv supplied targetSorted (motiveType.trans atScrutinee)
 
 theorem HasType.steps (w : Ready ds Γ) (h : Typed ds Γ x A) (e : Steps ds x y) :
