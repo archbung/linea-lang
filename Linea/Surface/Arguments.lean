@@ -60,26 +60,26 @@ private def visible (a : Graded k) : Except Error (Item k) := do
   if a.placeholder then throw (failure .scope a.site "'_' cannot be used as an expression")
   return .given a
 
--- A label may skip hidden slots only. Never reorder a call or go back
--- to a slot that a previous argument has already passed.
+-- Emit one item per consumed binder. Labels can skip only hidden slots.
+-- A placeholder keeps its own site. An omission uses the call head.
 private def align (head : Span) (slots : List (Option String)) (args : List (Graded k)) :
     Except Error (List (Item k)) := do
-  let mut rest := args
-  let mut out := []
+  let mut remaining := args
+  let mut reversed := []
   for slot in slots do
-    match slot, rest with
+    match slot, remaining with
     | none, [] => break
-    | none, a :: tail =>
-      out := (← visible a) :: out
-      rest := tail
-    | some x, _ =>
-      if let a :: tail := rest then
-        if a.braced && (a.label.map Token.text).getD x == x then
-          out := (if a.placeholder then .infer a.site x else .given a) :: out
-          rest := tail
+    | none, arg :: tail =>
+      reversed := (← visible arg) :: reversed
+      remaining := tail
+    | some label, _ =>
+      if let arg :: tail := remaining then
+        if arg.braced && (arg.label.map Token.text).getD label == label then
+          reversed := (if arg.placeholder then .infer arg.site label else .given arg) :: reversed
+          remaining := tail
           continue
-      out := .infer head x :: out
-  return out.reverse ++ (← rest.mapM visible)
+      reversed := .infer head label :: reversed
+  return reversed.reverse ++ (← remaining.mapM visible)
 
 private structure Candidate (k : Nat) where
   value : Term k
@@ -122,30 +122,35 @@ private def inspect (env : Environment d) (site : Span) (pat : Term (d+k))
 -- Walk the *uninstantiated* telescope. Substitution or reduction here
 -- could accidentally turn a computed index into a matching variable.
 private def collect {k : Nat} (env : Environment d) (site : Span) (depth : Nat) (missing : List Nat)
-    (ty : Term (d+k)) (items : List (Item (d+n))) (expected : Option (Term (d+n))) :
+    (telescope : Term (d+k)) (items : List (Item (d+n))) (expected : Option (Term (d+n))) :
     Except Error (Hints (d+n) × List (Item (d+n))) := do
   match items with
   | [] =>
     let some target := expected | return ([],[])
-    let some (_,read) := inspect (n := n) env site ty depth missing none | return ([],[])
-    return (← read target,[])
+    let some (_,extract) := inspect (n := n) env site telescope depth missing none | return ([],[])
+    return (← extract target,[])
   | arg :: rest =>
-    let .pi q a b := ty | return ([],items)
-    let (later,tail) ← collect (k := k+1) env site (depth+1) missing b rest expected
-    let .given written := arg | return (later,arg :: tail)
-    let some (slots,read) := inspect (n := n) env written.site a depth missing (some written.site) | return (later,arg :: tail)
+    let .pi q domain codomain := telescope | return ([],items)
+    -- Visit the result first, then prepend input evidence in source order.
+    let (laterHints,laterItems) ←
+      collect (k := k+1) env site (depth+1) missing codomain rest expected
+    let .given written := arg | return (laterHints,arg :: laterItems)
+    let some (slots,extract) :=
+        inspect (n := n) env written.site domain depth missing (some written.site)
+      | return (laterHints,arg :: laterItems)
     match written.atGrade q none with
     | .error (.invalid problem) =>
       -- A lambda or nested call may still need an expected domain.
       -- Name resolution and grammar errors are independent of it.
       if problem.category = .typing then
-        return (slots.map (·,.error problem) ++ later,arg :: tail)
+        return (slots.map (·,.error problem) ++ laterHints,arg :: laterItems)
       throw (.invalid problem)
     | .error (.exhausted s) => throw (.exhausted s)
-    | .ok p =>
-      let hints ← read p.type
+    | .ok inferred =>
+      let hints ← extract inferred.type
       -- Reuse independently synthesized inputs during expansion.
-      return (hints ++ later, .given {written with read := fun _ => pure p, readLive := fun _ => pure p} :: tail)
+      let cached := {written with read := fun _ => pure inferred, readLive := fun _ => pure inferred}
+      return (hints ++ laterHints, .given cached :: laterItems)
 termination_by items.length
 
 -- Match the resolved constructor and the repeated endpoint in its type.
@@ -161,10 +166,12 @@ private def reflexivity (env : Environment d) (fn ty : Term (d+n)) : Bool := Id.
   return (env.library.resolve idKey).any (fun i => i.val == family.val) && a.val == 0 && t.val == 1 &&
     x.val == 0 && y.val == 0
 
-private def solution (env : Environment d) (site : Span) (name : String) (i : Nat)
+-- Candidates must agree. Insert the first in its original form.
+-- Report a speculative failure only when this slot has no candidate.
+private def solution (env : Environment d) (site : Span) (name : String) (position : Nat)
     (hints : Hints (d+n)) (reflHead : Option Span) (equation : Option (String × String)) : Except Error (Term (d+n)) := do
   let override := if name == "_" then "{value}" else "{" ++ name ++ " = value}"
-  let relevant := hints.filterMap fun (j,t) => if i == j then some t else none
+  let relevant := hints.filterMap fun (slot,evidence) => if position == slot then some evidence else none
   let candidates := relevant.filterMap Except.toOption
   let first :: more := candidates | do
     if let .error problem :: _ := relevant then throw (.invalid problem)
@@ -184,37 +191,40 @@ private def solution (env : Environment d) (site : Span) (name : String) (i : Na
         s!"{first.origin} ({showValue left}) and {other.origin} ({showValue right})"))
   return first.value
 
+/-- Align the whole call, collect evidence only for omitted slots, then
+instantiate left to right. Each step extends the source and Core trees together. -/
 def applyGraded (env : Environment d) (tok : Token) (fn ty : Term (d+n))
     (slots : List (Option String)) (args : List (Graded (d+n))) (expected : Option (Term (d+n)))
     (writtenGoal : Option (String × String) := none) :
     Except Error (Expansion (d+n)) := do
   let head := tok.site
   let items ← align head slots args
-  let missing := items.zipIdx.filterMap fun (item,i) => match item with
-    | .infer .. => some i
+  let missing := items.zipIdx.filterMap fun (item,position) => match item with
+    | .infer .. => some position
     | .given _ => none
-  let (hints,items) ← if missing.isEmpty then pure ([],items)
+  let (hints,prepared) ← if missing.isEmpty then pure ([],items)
     else collect env head 0 missing ty items expected
   let mut source := Expr.name tok
-  let mut t := fn
+  let mut applied := fn
   let mut result := ty
-  for (item,i) in items.zipIdx do
+  for (item,position) in prepared.zipIdx do
     let actual ← normal head env result
-    let .pi q a b := actual | do
+    let .pi q domain codomain := actual | do
       let found := showTerm (globalName env.library env.names) [] actual
       throw (failure .typing head s!"expected a function, found {found}")
-    let (v,src) ← match item with
+    let (argument,argumentSource) ← match item with
       | .given arg => do
-        let r ← arg.atGrade q (some a)
-        pure (r.term,r.source)
+        -- Retry any speculative typing failure with the instantiated domain.
+        let expanded ← arg.atGrade q (some domain)
+        pure (expanded.term,expanded.source)
       | .infer site name => do
         unless q == .zero do throw (failure .typing site "expected an erased binder")
-        let reflHead := if i == 1 && reflexivity env fn ty then some head else none
-        pure (← solution env site name i hints reflHead writtenGoal,Expr.omitted site)
-    source := .app source src
-    t := .app q t v
-    result := b.instantiate v
-  return ⟨t,result,source⟩
+        let reflHead := if position == 1 && reflexivity env fn ty then some head else none
+        pure (← solution env site name position hints reflHead writtenGoal,Expr.omitted site)
+    source := .app source argumentSource
+    applied := .app q applied argument
+    result := codomain.instantiate argument
+  return ⟨applied,result,source⟩
 
 def apply (env : Environment d) (tok : Token) (fn ty : Term (d+n))
     (slots : List (Option String)) (args : List (Written (d+n))) (expected : Option (Term (d+n))) :

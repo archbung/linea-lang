@@ -131,12 +131,14 @@ private def equationSides (goal : Option Expr) : Option (String × String) := do
   guard (head.text == "Id")
   return (← endpoint lhs, ← endpoint rhs)
 
-/-- Each pending application contributes one slot, even for an annotated
-binder. The result expectation is available after these slots are consumed. -/
+/-- A named head receives delayed callArgs in the caller's scope. For a
+direct lambda, pendingDomains has one slot per application, even when an
+annotation supplies the domain. Consume these slots before matching the
+remaining binders against the expected result type. -/
 private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     (e : Expr) (expected : Option (Term (d+n)))
-    (pending : List (Option (Term (d+n))))
-    (args : List (Arguments.Graded (d+n)) := []) (signature := false) (live := false)
+    (pendingDomains : List (Option (Term (d+n))))
+    (callArgs : List (Arguments.Graded (d+n)) := []) (signature := false) (live := false)
     (goal : Option Expr := none) (equationBinders := 0) :
     Except Error (Arguments.Expansion (d+n)) := do
   match e with
@@ -149,7 +151,7 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
   | .name tok =>
     let x := tok.text
     if let some ((fn,ty),slots) := ctx x then
-      return ← Arguments.applyGraded env tok fn ty slots args expected (equationSides goal)
+      return ← Arguments.applyGraded env tok fn ty slots callArgs expected (equationSides goal)
     if env.ambiguous.contains x then
       let candidates := env.names.filterMap fun (name,_) => do
         let [_,short] := (name.toUTF8.data.toList.map fun b => Char.ofNat b.toNat).splitOn '.'
@@ -171,7 +173,7 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     return ⟨.pi q a b, .univ (max i j), .pi site x q src rest hidden⟩
   | .lam tok written annotation body =>
     let x := tok.text
-    let (grade, hint, result) ← match pending, expected with
+    let (grade, domainHint, bodyExpected) ← match pendingDomains, expected with
       | [], some ty => do
         let expectedType ← normal tok.site env ty
         let .pi q a b := expectedType | do
@@ -179,21 +181,22 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
           let found := if equationBinders != 0 then s!"extra parameter '{x}'" else s!"function binding '{x}'"
           throw (failure .typing tok.site s!"expected {want}, found {found}")
         pure (some q, some a, some b)
-      | _, _ => pure (none, pending.head?.join, expected.map Term.weaken)
+      | _, _ => pure (none, pendingDomains.head?.join, expected.map Term.weaken)
     if let (some q, some r) := (written, grade) then
       unless q == r do throw (failure .typing tok.site s!"grade conflicts with signature for '{x}'")
-    let (a,domainSrc) ← match annotation, hint with
+    let (a,domainSrc) ← match annotation, domainHint with
       | some domain, _ => do
         let ⟨a,ta,src⟩ ← elaborate env ctx domain none []
         let _ ← sortLevel domain.site env ta
         pure (a,some src)
       | none, some a => pure (a,none)
       | none, none => throw (failure .typing tok.site s!"missing domain for '{x}'")
-    let bodyGoal := match pending,goal with
+    let bodyGoal := match pendingDomains,goal with
       | [],some (.pi _ _ _ _ result _) => some result
       | _,_ => none
-    let ⟨b,tb,bodySrc⟩ ← elaborate env (n := n+1) (extend ctx tok.binding a) body result
-      (pending.drop 1 |>.map (Option.map Term.weaken)) (live := live) (goal := bodyGoal) (equationBinders := equationBinders - 1)
+    let ⟨b,tb,bodySrc⟩ ← elaborate env (n := n+1) (extend ctx tok.binding a) body bodyExpected
+      (pendingDomains.drop 1 |>.map (Option.map Term.weaken)) (live := live)
+      (goal := bodyGoal) (equationBinders := equationBinders - 1)
     let some q := written <|> grade <|> demand env.library.signature (n := n) b
       | do
         -- An erased argument need not pay for its binders. Until the
@@ -216,37 +219,41 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
           let placeholder := match value with | .omitted _ => true | _ => false
           ⟨⟨value.site, false, none, placeholder, fun hint => elaborate env ctx value hint []⟩,
             fun hint => elaborate env ctx value hint [] (live := live)⟩
-      return ← elaborate env ctx f expected [] (actual :: args) (live := live) (goal := goal)
-    let supplied ← if needsDomain f 0 then do
+      return ← elaborate env ctx f expected [] (actual :: callArgs) (live := live) (goal := goal)
+    -- Only a missing domain requires reading the argument before the function.
+    let earlyArgument ← if needsDomain f 0 then do
         pure (some (← elaborate env ctx arg none []))
       else pure none
-    let ⟨fn,ty,fnSrc⟩ ← elaborate env ctx f expected (supplied.map Arguments.Expansion.type :: pending)
-      (live := live)
+    let ⟨fn,ty,fnSrc⟩ ← elaborate env ctx f expected
+      (earlyArgument.map Arguments.Expansion.type :: pendingDomains) (live := live)
     let actual ← normal f.site env ty
     let .pi q a b := actual | do
       let ty := showTerm (globalName env.library env.names) [] actual
       throw (failure .typing f.site s!"expected a function, found {ty}")
-    let ⟨v,_,argSrc⟩ ← match supplied with
+    let ⟨v,_,argSrc⟩ ← match earlyArgument with
       | some p => pure p
       | none => elaborate env ctx arg (some a) [] (live := live && q != .zero)
     return ⟨.app q fn v, b.instantiate v, .app fnSrc argSrc⟩
 termination_by structural e
 
+-- Elaboration proposes a pair. Explain only a definitive Core rejection,
+-- using the aligned source trees for both sides.
 private def verify (env : Environment d) (ctx : Scope d) (body : Expr)
     (signature : Option Expr) (equationBinders := 0) : Except Error (Checked env.library) := do
-  let expected ← signature.mapM fun s => do
+  let declared ← signature.mapM fun s => do
     if let some issue := s.hiddenConflict then throw (.invalid issue)
     let ⟨a,ta,src⟩ ← elaborate env (n := 0) ctx s none [] [] true
     let _ ← sortLevel s.site env (n := 0) ta
     pure (a,src)
-  let hint := expected.map Prod.fst
-  let ⟨t,inferred,src⟩ ← elaborate env (n := 0) ctx body hint [] (live := true) (goal := signature)
+  let expectedType := declared.map Prod.fst
+  let ⟨t,inferred,src⟩ ← elaborate env (n := 0) ctx body expectedType [] (live := true) (goal := signature)
     (equationBinders := equationBinders)
-  let a := hint.getD inferred
-  match Checker.tryCheck env.library env.fuel .empty t a Budget.empty with
+  let target := expectedType.getD inferred
+  match Checker.tryCheck env.library env.fuel .empty t target Budget.empty with
   | none => throw (.exhausted body.site)
-  | some (.isFalse _) => throw (.invalid (explain env.library env.names env.fuel src (expected.map Prod.snd) t a))
-  | some (.isTrue h) => return ⟨t,a,h,(signature.map Expr.visibility).getD []⟩
+  | some (.isFalse _) =>
+    throw (.invalid (explain env.library env.names env.fuel src (declared.map Prod.snd) t target))
+  | some (.isTrue h) => return ⟨t,target,h,(signature.map Expr.visibility).getD []⟩
 
 /-- Check one expression, optionally against a written signature. -/
 def check (env : Environment d) (source : String) (signature : Option String := none) :
