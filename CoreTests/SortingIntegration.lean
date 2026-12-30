@@ -192,14 +192,14 @@ theorem indexed (f : Nat → T n) (u : Nat → Budget n) (xs : Rows)
   obtain ⟨⟨⟨⟨⟨basic,laws⟩,inert⟩,scan⟩,bins⟩,perm⟩ := ok
   have input := c.inputChecked basic v ha f u xs pay
   have call := c.callChecked basic v ha f u xs pay
-  have load := Library.loaded call.1
+  have load := Library.loaded call.admitted
   have go := c.reducesPayloads laws load inert a f xs
-  have h := call.2.2.1
+  have callTyped := call.checks.typed
   have typed := fun z hz => (pay z hz).1
   have hi := c.numTyped basic v xs.length
-  have order := alg.scan.checked basic scan v ha f xs h go
-  have stable := c.stability alg.bins basic bins v ha f xs typed h go
-  obtain ⟨p,dst,hp⟩ := Code.permCertificate perm v ha f xs (ordered xs) typed (correct xs).2.1 h go
+  have order := alg.scan.checked basic scan v ha f xs callTyped go
+  have stable := c.stability alg.bins basic bins v ha f xs typed callTyped go
+  obtain ⟨p,dst,hp⟩ := Code.permCertificate perm v ha f xs (ordered xs) typed (correct xs).2.1 callTyped go
   have before := c.checkedBins alg.bins bins v ha hi input
   have after := c.checkedBins alg.bins bins v ha hi call
   have program := Joint.checked call
@@ -237,7 +237,10 @@ theorem complete (f : α → T n) (u : α → Budget n) (xs : List (Bool × α))
 
 end Algorithm
 
--- Exercise the same conjunction on the loaded file and generated library.
+/-! ## Regression checks and a three-row fixture
+
+These exercise the loader and a modified scan independently of the
+proof of Algorithm.complete. -/
 #guard (show Option Bool from do
   let s ← library.toOption
   let alg : Algorithm := ⟨← code s, ← scan s, ← closed s "bins"⟩
@@ -279,6 +282,11 @@ end Ties
 
 namespace Source
 
+/-! ## Discharge the finite premises for the quoted program
+
+SortingSource compares the quotation with the loaded file. The proof
+below uses kernel-checked laws from SortingTraces on the quotation. -/
+
 def algorithm : Algorithm := ⟨program,scanner,bins⟩
 
 theorem checked : algorithm.test table = true := by
@@ -289,14 +297,20 @@ theorem checked : algorithm.test table = true := by
   simp only [Algorithm.test,Bool.and_eq_true]
   exact ⟨⟨⟨⟨⟨basic,laws⟩,inert⟩,scanLaws⟩,binsLaws⟩,perm⟩
 
-/-- All finite premises discharged for the quoted source and prelude.
-Only payloads that actually occur need typing and payment. -/
+/-! ## The sorting guarantee -/
+
+/-- For every finite list of literal Boolean keys, the quoted call sorts,
+permutes and preserves ties. In a valid context, the payload type must
+live in universe zero. Only payloads present need typing and payment.
+Their terms may mention locals. See Algorithm.Specification and Result. -/
 theorem complete {l : Locals 51 n} {a : T n}
     (v : Valid table l) (ha : Typing table l a (.univ 0))
     (f : α → T n) (u : α → Budget n) (xs : List (Bool × α))
     (pay : ∀ z ∈ xs, Typing table l (f z.2) a ∧ Usage.Demand table.signature (f z.2) (u z.2)) :
     algorithm.Specification table l a f u xs :=
   algorithm.complete checked v ha f u xs pay
+
+/-! ## Applications and negative controls -/
 
 /-- Empty inputs require no inhabitant of the host payload type. -/
 theorem empty {l : Locals 51 n} {a : T n} (v : Valid table l) (ha : Typing table l a (.univ 0)) :

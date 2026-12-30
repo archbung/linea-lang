@@ -25,6 +25,8 @@ structure Code where
   cmp : T 0
   sort : T 0
 
+/-! ## Extract a concrete program from the surface file -/
+
 def closed (s : Linea.Surface.Source) (name : String) : Option (T 0) := do
   let e ← s.definitions.lookup name
   if h : s.size = 51 then return (h ▸ e.term : Term 51)
@@ -59,6 +61,8 @@ def record (a : T n) (b : Bool) (x : T n) :=
 def ins (a k xs x : T n) :=
   (Term.app .many (lift c.insert ·₀ c.row a) (lift c.cmp ·₀ a)) ·₀ k ·₁ xs ·₁ x
 def run (a k xs : T n) := lift c.sort ·₀ a ·₀ k ·₁ xs
+
+/-! ## Finite premises for any Code -/
 
 -- These are nine finite open equations. The two keys are literal.
 -- The type, length, two payloads and vector tail are unknown.
@@ -100,6 +104,8 @@ theorem sound {x y : T n} (h : test ds x y = true) : Conv ds x y := by
       exact @of_decide_eq_true (Conv ds x y) (Checker.compare ‹_› l r) h
     · contradiction
   · contradiction
+
+/-! ## From five locals to every literal key list -/
 
 private def images (a k x y t : T n) : Fin 5 → T n :=
   Fin.cases a (Fin.cases k (Fin.cases x (Fin.cases y (Fin.cases t Fin.elim0))))
@@ -178,8 +184,9 @@ private theorem insertion (ok : c.laws ds = true) (x : Row) (xs : Rows) :
     · rw [encode, pushLength]
       exact .app .one (.refl _) (ih y)
 
-/-- Conversion of the actual call for every finite word. The open
-equations alone carry the search bound. Payloads need not normalize. -/
+/-- Given the nine open laws, sorting converts to stable partition.
+The keys and vector shape are literal. The payload map p may supply
+open terms, with no termination or typing hypothesis. -/
 theorem computes (ok : c.laws ds = true) (xs : Rows) :
     Conv ds (c.run a (c.num xs.length) (c.encode a p xs))
       (c.encode a p (ordered xs)) := by
@@ -191,6 +198,11 @@ theorem computes (ok : c.laws ds = true) (xs : Rows) :
     refine .trans (.app .one (.app .one (.refl _) ih) (.refl _)) ?_
     rw [← insertOrdered, (correct xs).2.1.length_eq]
     exact c.insertion a p ok x (ordered xs)
+
+/-! ## From conversion to directed reduction
+
+For reduces, also require loading and inert constructor heads. First
+use variables for the payloads so the target cannot step. -/
 
 open Dispatch
 

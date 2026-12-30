@@ -7,6 +7,8 @@ open Linea.Core Checker Tests.Prelude
 local instance : BEq String := ⟨fun a b => decide (a = b)⟩
 local infixl:70 " ·₁ " => Term.app Grade.one
 
+/-! ## Open Core terms -/
+
 -- Fix the two prelude levels independently of the frontend.
 def bit : T n := .var (Slot.decl 8)
 def endo : T n := .pi .one bit (bit (n := n+1))
@@ -30,6 +32,8 @@ def late : T 4 :=
 
 def resumed : T 4 := choose ·₁ .var 2 ·₁ .var 1 ·₁ .var 3
 
+/-! ## Non-conversion in any loaded table of this size -/
+
 private theorem normal {ds : Library 51} {t : T 4}
     (h : (search ds t 1).map Subtype.val = some t) : Normal ds t := by
   obtain ⟨r, _, e⟩ := Option.map_eq_some_iff.mp h
@@ -40,10 +44,15 @@ and is stuck applying the selected operator. Neither can use ι. -/
 theorem beyondConversion {ds : Library 51} (ok : ds.load = true) : ¬ Conv ds direct late := by
   intro h
   have step : Step ds late resumed := .beta
-  have a : (search ds direct 1).map Subtype.val = some direct := by rfl'
-  have b : (search ds resumed 1).map Subtype.val = some resumed := by rfl'
-  have e := Checker.unique ok (normal a) (normal b) (h.trans (.red step))
-  exact (by decide : direct ≠ resumed) e
+  have directNormal : Normal ds direct := normal (by rfl')
+  have resumedNormal : Normal ds resumed := normal (by rfl')
+  have sameNormalForm := Checker.unique ok directNormal resumedNormal (h.trans (.red step))
+  exact (by decide : direct ≠ resumed) sameNormalForm
+
+/-! ## Source comparison and finite checks
+
+Match the two bodies above against the file. Check its separate proof
+by cases (`same`) and the failed attempt using reflexivity alone. -/
 
 def source : String := include_str "../examples/choice.linea"
 
