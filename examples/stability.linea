@@ -1,14 +1,15 @@
--- Stability for every vector. The test appends these definitions to sort.linea.
--- Put a row at the front of the bin for its key. This is the step of bins.
+-- sortStable preserves the payload order within each key, even on an unknown vector.
+-- Append this file to sort.linea and check with the prelude at 512 probes.
+-- Prepend the payload to the list for its key, just as bins does.
 push : (%0 A : Type) -> %1 Row A -> %1 Bins A -> Bins A
-push A p z =
+push A record buckets =
   Sigma.elim Bit (\_ -> A) (\_ -> Bins A)
     (\b x ->
       Sigma.elim (List A) (\_ -> List A) (\_ -> Bins A)
-        (\l r -> Bit.elim (\_ -> Bins A)
-          (Pack (List.Cons x l) r)
-          (Pack l (List.Cons x r)) b)
-        z) p
+        (\offPayloads onPayloads -> Bit.elim (\_ -> Bins A)
+          (Pack (List.Cons x offPayloads) onPayloads)
+          (Pack offPayloads (List.Cons x onPayloads)) b)
+        buckets) record
 
 pushBoth : (%0 A : Type) -> %1 Exchange A -> %1 Bins A -> Bins A
 pushBoth A pq z = Sigma.elim (Row A) (\_ -> Row A) (\_ -> Bins A)
@@ -45,12 +46,12 @@ commute A x y z =
                          (push A (row A On x) (push A (row A Off y) w)))
       (\l r -> Refl) z)
 
-
 -- Compare two rows above an arbitrary tail. Ties must retain their order.
 ExchangeLaw : (%0 A : Type) -> %0 Row A -> %0 Row A -> %0 Bins A -> Type
 ExchangeLaw A p q z =
   Id (Bins A) (pushBoth A (byBit A p q) z) (push A p (push A q z))
 
+-- Only On followed by Off needs commute. Swapping a tie would break the law.
 exchangeKeys : (%0 A : Type) -> (%0 b : Bit) -> (%0 x : A) ->
                (%0 c : Bit) -> (%0 y : A) -> (%0 z : Bins A) ->
                ExchangeLaw A (row A b x) (row A c y) z
@@ -73,7 +74,6 @@ exchangeLaw A p q z =
       (\b x -> Sigma.elim Bit (\_ -> A) (\r -> ExchangeLaw A (row A b x) r z)
         (\c y -> exchangeKeys A b x c y z) q) p)
 
-
 InsertLaw : (%0 A : Type) -> (%0 n : Nat) -> %0 Vec (Row A) n -> %0 Row A -> Type
 InsertLaw A n xs p =
   Id (Bins A) (bins A (Succ n) (insert (Row A) (byBit A) n xs p))
@@ -91,15 +91,14 @@ pairStep : (%0 A : Type) -> (%0 n : Nat) -> (%0 xs : Vec (Row A) n) ->
            %0 ((%0 p : Row A) -> InsertLaw A n xs p) -> (%0 pq : Exchange A) ->
            Id (Bins A) (bins A (Succ (Succ n)) (insertBoth A n xs pq))
                        (pushBoth A pq (bins A n xs))
-pairStep A n xs ih pq =
+pairStep A n xs insertTail pq =
   evidence (Bins A) (bins A (Succ (Succ n)) (insertBoth A n xs pq))
     (pushBoth A pq (bins A n xs))
     (Sigma.elim (Row A) (\_ -> Row A)
       (\w -> Id (Bins A) (bins A (Succ (Succ n)) (insertBoth A n xs w))
                          (pushBoth A w (bins A n xs)))
       (\lo hi -> pushEq A lo (bins A (Succ n) (insert (Row A) (byBit A) n xs hi))
-        (push A hi (bins A n xs)) (ih hi)) pq)
-
+        (push A hi (bins A n xs)) (insertTail hi)) pq)
 
 -- Generalize over the incoming row. The induction hypothesis must
 -- work for whichever row the comparison passes down to the tail.
@@ -110,22 +109,22 @@ insertLaw A n xs p =
     (push A p (bins A n xs))
     (Vec.elim (Row A) (\k ys -> (%0 r : Row A) -> InsertLaw A k ys r)
       (\r -> Refl)
-      (\k q ys ih r ->
+      (\k q ys insertTail r ->
         chain (Bins A) (bins A (Succ (Succ k)) (insertBoth A k ys (byBit A r q)))
           (pushBoth A (byBit A r q) (bins A k ys))
           (push A r (push A q (bins A k ys)))
-          (pairStep A k ys ih (byBit A r q))
+          (pairStep A k ys insertTail (byBit A r q))
           (exchangeLaw A r q (bins A k ys))) n xs p)
 
-
+-- First undo insertion in the bins, then use stability of the sorted tail.
 sortStable : (%0 A : Type) -> (%0 n : Nat) -> (%0 xs : Vec (Row A) n) ->
              Id (Bins A) (bins A n (sortBits A n xs)) (bins A n xs)
 sortStable A n xs =
   evidence (Bins A) (bins A n (sortBits A n xs)) (bins A n xs)
     (Vec.elim (Row A) (\k ys -> Id (Bins A) (bins A k (sortBits A k ys)) (bins A k ys))
       Refl
-      (\k p ys ih ->
+      (\k p ys stableTail ->
         chain (Bins A) (bins A (Succ k) (insert (Row A) (byBit A) k (sortBits A k ys) p))
           (push A p (bins A k (sortBits A k ys))) (push A p (bins A k ys))
           (insertLaw A k (sortBits A k ys) p)
-          (pushEq A p (bins A k (sortBits A k ys)) (bins A k ys) ih)) n xs)
+          (pushEq A p (bins A k (sortBits A k ys)) (bins A k ys) stableTail)) n xs)

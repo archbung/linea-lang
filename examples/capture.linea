@@ -1,2 +1,3 @@
 bad : %1 Nat -> Ur Nat
 bad x = MkUr x
+-- The wrapper allows repeated reads, but x is available only once.

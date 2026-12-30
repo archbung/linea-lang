@@ -5,6 +5,7 @@ Endo = %1 Bit -> Bit
 Order : Type
 Order = %1 Endo -> %1 Endo -> Endo
 
+-- Off feeds the result of g to f. On feeds the result of f to g.
 direct : %1 Bit -> %1 Endo -> %1 Endo -> %1 Bit -> Bit
 direct x f g b = Bit.elim (\_ -> Bit) (f (g x)) (g (f x)) b
 
@@ -17,9 +18,10 @@ passed x f g b =
 late : %1 Bit -> %1 Endo -> %1 Endo -> %1 Bit -> Bit
 late x f g b =
   (\compose -> compose f g x)
-    (Bit.elim (\_ -> Order) (\u v y -> u (v y)) (\u v y -> v (u y)) b)
+    (Bit.elim (\_ -> Order) (\outer inner input -> outer (inner input))
+      (\inner outer input -> outer (inner input)) b)
 
--- Only the bit is live in the proof.
+-- Only the bit is live. Split on it so both sides compute in each case.
 same : (%0 x : Bit) -> (%0 f : Endo) -> (%0 g : Endo) -> (%1 b : Bit) ->
        Id Bit (direct x f g b) (late x f g b)
 same x f g b =

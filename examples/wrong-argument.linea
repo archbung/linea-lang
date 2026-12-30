@@ -1,2 +1,3 @@
 bad : Nat
 bad = Succ On
+-- On is a bit. Succ needs a natural number.

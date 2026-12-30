@@ -1,8 +1,11 @@
+-- Start at x and take one successor step for each unit of y.
 add : %1 Nat -> %1 Nat -> Nat
 add x y = foldNat Nat x (\_ acc -> Succ acc) y
 
+-- A concrete sum checks the successor step.
 _ : Id Nat (add Zero (Succ Zero)) (Succ Zero)
 _ = Refl
 
+-- Folding over Zero returns the seed even when x is unknown.
 _ : (%0 x : Nat) -> Id Nat (add x Zero) x
 _ x = Refl

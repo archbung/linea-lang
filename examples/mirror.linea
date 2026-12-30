@@ -1,6 +1,7 @@
+-- At a fork, swap the two recursive answers. The original children are erased.
 mirror : (%0 A : Type) -> (%0 k : Nat) -> %1 Tree A k -> Tree A k
 mirror A = Tree.elim A (\n _ -> Tree A n) (Tip {A})
-  (\n _ l _ r -> Fork n r l)
+  (\n _ mirroredLeft _ mirroredRight -> Fork n mirroredRight mirroredLeft)
 
 -- Involution alone would also hold for the identity function.
 _ : (%0 A : Type) -> (%0 n : Nat) -> (%0 x : A) ->
@@ -29,7 +30,8 @@ forkEq A n u v x h y g =
 twice : (%0 A : Type) -> (%0 k : Nat) -> %1 Tree A k -> Tree A k
 twice A k t = mirror A k (mirror A k t)
 
--- The induction is an erased argument. Transport reflexivity along it.
+-- Two swaps restore the child order. Apply each child's proof on its side.
+-- Passing the induction to Id.elim0 erases its use of the tree.
 involution : (%0 A : Type) -> (%0 k : Nat) -> (%0 t : Tree A k) ->
              Id (Tree A k) (twice A k t) t
 involution A k t =
@@ -38,7 +40,8 @@ involution A k t =
     Refl t
     (Tree.elim A (\n s -> Id (Tree A n) (twice A n s) s)
       (\n x -> Refl)
-      (\n x h y g -> forkEq A n (twice A n x) (twice A n y) x h y g)
+      (\n left leftProof right rightProof ->
+        forkEq A n (twice A n left) (twice A n right) left leftProof right rightProof)
       k t)
 
 -- Consume t once and return a tree with evidence that it mirrors back to t.

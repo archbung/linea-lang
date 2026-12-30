@@ -1,2 +1,3 @@
 f : %1 Nat -> Nat
 f = \_ -> _
+-- An anonymous binder introduces no name for the body to reference.

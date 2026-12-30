@@ -2,3 +2,4 @@ data Empty : Type where
 
 bad : Type
 bad = Empty.elim0
+-- This eliminator needs one fieldless constructor. Empty has none.

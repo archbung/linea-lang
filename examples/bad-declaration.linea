@@ -1,3 +1,4 @@
 data Coin : Type where
   Heads : Coin
   Heads : Coin
+-- Each constructor name must be unique within Coin.
