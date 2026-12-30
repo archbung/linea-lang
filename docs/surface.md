@@ -295,6 +295,8 @@ the written operands independently of the supplied proof.
 
 ## Read a diagnostic
 
+Look up [common failures and working repairs](diagnostics.md) by question.
+
 Run `lake exe surface --prelude examples/capture.linea`. This client
 passes a linear input to a constructor whose field can be reused.
 

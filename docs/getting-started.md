@@ -48,6 +48,7 @@ first.linea:1:8: note signature declared here
 Restore `next x = Succ x` and check again. If you intended a constant
 function instead, change the signature to `next : Nat -> Nat`. A plain
 arrow allows the function to ignore its argument.
+See [common diagnostics and repairs](diagnostics.md) for more examples.
 
 ## Evaluate a number
 
