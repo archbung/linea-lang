@@ -1,5 +1,11 @@
 # Linea documentation
 
+## Get started
+
+[Check your first function](getting-started.md#check-a-first-file), fix an
+unused input and [run a calculation](getting-started.md#evaluate-a-number).
+Start at the [installation steps](getting-started.md) if you need the tools.
+
 ## Write and check a program
 
 | Guide | What you can do |
@@ -9,6 +15,22 @@
 | [Surface syntax](surface.md) | Look up binders, [hidden arguments](surface.md#hidden-arguments), declarations, [experimental cases](surface.md#experimental-constructor-notation) and [diagnostics](surface.md#read-a-diagnostic). |
 | [Standard library](standard-library.md) | Try [addition](standard-library.md#fold-a-natural-number), [choice](standard-library.md#prove-two-linear-programs-equal), [mirror](standard-library.md#return-a-mirrored-tree-with-a-proof) and [sorting](standard-library.md#sort-records-without-losing-ties). |
 | [Explicit Core](explicit-core.md) | Check and evaluate a closed term, set limits and interpret exit codes. |
+
+## Key results
+
+- [What survives evaluation?](metatheory.md) Explore why types and usage
+  allowances survive each step and when evaluation must end.
+- [What does erased code read?](runtime.md) Compare the checked program
+  with two ways of running it.
+- [What can I prove in Linea?](standard-library.md) See two ways to
+  compose functions, a tree mirrored twice and a sort that respects ties.
+
+## Contribute
+
+[Run the checks](../CONTRIBUTING.md#run-and-verify) and follow the
+[pull request guide](../CONTRIBUTING.md#prepare-a-pull-request).
+For a language change, compare the [syntax](surface.md) with a
+[working example](getting-started.md). For a proof, start below.
 
 ## Implementation and proofs
 
