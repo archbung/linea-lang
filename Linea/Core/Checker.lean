@@ -78,18 +78,26 @@ the proposed type or the term itself falsifies the request. -/
 def Judgment (ds : Library d) (l : Locals d n) (t a : Term (d+n)) (u : Budget n) :=
   ds.admit = true ∧ Checks ds.signature (Conv ds) l t a u
 
+namespace Judgment
+variable {t a : Term (d+n)} {u : Budget n}
+
+theorem admitted (h : Judgment ds l t a u) : ds.admit = true := h.1
+theorem checks (h : Judgment ds l t a u) : Checks ds.signature (Conv ds) l t a u := h.2
+
+end Judgment
+
 private def quantitative (m : Method ds M) (ok : ds.admit = true) (l : Locals d n)
     (t a : Term (d+n)) (u : Budget n) : M (Decidable (Judgment ds l t a u)) := do
   have load := Library.loaded ok
   match ← validate m load l with
-  | .isFalse e => return .isFalse fun h => e h.2.1
+  | .isFalse e => return .isFalse fun h => e h.checks.valid
   | .isTrue v =>
     match ← checkType m load v t a with
-    | .isFalse e => return .isFalse fun h => e h.2.2.1
+    | .isFalse e => return .isFalse fun h => e h.checks.typed
     | .isTrue h =>
       if k : Usage.check ds.signature t u then
         return .isTrue ⟨ok,v,h,(Usage.check_iff ..).mp k⟩
-      else return .isFalse fun p => k ((Usage.check_iff ..).mpr p.2.2.2)
+      else return .isFalse fun p => k ((Usage.check_iff ..).mpr p.checks.usage)
 
 /-- Equality at a supplied common type, with no quantitative obligation. -/
 def EqualAt (ds : Library d) (l : Locals d n) (x y a : Term (d+n)) :=

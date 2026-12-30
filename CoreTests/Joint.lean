@@ -12,6 +12,13 @@ open Linea.Core Checker Tests.Prelude
 open SemanticTests.Observations.Prelude (table admitted globalAt)
 local instance : BEq String := ⟨fun a b => decide (a = b)⟩
 
+-- Existing clients can still unpack a judgment as the original conjunction.
+example {d n : Nat} {ds : Library d} {l : Locals d n} {t a : Term (d+n)} {u : Budget n} :
+    Judgment ds l t a u ↔
+      ds.admit = true ∧ l.Valid ds.signature (Conv ds) ∧
+      HasType d (Conv ds) (l.context ds.signature) t a ∧ Usage.Demand ds.signature t u :=
+  Iff.rfl
+
 def entry (s : Linea.Surface.Source) (name : String) : Option (Term 51 × Term 51) := do
   let e ← s.definitions.lookup name
   if h : s.size = 51 then return (h ▸ e.term, h ▸ e.type)
