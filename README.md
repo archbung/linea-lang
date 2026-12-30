@@ -1118,7 +1118,8 @@ the five commands separately so changes in test cost are visible.
 Pull request checks can start with compiled modules, native libraries
 and Lake traces from a successful clean push to `master` at the exact
 base revision. Lake checks the declared inputs and rebuilds affected
-targets. All five commands still run. Missing artifacts, a removed
+targets. Files embedded by `include_str` use byte traces so changes to
+line endings also trigger a rebuild. All five commands still run. Missing artifacts, a removed
 Lean module or a change to the workflow, toolchain or package configuration
 give a cold build. Only a push to `master` publishes a build, kept for
 seven days. The audit inspects compiled declarations. Reusing a module

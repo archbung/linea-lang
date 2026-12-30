@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
       - name: Identify build inputs
-        run: echo "BUILD_NAME=lake-ubuntu24-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lake-manifest.json', '.github/workflows/lean.yml') }}" >> "$GITHUB_ENV"
+        run: echo "BUILD_NAME=lake-ubuntu24-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.toml', 'lakefile.lean', 'lake-manifest.json', '.github/workflows/lean.yml') }}" >> "$GITHUB_ENV"
       - name: Restore a compatible master build
         if: github.event_name == 'pull_request'
         env:
