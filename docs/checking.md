@@ -13,6 +13,9 @@ Consider substituting a free variable for the parameter of a function
 that returns a lambda. The free variable has index zero outside the
 lambda. Inside it, the same variable needs index one.
 
+This complete Lean example checks the new index with `#guard`.
+[Run it with Lake](../CONTRIBUTING.md#maintain-a-guide).
+
 ```lean
 import Linea.Core
 open Linea.Core

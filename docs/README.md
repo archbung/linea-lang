@@ -36,6 +36,7 @@ Start at the [installation steps](getting-started.md) if you need the tools.
 [Trace a first program](architecture.md) through parsing, checking and evaluation.
 [Run the checks](../CONTRIBUTING.md#run-and-verify) and follow the
 [pull request guide](../CONTRIBUTING.md#prepare-a-pull-request).
+Use the [guide checklist](../CONTRIBUTING.md#maintain-a-guide) when editing docs.
 For a language change, compare the [syntax](surface.md) with a
 [working example](getting-started.md). For a proof, start below.
 
