@@ -2,6 +2,57 @@
 
 [All guides](README.md)
 
+## Follow a single choice
+
+Imagine `x` is a natural number you must use exactly once. Consider
+`Bit.elim (\_ -> Nat) x (Succ x) Off`. The result is `x`.
+Why can we still use the answer as promised?
+
+- **Typing.** Both branches produce natural numbers. Dispatch selects
+  the first method. In a dependent case the result type can mention
+  the selected constructor, so we also need to show the method's type
+  agrees with the promised result after computation.
+- **Usage.** Core can simplify either branch before dispatch.
+  Dispatch keeps only one. Both spend `x` once, so either
+  can use the same allowance of one. Replacing the second arm by
+  `Zero` would fail this static test even with a known `Off` tag.
+  Choosing a branch keeps the original allowance valid.
+- **Substitution.** Replace `x` by `Succ y`. Its cost is one use of
+  `y`, so a single use of `x` now costs one use of `y`. In general
+  each replacement has a row of costs, one per new local. Multiply
+  each row by the original allowance and add the rows. Two separate
+  single uses mapped to the same `y` require unrestricted use.
+  Types must be substituted too, even for erased inputs.
+
+Type and budget survive one step. Repeating this argument covers any
+finite path. Even a loop can pass that test at every step. See the
+[loaded counterexample](declarations.md#why-loading-alone-isnt-enough).
+
+## Why order does not change a comparison
+
+Imagine two ways to reduce `(\x -> Succ x) ((\y -> y) Zero)` with
+linear inputs. Reducing the inner call first gives `(\x -> Succ x) Zero`.
+Substituting the outer argument first gives `Succ ((\y -> y) Zero)`.
+Both reach `Succ Zero`. This matters inside a type too. A vector length
+can be written as either intermediate expression.
+
+Confluence generalizes the join to every pair of finite paths in a
+loaded library. Once neither side can step, the only possible common
+answer is both sides themselves. Strong normalization guarantees that
+reduction ends. Knowing the answer has a constructor at its head needs
+more information, including a closed term typed at a declared family.
+An unknown variable can already be fully reduced.
+
+## Proof dependencies
+
+| Start with | Follow the argument |
+| --- | --- |
+| Loading | [Par.diamond, confluence and Conv.join](../Linea/Core/Confluence.lean) join competing reductions and relate conversion to forward paths. |
+| A checked term and loading | [HasType.steps](../Linea/Core/Preservation.lean) and [Demand.steps](../Linea/Core/UsagePreservation.lean) combine in [Checks.preserve](../Linea/Core/Preservation.lean). [Checks.subst](../Linea/Core/Quantitative.lean) transports both obligations across contexts. |
+| Admission | [elimComp](../Linea/Core/Normalization/Eliminators.lean) handles eliminators. [entryAction and allSlots](../Linea/Core/Normalization/Declarations.lean) establish computability of the declaration table. |
+| Valid locals and static typing in that table | [realize and fundamental](../Linea/Core/Normalization/Candidates.lean) give the argument behind [Library.normalizeBoth](../Linea/Core/Normalization.lean). |
+| Closed data in an admitted library | [Library.closedData](../Linea/Core/TotalEvaluation.lean) combines termination, constructor evidence and uniqueness. |
+
 ## What survives computation?
 
 [Checks.preserve](../Linea/Core/Preservation.lean) keeps the original expected
@@ -73,6 +124,20 @@ normalization of a statically typed term and its type in any valid open
 context. It covers every compatible β and generated ι step, including
 steps in annotations, binder bodies and erased arguments. No payment
 or closedness hypothesis enters the theorem. The [loaded negative family](declarations.md) explains why the theorem takes admission.
+
+Why prove something stronger than termination? In raw syntax the
+function that applies its argument to itself has no step inside it.
+So does a second copy. Apply one copy to the other and a single
+substitution recreates the same call. Knowing that each part terminates
+leaves the application case of a typing proof unfinished.
+
+Call a function **computable** when it terminates and sends every
+computable input to a computable result at the promised type, even
+after moving to a larger local context. This gives the application
+case directly. For a lambda, assume an arbitrary such input and use
+the proof for the body with that input substituted. For data, the
+argument must cover the children of each constructor we could reach.
+That is what lets a recursive method use an answer for a child.
 
 The proof uses three inductions.
 
