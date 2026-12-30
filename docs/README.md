@@ -18,6 +18,8 @@ Start at the [installation steps](getting-started.md) if you need the tools.
 
 ## Key results
 
+[Browse the results catalogue](results.md) for claims, assumptions, limits and evidence.
+
 - [What survives evaluation?](metatheory.md) Explore why types and usage
   allowances survive each step and when evaluation must end.
 - [What does erased code read?](runtime.md) Compare the checked program
