@@ -1,0 +1,99 @@
+-- A pure handler for a single decision. Each run below is independent.
+-- These five family declarations are from Prelude.linea.
+data Bit : Type where
+  Off : Bit
+  On : Bit
+
+data Nat : Type where
+  Zero : Nat
+  Succ : %1 Nat -> Nat
+
+data Sigma (%0 A : Type) (%0 B : %0 A -> Type) : Type where
+  Pack : (%1 x : A) -> %1 B x -> Sigma A B
+
+data Id (%0 A : Type) (%0 x : A) : %0 A -> Type where
+  Refl : Id A x x
+
+data Vec (%0 A : Type) : %0 Nat -> Type where
+  Nil : Vec A Zero
+  Cons : (%0 n : Nat) -> %1 A -> %1 Vec A n -> Vec A (Succ n)
+
+-- The caller selects one outcome for this request.
+data Decision (%0 i : Nat) (%0 n : Nat) : Type where
+  Ready : %1 Vec Bit n -> Decision i n
+  Stop : Decision i n
+
+-- Keep a live tag as well as its static relation to the request.
+data Reply (%0 i : Nat) (%0 n : Nat) : Type where
+  Done : (%1 j : Nat) -> %1 Id Nat i j -> %1 Vec Bit n -> Reply i n
+  Cancelled : (%1 j : Nat) -> %1 Id Nat i j -> Reply i n
+
+Bits : Type
+Bits = Sigma Bit (\_ -> Bit)
+
+pair : %1 Bit -> %1 Bit -> Bits
+pair x y = Pack Bit (\_ -> Bit) x y
+
+route : %1 Bits -> Bits
+route p = Sigma.elim Bit (\_ -> Bit) (\_ -> Bits) (\x y -> pair y x) p
+
+exchange : (%0 x : Bit) -> (%0 y : Bit) ->
+           Id Bits (route (pair x y)) (pair y x)
+exchange x y = Refl Bits (pair y x)
+
+handle : (i : Nat) -> (%0 n : Nat) -> %1 Decision i n -> Reply i n
+handle i n d = Decision.elim i n (\_ -> Reply i n)
+  (\xs -> Done i n i (Refl Nat i) xs)
+  (Cancelled i n i (Refl Nat i)) d
+
+success : (%0 i : Nat) -> (%0 n : Nat) -> (%0 xs : Vec Bit n) ->
+          Id (Reply i n) (handle i n (Ready i n xs)) (Done i n i (Refl Nat i) xs)
+success i n xs = Refl (Reply i n) (Done i n i (Refl Nat i) xs)
+
+cancel : (%0 i : Nat) -> (%0 n : Nat) ->
+         Id (Reply i n) (handle i n (Stop i n)) (Cancelled i n i (Refl Nat i))
+cancel i n = Refl (Reply i n) (Cancelled i n i (Refl Nat i))
+
+a : Nat
+a = Zero
+
+b : Nat
+b = Succ Zero
+
+two : Nat
+two = Succ (Succ Zero)
+
+blockA : Vec Bit two
+blockA = Cons Bit (Succ Zero) Off (Cons Bit Zero On (Nil Bit))
+
+blockB : Vec Bit two
+blockB = Cons Bit (Succ Zero) On (Cons Bit Zero Off (Nil Bit))
+
+answerB : Reply b two
+answerB = handle b two (Ready b two blockB)
+
+answerA : Reply a two
+answerA = handle a two (Ready a two blockA)
+
+cancelA : Reply a two
+cancelA = handle a two (Stop a two)
+
+-- Closed expectations are equations, with no driver or network.
+_ : Id Bits (route (pair Off On)) (pair On Off)
+_ = Refl Bits (pair On Off)
+
+_ : Id (Reply b two) answerB (Done b two b (Refl Nat b) blockB)
+_ = Refl (Reply b two) (Done b two b (Refl Nat b) blockB)
+
+_ : Id (Reply a two) answerA (Done a two a (Refl Nat a) blockA)
+_ = Refl (Reply a two) (Done a two a (Refl Nat a) blockA)
+
+_ : Id (Reply a two) cancelA (Cancelled a two a (Refl Nat a))
+_ = Refl (Reply a two) (Cancelled a two a (Refl Nat a))
+
+-- Replacing answerA's body with answerB fails at the request ID.
+-- Wrapping blockB in Ready a two would instead fail the equation above.
+#run route (pair Off On)
+#run answerB
+#run answerA
+#run cancelA

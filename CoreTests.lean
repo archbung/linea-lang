@@ -1,3 +1,4 @@
+import CoreTests.Run
 import CoreTests.RuntimeExecution
 import CoreTests.Reads
 import CoreTests.Transport

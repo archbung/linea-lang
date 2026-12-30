@@ -61,7 +61,7 @@ private def failsEquation (before after : String) (index : Nat) : Bool := Id.run
   let bytes := change before.toUTF8.data.toList after.toUTF8.data.toList
     Linea.Library.source.toUTF8.data.toList
   let source := ByteArray.mk bytes.toArray
-  let .ok (_,defs) := parseSource source | return false
+  let .ok ⟨_,defs,_⟩ := parseSource source | return false
   let _ :: zero :: succ :: _ := defs.dropWhile (fun d => d.name.text != "foldNat") | return false
   let some eqn := [zero,succ][index]? | return false
   let .error (.invalid d) := loadBytes source | return false

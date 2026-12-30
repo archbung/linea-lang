@@ -101,7 +101,46 @@ sorted = sortBits Nat (Succ (Succ (Succ Zero)))
       (singleton (Row Nat) (Pack Bit (\\_ -> Nat) Off (Succ (Succ Zero))))))
 "
 
+-- Compare the actual file and additional calls with independently written
+-- constructor results. A bad final command must suppress all prior output.
+private def server : IO Unit := do
+  let path := "examples/server.linea"
+  let pair := "Pack Bit (\\(%0 #1 : Bit) -> Bit) "
+  let checked := "admitted Bit\nadmitted Nat\nadmitted Sigma\nadmitted Id\nadmitted Vec\n" ++
+    "admitted Decision\nadmitted Reply\nchecked Bits\nchecked pair\nchecked route\n" ++
+    "checked exchange\nchecked handle\nchecked success\nchecked cancel\nchecked a\n" ++
+    "checked b\nchecked two\nchecked blockA\nchecked blockB\nchecked answerB\n" ++
+    "checked answerA\nchecked cancelA\n"
+  let expected := checked ++ pair ++ "On Off\n" ++
+    "Done (Succ Zero) (Succ (Succ Zero)) (Succ Zero) (Refl Nat (Succ Zero)) " ++
+    "(Cons Bit (Succ Zero) On (Cons Bit Zero Off (Nil Bit)))\n" ++
+    "Done Zero (Succ (Succ Zero)) Zero (Refl Nat Zero) " ++
+    "(Cons Bit (Succ Zero) Off (Cons Bit Zero On (Nil Bit)))\n" ++
+    "Cancelled Zero (Succ (Succ Zero)) Zero (Refl Nat Zero)\n"
+  check #[path] 0 expected "" "surface"
+  let src ← IO.FS.readBinFile path
+  let more := ".lake/build/server.linea"
+  IO.FS.writeBinFile more (src ++ ("#run route (pair Off Off)\n#run route (pair On Off)\n" ++
+    "#run route (pair On On)\n#run handle a Zero (Ready a Zero (Nil Bit))\n" ++
+    "#run handle a Zero (Stop a Zero)\n").toUTF8)
+  check #[more] 0 (expected ++ pair ++ "Off Off\n" ++ pair ++ "Off On\n" ++ pair ++ "On On\n" ++
+    "Done Zero Zero Zero (Refl Nat Zero) (Nil Bit)\nCancelled Zero Zero Zero (Refl Nat Zero)\n")
+    "" "surface"
+  -- Count LF bytes directly to avoid the UInt8 equality instance in splitOn.
+  let line := src.data.toList.foldl (fun n b => if b.toNat == 10 then n+1 else n) 1
+  IO.FS.writeBinFile more (src ++ "#run handle a two (Ready b two blockB)\n".toUTF8)
+  check #[more] 1 "" (s!"{more}:{line}:20: error[type] expected Decision Zero (Succ (Succ Zero)), " ++
+    "found Decision (Succ Zero) (Succ (Succ Zero))\n" ++
+    "  | #run handle a two (Ready b two blockB)\n  |                    ^^^^^\n") "surface"
+  IO.FS.writeBinFile more (src ++ "#run handle a two (Ready a two (Nil Bit))\n".toUTF8)
+  check #[more] 1 "" (s!"{more}:{line}:33: error[type] expected Vec Bit (Succ (Succ Zero)), " ++
+    "found Vec Bit Zero\n  | #run handle a two (Ready a two (Nil Bit))\n" ++
+    "  |                                 ^^^\n") "surface"
+  IO.FS.writeFile more "next : %1 Nat -> Nat\nnext x = Succ x\n#run next Zero\n"
+  check #["--prelude",more] 0 "checked next\nSucc Zero\n" "" "surface"
+
 def main : IO Unit := do
+  server
   check #[] 0 "shared: true\nmissing: false\n" ""
   check #["shared"] 0 "accepted\n" ""
   check #["missing"] 1 "rejected\n" ""

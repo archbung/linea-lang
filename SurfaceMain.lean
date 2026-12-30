@@ -18,6 +18,7 @@ def main (args : List String) : IO UInt32 := do
     unless preludeMode do
       for name in result.families do IO.println s!"admitted {name}"
     for (name, _) in result.definitions do IO.println s!"checked {name}"
+    for value in result.results do IO.println value
     return 0
   | .error err =>
     let stderr ← IO.getStderr

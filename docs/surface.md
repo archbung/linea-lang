@@ -128,8 +128,9 @@ also has `F.elim0`. See the [tests](../CoreTests/Data.lean).
 Without `--prelude`, the CLI starts with an empty table. [`Surface.loadBytes`](../Linea/Surface.lean)
 admits the complete table and checks signed definitions in order. Earlier
 definitions expand to checked closed terms. Use `Source.checkBytes` for
-further signed clients. There are no imports, patterns, recursive equations
-or evaluator in this fragment. Use [`Surface.check` or `Surface.checkFile`](../Linea/Surface.lean)
+further signed clients or `Source.client` for a file with run commands.
+There are no imports, patterns or recursive equations in this fragment.
+Use [`Surface.check` or `Surface.checkFile`](../Linea/Surface.lean)
 with a library and a source name table for declared constants. The
 [tests](../CoreTests/Surface.lean) supply Nat and check the exact elaboration
 of `(\x -> x) Zero`. Fuel bounds each normalization search. Exit status
@@ -140,6 +141,36 @@ for the generated term and type. `demand_attained` and `demand_le`
 establish attainability and minimality for a fixed scanned body.
 The correspondence between source and generated terms is tested.
 Completeness of inference remains open.
+
+## Run a closed expression
+
+Append `#run` commands after all equations. Start each one in column one
+and indent any continuation. Each expression needs a type the checker
+can infer from this file and the optional prelude. For example, add
+`#run add (Succ Zero) (Succ Zero)` to a copy of
+[fold-nat.linea](../examples/fold-nat.linea) and check it with `--prelude`.
+The last line of output will be `Succ (Succ Zero)`.
+
+The command checks the entire file before printing any results. Even a
+bad final expression suppresses earlier output. After checking, `Source.results`
+uses [`Checker.evaluateTotal`](../Linea/Core/TotalEvaluation.lean) on each
+checked expression in order. It prints full source normal forms, including
+type arguments and proofs. Each evaluation is pure. A failed search during
+elaboration or checking can still report exhaustion.
+
+[server.linea](../examples/server.linea) contains an exchange law, a finite
+request handler, proofs for both branches and four calls. Run it with
+`lake exe surface examples/server.linea`. The first pair ends in `On Off`.
+The next two results start with `Done` and carry distinct request IDs.
+The last starts with `Cancelled`. These are separate calls. The caller
+selects each decision. Checking its ID and vector length leaves the
+origin of the selected data to the caller.
+
+Try replacing `pair y x` with `pair x y` in `route` alone. Both bodies
+use each bit once. The exchange proof fails for the changed program.
+If the proof also changes to demand the new order, both can pass. The
+[order tests](../CoreTests/Run.lean) compare the generated slots against
+the written operands independently of the supplied proof.
 
 ## Read a diagnostic
 

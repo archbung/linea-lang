@@ -162,8 +162,9 @@ def check (env : Environment d) (source : String) (signature : Option String := 
   let ty ← (signature.mapM parse).mapError Error.invalid
   verify env (initial env) body ty
 
-private def checkDefinitions (env : Environment d) (prior : List (String × Checked env.library))
-    (defs : List Definition) : Except Error (List (String × Checked env.library)) := do
+private def checkProgram (env : Environment d) (prior : List (String × Checked env.library))
+    (defs : List Definition) (runs : List Expr) :
+    Except Error (List (String × Checked env.library) × List (Checked env.library)) := do
   let mut ctx := initial env
   for (name,c) in prior do
     let prev := ctx
@@ -182,7 +183,13 @@ private def checkDefinitions (env : Environment d) (prior : List (String × Chec
     entries := (name, checked) :: entries
     let prev := ctx
     ctx := fun x => if x == name then some (checked.term,checked.type) else prev x
-  return entries.reverse
+  let values ← runs.mapM fun e => verify env ctx e none
+  return (entries.reverse,values)
+
+/-- A definition-only client never executes commands. -/
+private def checkDefinitions (env : Environment d) (prior : List (String × Checked env.library))
+    (defs : List Definition) : Except Error (List (String × Checked env.library)) :=
+  Prod.fst <$> checkProgram env prior defs []
 
 /-- Check every signed equation in order. Only named definitions are
 returned and available for expansion in later equations. -/
@@ -200,6 +207,12 @@ structure Source where
   admitted : env.library.admit = true
   families : List String
   definitions : List (String × Checked env.library)
+  runs : List (Checked env.library)
+
+/-- A run result is the complete source normal form in the admitted table. -/
+def Source.results (s : Source) : List String :=
+  s.runs.map fun e =>
+    showTerm (globalName s.env.library s.env.names) (n := 0) [] (Checker.evaluateTotal e.valid).value
 
 namespace DataDecl
 
@@ -318,7 +331,7 @@ end DataDecl
 /-- Elaborate declarations in order, admit the complete table, then check
 all definitions. No partially populated table escapes on failure. -/
 def loadBytes (source : ByteArray) (fuel := 128) : Except Error Source := do
-  let (ds,defs) ← (parseSource source).mapError Error.invalid
+  let ⟨ds,defs,runs⟩ ← (parseSource source).mapError Error.invalid
   let size := (ds.map DataDecl.width).sum
   let mut env : Environment size := {library := [], fuel}
   let mut start := 0
@@ -328,7 +341,8 @@ def loadBytes (source : ByteArray) (fuel := 128) : Except Error Source := do
     start := start + decl.width
     owners := decl.name.text :: owners
   if h : env.library.admit = true then
-    return ⟨size, env, h, owners.reverse, ← checkDefinitions env [] defs⟩
+    let (checked,requests) ← checkProgram env [] defs runs
+    return ⟨size, env, h, owners.reverse, checked, requests⟩
   else
     for (decl,f) in ds.zip env.library do
       for ((x,e),c) in decl.ctors.zip f.ctors do
@@ -347,5 +361,14 @@ def load (source : String) (fuel := 128) := loadBytes source.toUTF8 fuel
 def Source.checkBytes (s : Source) (source : ByteArray) :
     Except Error (List (String × Checked s.env.library)) := do
   checkDefinitions s.env s.definitions (← (parseFileBytes source).mapError Error.invalid)
+
+/-- Check a client with the available declarations and earlier definitions.
+Only the new definitions and requests are returned. -/
+def Source.client (s : Source) (input : ByteArray) : Except Error Source := do
+  let prog ← (parseSource input).mapError Error.invalid
+  if let decl :: _ := prog.declarations then
+    throw (failure .declaration decl.name.site "cannot add data declarations to a loaded table")
+  let (defs,runs) ← checkProgram s.env s.definitions prog.definitions prog.runs
+  return {s with definitions := defs, runs}
 
 end Linea.Surface
