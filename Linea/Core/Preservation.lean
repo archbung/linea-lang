@@ -106,22 +106,25 @@ theorem Ready.iota (w : Ready ds Γ) (h : Typed ds Γ x A) (e : step ds x = some
   have next := (pr.advance w B.head).2
   rw [Family.open_methods] at next
   obtain ⟨base,choose⟩ := next.methods w B len
-  have M := choose (fun a => a.key.level.val == c.key.level.val) hc pick
+  have selectedMethod := choose (fun a => a.key.level.val == c.key.level.val) hc pick
   rw [Family.result_eq] at base
-  obtain ⟨X,E⟩ := base.suffix w j h
-  have U : Has ds Γ (applyArgs (many .zero c.key.term qs) xs) := ⟨_,X⟩
+  obtain ⟨scrutineeTyped,resultType⟩ := base.suffix w j h
+  have constructorCall : Has ds Γ (applyArgs (many .zero c.key.term qs) xs) := ⟨_,scrutineeTyped⟩
   unfold Family.constructorType Family.constructorBody at cons
-  have cp := D.params.principal w p cons (by rw [qsEq]; exact U.head)
-  rw [qsEq] at cp
-  obtain ⟨i,J,cont⟩ := w.recover (D := D) cp X ok
-  obtain ⟨rel,conv⟩ := r.owner.inject w.load mem p q J
-  have ec := rel.sub (D.head c.key)
-  rw [D.head_sub _ p,qsEq] at ec
-  have recs : RecursiveCall D ds Γ (block D ps P ms) ((D.head D.key).subst s) P :=
-    fun i _ hx => w.recurse i rel (rel.sub _) (r.owner.principal w mem p) base.ty hx
-  obtain ⟨_,F,K⟩ := cont rel (rel.sub _) ec recs M
-  obtain ⟨_,ha⟩ := h.regular w.valid
-  exact .conv F ha (K.trans ((Conv.app _ (conv P) (.refl _)).trans E))
+  have constructorType := D.params.principal w p cons (by rw [qsEq]; exact constructorCall.head)
+  rw [qsEq] at constructorType
+  obtain ⟨i,familyAgreement,supplyMethod⟩ := w.recover (D := D) constructorType scrutineeTyped ok
+  obtain ⟨parameters,indices⟩ := r.owner.inject w.load mem p q familyAgreement
+  have constructorAgreement := parameters.sub (D.head c.key)
+  rw [D.head_sub _ p,qsEq] at constructorAgreement
+  have recursiveAnswers : RecursiveCall D ds Γ (block D ps P ms) ((D.head D.key).subst s) P :=
+    fun i _ hx => w.recurse i parameters (parameters.sub _) (r.owner.principal w mem p) base.ty hx
+  obtain ⟨_,supplied,motiveType⟩ :=
+    supplyMethod parameters (parameters.sub _) constructorAgreement recursiveAnswers selectedMethod
+  obtain ⟨_,targetSorted⟩ := h.regular w.valid
+  have atScrutinee :=
+    (Conv.app _ (indices P) (.refl (applyArgs (many .zero c.key.term qs) xs))).trans resultType
+  exact .conv supplied targetSorted (motiveType.trans atScrutinee)
 
 theorem HasType.steps (w : Ready ds Γ) (h : Typed ds Γ x A) (e : Steps ds x y) :
     Typed ds Γ y A := by
@@ -135,7 +138,10 @@ variable {l : Locals d n} {u : Budget n}
 supplied budget, even for loaded libraries that fail admission. -/
 theorem Checks.preserve (ok : ds.load = true) (h : Checks ds.signature (Conv ds) l x A u)
     (e : Steps ds x y) : Checks ds.signature (Conv ds) l y A u :=
-  ⟨h.1,h.2.1.steps (h.1.ready ok) e,h.2.2.steps ok e⟩
+  Checks.build
+    (valid := h.valid)
+    (typed := h.typed.steps (h.valid.ready ok) e)
+    (usage := h.usage.steps ok e)
 
 theorem Program.preserve (p : Program d) (h : Checks p.signature (Conv p.families) l x A u)
     (e : Steps p.families x y) : Checks p.signature (Conv p.families) l y A u :=

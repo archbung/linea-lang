@@ -70,16 +70,16 @@ theorem checked (h : Judgment ds l t a u) : Joint ds l t a u where
   original := h
   accepted := (check_accepted ..).mpr h
   certificate := (certificate_iff ..).mpr h
-  sem r := GraphReal.typing h.1 h.2.2.1 r
+  sem r := GraphReal.typing h.admitted h.checks.typed r
   residual p :=
-    let v := h.2.preserve (Library.loaded h.1) p
-    ⟨⟨h.1,v⟩,fun r => GraphReal.typing h.1 v.2.1 r⟩
-  terminates := Library.typedSN h.1 h.2.1 h.2.2.1
+    let preserved := h.checks.preserve (Library.loaded h.admitted) p
+    ⟨⟨h.admitted, preserved⟩,fun r => GraphReal.typing h.admitted preserved.typed r⟩
+  terminates := Library.typedSN h.admitted h.checks.valid h.checks.typed
   evaluates := runTotal_eq_some h
   unique p nf := (evaluateTotal h).uniqueValue p nf
-  residualUsage p := Runtime.residual (Library.loaded h.1) ((demand _).mpr h.2.2.2) p
-  simulate p := simulateCounted h.1 h.2.2.2 p
-  join p q := Runtime.confluence h.1 p q
+  residualUsage p := Runtime.residual (Library.loaded h.admitted) ((demand _).mpr h.checks.usage) p
+  simulate p := simulateCounted h.admitted h.checks.usage p
+  join p q := Runtime.confluence h.admitted p q
   observe c safe := observeTotal_sound h c safe
 
 /-- Recheck and evaluate any finite source reduct at the original type

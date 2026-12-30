@@ -66,6 +66,20 @@ def Checks {d n} (S : Signature d) (C : Conversion d) (l : Locals d n)
     (t a : Term (d+n)) (u : Budget n) : Prop :=
   l.Valid S C ∧ HasType d C (l.context S) t a ∧ Usage.Demand S t u
 
+namespace Checks
+variable {d n : Nat} {S : Signature d} {C : Conversion d} {l : Locals d n}
+  {t a : Term (d+n)} {u : Budget n}
+
+theorem valid (h : Checks S C l t a u) : l.Valid S C := h.1
+theorem typed (h : Checks S C l t a u) : HasType d C (l.context S) t a := h.2.1
+theorem usage (h : Checks S C l t a u) : Usage.Demand S t u := h.2.2
+
+theorem build (valid : l.Valid S C) (typed : HasType d C (l.context S) t a)
+    (usage : Usage.Demand S t u) : Checks S C l t a u :=
+  ⟨valid, typed, usage⟩
+
+end Checks
+
 theorem checks_iff {d n} (S : Signature d) (C : Conversion d) (l : Locals d n)
     (t a : Term (d+n)) (u : Budget n) :
     Checks S C l t a u ↔
