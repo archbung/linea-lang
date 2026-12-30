@@ -294,6 +294,9 @@ theorem Sem.family (f : Sem M (n := n+1) (Context.push Γ a) b (.univ j))
   rw [Term.rename_subst,← Subst.lift_rename,Term.instantiate_lift]
   exact f ((h.shift p).push hz)
 
+/-- Induct on typing with an arbitrary computable substitution. The lambda
+case needs both a fresh variable under the binder and an actual computable
+argument after renaming. Termination alone gives no application rule. -/
 theorem fundamental (M : Atoms ds) (h : Typed ds Γ t a) : Sem M Γ t a := by
   induction h with
   | var => intro m s v; exact v.images _
@@ -308,26 +311,26 @@ theorem fundamental (M : Atoms ds) (h : Typed ds Γ t a) : Sem M Γ t a := by
   | pi _ _ f g =>
     intro m s v
     exact enter (snPi _ (f v).sn (g (v.lift (f v))).sn) (piGraph (f v) (g.family v))
-  | lam _ _ _ f g h =>
-    intro m s v
-    have ha := f v
-    have hb : FamilyAt M _ _ _ := g.family v
-    have ht := h (v.lift ha)
-    refine (piComp ha hb).mpr ⟨snLam _ ha.sn ht.sn,?_⟩
-    intro k ρ p z hz
-    have c := (hb ρ p z hz).cand
-    refine c.beta (p.sn ha.sn) (p.lift.sn ht.sn) (Comp.sn hz) ?_
-    unfold dom at hz
-    rw [Term.rename_subst] at hz
-    have w := h ((v.shift p).push hz)
-    simp only [Term.rename_subst, ← Subst.lift_rename,Term.instantiate_lift]
-    exact w
-  | app _ _ _ _ f g h k =>
-    intro m s v
+  | lam _ _ _ domainIH familyIH bodyIH =>
+    intro m s env
+    have domain := domainIH env
+    have family : FamilyAt M _ _ _ := familyIH.family env
+    have openBody := bodyIH (env.lift domain)
+    refine (piComp domain family).mpr ⟨snLam _ domain.sn openBody.sn, ?_⟩
+    intro k ρ shift arg computable
+    have target := (family ρ shift arg computable).cand
+    refine target.beta (shift.sn domain.sn) (shift.lift.sn openBody.sn) (Comp.sn computable) ?_
+    unfold dom at computable
+    rw [Term.rename_subst] at computable
+    have appliedBody := bodyIH ((env.shift shift).push computable)
+    simp only [Term.rename_subst, ← Subst.lift_rename, Term.instantiate_lift]
+    exact appliedBody
+  | app _ _ _ _ domainIH familyIH functionIH argumentIH =>
+    intro m s env
     rw [Term.subst_instantiate]
-    have w := (piComp (f v) (g.family v)).mp (h v)
-    have arg := k v
-    have result := FunctionAt.apply _ w (x := _) (by
+    have action := (piComp (domainIH env) (familyIH.family env)).mp (functionIH env)
+    have arg := argumentIH env
+    have result := FunctionAt.apply _ action (x := _) (by
       unfold dom
       rw [Term.rename_id]
       exact arg)
