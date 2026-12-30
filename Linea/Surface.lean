@@ -115,7 +115,7 @@ binder. The result expectation is available after these slots are consumed. -/
 private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     (e : Expr) (expected : Option (Term (d+n)))
     (pending : List (Option (Term (d+n))))
-    (args : List (Arguments.Written (d+n)) := []) (signature := false) :
+    (args : List (Arguments.Graded (d+n)) := []) (signature := false) (live := false) :
     Except Error (Arguments.Expansion (d+n)) := do
   match e with
   | .sort _ => return ⟨.univ 0, .univ 1,e⟩
@@ -127,7 +127,7 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
   | .name tok =>
     let x := tok.text
     if let some ((fn,ty),slots) := ctx x then
-      return ← Arguments.apply env tok fn ty slots args expected
+      return ← Arguments.applyGraded env tok fn ty slots args expected
     if env.ambiguous.contains x then
       let candidates := env.names.filterMap fun (name,_) => do
         let [_,short] := (name.toUTF8.data.toList.map fun b => Char.ofNat b.toNat).splitOn '.'
@@ -166,34 +166,42 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
       | none, some a => pure (a,none)
       | none, none => throw (failure .typing tok.site s!"missing domain for '{x}'")
     let ⟨b,tb,bodySrc⟩ ← elaborate env (n := n+1) (extend ctx tok.binding a) body result
-      (pending.drop 1 |>.map (Option.map Term.weaken))
+      (pending.drop 1 |>.map (Option.map Term.weaken)) (live := live)
     let some q := written <|> grade <|> demand env.library.signature (n := n) b
-      | throw (failure .usage tok.site s!"cannot infer demand for '{x}'")
+      | do
+        -- An erased argument need not pay for its binders. Until the
+        -- caller's grade is known, report only the failed inference.
+        if live then
+          if let some problem := usageProblem env.library.signature (n := n+1) bodySrc b then
+            throw (.invalid problem)
+        throw (failure .usage tok.site s!"cannot infer demand for '{x}'")
     return ⟨.lam q a b, .pi q a tb, .lam tok written domainSrc bodySrc⟩
   | .app f arg =>
     if f.direct then
       -- Delay the whole spine so later inputs can determine earlier
       -- parameters. The arguments share the unmodified caller scope.
-      let actual : Arguments.Written (d+n) := match arg with
+      let actual : Arguments.Graded (d+n) := match arg with
         | .braced site label value =>
           let placeholder := match value with | .omitted _ => true | _ => false
-          ⟨if placeholder then value.site else site, true, label, placeholder,
-            fun hint => elaborate env ctx value hint []⟩
+          let read := fun hint => elaborate env ctx value hint []
+          ⟨⟨if placeholder then value.site else site, true, label, placeholder,read⟩,read⟩
         | value =>
           let placeholder := match value with | .omitted _ => true | _ => false
-          ⟨value.site, false, none, placeholder, fun hint => elaborate env ctx value hint []⟩
-      return ← elaborate env ctx f expected [] (actual :: args)
+          ⟨⟨value.site, false, none, placeholder, fun hint => elaborate env ctx value hint []⟩,
+            fun hint => elaborate env ctx value hint [] (live := live)⟩
+      return ← elaborate env ctx f expected [] (actual :: args) (live := live)
     let supplied ← if needsDomain f 0 then do
         pure (some (← elaborate env ctx arg none []))
       else pure none
     let ⟨fn,ty,fnSrc⟩ ← elaborate env ctx f expected (supplied.map Arguments.Expansion.type :: pending)
+      (live := live)
     let actual ← normal f.site env ty
     let .pi q a b := actual | do
       let ty := showTerm (globalName env.library env.names) [] actual
       throw (failure .typing f.site s!"expected a function, found {ty}")
     let ⟨v,_,argSrc⟩ ← match supplied with
       | some p => pure p
-      | none => elaborate env ctx arg (some a) []
+      | none => elaborate env ctx arg (some a) [] (live := live && q != .zero)
     return ⟨.app q fn v, b.instantiate v, .app fnSrc argSrc⟩
 termination_by structural e
 
@@ -204,7 +212,7 @@ private def verify (env : Environment d) (ctx : Scope d) (body : Expr)
     let _ ← sortLevel s.site env (n := 0) ta
     pure (a,src)
   let hint := expected.map Prod.fst
-  let ⟨t,inferred,src⟩ ← elaborate env (n := 0) ctx body hint []
+  let ⟨t,inferred,src⟩ ← elaborate env (n := 0) ctx body hint [] (live := true)
   let a := hint.getD inferred
   match Checker.tryCheck env.library env.fuel .empty t a Budget.empty with
   | none => throw (.exhausted body.site)
