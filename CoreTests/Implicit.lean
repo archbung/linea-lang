@@ -118,9 +118,12 @@ private def rejects (source : String) (line col : Nat) (msg : String) : Bool :=
 #guard rejects "#run Vec.Cons {Bit} {Zero} On Vec.Nil" 1 21 "no hidden argument here"
 #guard rejects "#run List.Cons _ On List.Nil" 1 16 "'_' cannot be used as an expression"
 #guard rejects "#run List.Cons On (List.Nil {Nat})" 1 6
-  "conflicting evidence for 'A', check the inputs or supply {A = value}"
+  "conflicting evidence for 'A' from input at 1:16 (Bit) and input at 1:20 (Nat)"
 #guard rejects (keep ++ "bad : Vec Bit Zero\nbad = keep (singleton Bit On)") 4 7
-  "conflicting evidence for 'n', check the inputs or supply {n = value}"
+  "conflicting evidence for 'n' from input at 4:13 (Succ Zero) and expected result (Zero)"
+#guard (Linea.Library.check "#run List.Nil {Bit}").isOk
+#guard (Linea.Library.check "#run List.Cons On (List.Nil {Bit})").isOk
+#guard (Linea.Library.check (keep ++ "ok : Vec Bit (Succ Zero)\nok = keep (singleton Bit On)")).isOk
 #guard rejects "hidden : {%1 n : Nat} -> Nat\nhidden = n" 1 11 "expected '%0', got '%1'"
 #guard rejects "f : (%0 A : Type) -> %1 A -> A\nf A x = x\n#run f {Bit} On" 3 8
   "no hidden argument here"
