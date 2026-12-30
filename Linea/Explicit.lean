@@ -73,10 +73,15 @@ private def term : Nat → {k : Nat} → Scope k → Parser (Term k)
       expect ")"
       return .app q f x
     let mut x ← name t
+    let mut site := t.site
     if (← get).head?.map Token.text == some "." then
       expect "."
-      x := x ++ "." ++ (← name (← pop))
-    let some i := ctx x | throw ⟨.scope,t.site,s!"unknown name '{x}'",none⟩
+      let suffix ← pop
+      x := x ++ "." ++ (← name suffix)
+      site := if t.site.line == suffix.site.line then
+        { t.site with width := suffix.site.column + suffix.site.width - t.site.column }
+      else if (ctx t.text).isSome then suffix.site else t.site
+    let some i := ctx x | throw ⟨.scope,site,s!"unknown name '{x}'",none⟩
     return .var i
 
 private def global (env : Environment d) (x : String) : Option (Fin d) := do

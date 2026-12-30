@@ -175,6 +175,25 @@ def main : IO Unit := do
   diagnosticPair "f : %1 Nat -> Nat\nf x = Zero" "f : %1 Nat -> Nat\nf x = x" fun path =>
     s!"{path}:2:3: error[usage] linear binder 'x' is unused\n  | f x = Zero\n  |   ^\n" ++
     s!"{path}:1:5: note signature declared here\n"
+  diagnosticPair "f = Zero" "f : Nat\nf = Zero" fun path =>
+    s!"{path}:1:1: error[syntax] missing signature for 'f' before its equation\n  | f = Zero\n  | ^\n"
+  diagnosticPair "f : Nat -> Nat\nf case = Zero" "f : Nat -> Nat\nf x = Zero" fun path =>
+    s!"{path}:2:3: error[syntax] reserved word 'case' cannot be an equation parameter\n" ++
+    "  | f case = Zero\n  |   ^^^^\n"
+  let box := ".lake/build/collision.linea"
+  IO.FS.writeFile box "data Box (%0 Box : Type) : Type where"
+  check #[box] 1 ""
+    (s!"{box}:1:14: error[syntax] parameter 'Box' conflicts with the family name\n" ++
+      "  | data Box (%0 Box : Type) : Type where\n  |              ^^^\n" ++
+      s!"{box}:1:6: note family declared here\n") "surface"
+  IO.FS.writeFile box "data Box (%0 A : Type) : Type where"
+  check #[box] 0 "admitted Box\n" "" "surface"
+  let typo := ".lake/build/qualified.core"
+  IO.FS.writeFile typo "Bit.Oon : Bit"
+  check #["check",typo] 1 ""
+    s!"{typo}:1:1: error[scope] unknown name 'Bit.Oon'\n  | Bit.Oon : Bit\n  | ^^^^^^^\n"
+  IO.FS.writeFile typo "Bit.On : Bit"
+  check #["check",typo] 0 "accepted\n" ""
   server
   check #["--prelude","examples/implicit.linea"] 0
     ("checked id\nchecked oneBit\nchecked keep\nZero\nZero\nZero\n" ++

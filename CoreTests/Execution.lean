@@ -33,6 +33,13 @@ private def fails (src : String) (kind : Linea.Surface.Category) : Bool :=
   | .error e => decide (e.category = kind)
   | .ok _ => false
 
+#guard roundTrip "Bit.On : Bit"
+#guard match parse env "Bit.Oon : Bit".toUTF8 with
+  | .error d => decide (d = ⟨.scope,⟨1,1,7⟩,"unknown name 'Bit.Oon'",none⟩)
+  | _ => false
+#guard match parse env "Bti.On : Bit".toUTF8 with
+  | .error d => decide (d.site = ⟨1,1,6⟩)
+  | _ => false
 #guard fails "x : Nat" .scope
 #guard fails "(\\ (%1 a : a) -> a) : Nat" .scope
 #guard fails "Nil : Nat" .scope
