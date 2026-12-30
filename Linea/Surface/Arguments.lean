@@ -81,15 +81,24 @@ private def align (head : Span) (slots : List (Option String)) (args : List (Gra
       out := .infer head x :: out
   return out.reverse ++ (← rest.mapM visible)
 
+private structure Candidate (k : Nat) where
+  value : Term k
+  input : Option Span -- none means the expected result
+
+private def Candidate.origin (candidate : Candidate k) : String :=
+  match candidate.input with
+  | some s => s!"input at {s.line}:{s.column}"
+  | none => "expected result"
+
 -- A failed speculative read matters only if its slot has no other evidence.
-private abbrev Hints (k : Nat) := List (Nat × Except Diagnostic (Term k))
+private abbrev Hints (k : Nat) := List (Nat × Except Diagnostic (Candidate k))
 
 -- Compare only a variable itself or immediate arguments of the same
 -- declared family. A variable under Succ or append is never a clue.
 -- The extra binders in the pattern are *only* used to identify slots.
 -- Every candidate already lives in the caller's scope.
 private def inspect (env : Environment d) (site : Span) (pat : Term (d+k))
-    (depth : Nat) (missing : List Nat)
+    (depth : Nat) (missing : List Nat) (input : Option Span)
     : Option (List Nat × (Term (d+n) → Except Error (Hints (d+n)))) := do
   let slot := fun (t : Term (d+k)) => do
     let .var i := t | none
@@ -97,7 +106,7 @@ private def inspect (env : Environment d) (site : Span) (pat : Term (d+k))
     let j := depth - 1 - i.val
     guard (missing.contains j)
     some j
-  if let some j := slot pat then return ([j], fun actual => pure [(j,.ok actual)])
+  if let some j := slot pat then return ([j], fun actual => pure [(j,.ok ⟨actual,input⟩)])
   let (f,ps) ← Dispatch.view (d := d) pat []
   guard (env.library.any (fun family => family.key.level.val == f.val &&
       ps.length == family.arity + family.index.isSome.toNat))
@@ -108,7 +117,7 @@ private def inspect (env : Environment d) (site : Span) (pat : Term (d+k))
     let actual ← if sameHead then pure ty else normal site env ty
     let some (g,xs) := Dispatch.view (d := d) actual [] | return []
     unless f.val == g.val && ps.length == xs.length do return []
-    return (keys.zip xs).filterMap fun (j,_,v) => j.map (·,.ok v))
+    return (keys.zip xs).filterMap fun (j,_,v) => j.map (·,.ok ⟨v,input⟩))
 
 -- Walk the *uninstantiated* telescope. Substitution or reduction here
 -- could accidentally turn a computed index into a matching variable.
@@ -118,13 +127,13 @@ private def collect {k : Nat} (env : Environment d) (site : Span) (depth : Nat) 
   match items with
   | [] =>
     let some target := expected | return ([],[])
-    let some (_,read) := inspect (n := n) env site ty depth missing | return ([],[])
+    let some (_,read) := inspect (n := n) env site ty depth missing none | return ([],[])
     return (← read target,[])
   | arg :: rest =>
     let .pi q a b := ty | return ([],items)
     let (later,tail) ← collect (k := k+1) env site (depth+1) missing b rest expected
     let .given written := arg | return (later,arg :: tail)
-    let some (slots,read) := inspect (n := n) env written.site a depth missing | return (later,arg :: tail)
+    let some (slots,read) := inspect (n := n) env written.site a depth missing (some written.site) | return (later,arg :: tail)
     match written.atGrade q none with
     | .error (.invalid problem) =>
       -- A lambda or nested call may still need an expected domain.
@@ -148,10 +157,14 @@ private def solution (env : Environment d) (site : Span) (name : String) (i : Na
     if let .error problem :: _ := relevant then throw (.invalid problem)
     throw (failure .typing site s!"cannot infer '{name}', supply {override}")
   for other in more do
-    if first == other then continue
-    if (← normal site env first) != (← normal site env other) then
-      throw (failure .typing site s!"conflicting evidence for '{name}', check the inputs or supply {override}")
-  return first
+    if first.value == other.value then continue
+    let left ← normal site env first.value
+    let right ← normal site env other.value
+    if left != right then
+      let showValue := showTerm (globalName env.library env.names) (n := n) []
+      throw (failure .typing site (s!"conflicting evidence for '{name}' from " ++
+        s!"{first.origin} ({showValue left}) and {other.origin} ({showValue right})"))
+  return first.value
 
 def applyGraded (env : Environment d) (tok : Token) (fn ty : Term (d+n))
     (slots : List (Option String)) (args : List (Graded (d+n))) (expected : Option (Term (d+n))) :
