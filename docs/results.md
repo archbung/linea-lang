@@ -65,10 +65,11 @@ An open term can still assume an impossible input.
 
 ### Does a step invalidate the check?
 
-[Checks.preserve](../Linea/Core/Preservation.lean) keeps the expected type
+The Lean theorem [Checks.preserve](../Linea/Core/Preservation.lean) keeps the expected type
 and original budget along any finite sequence of Core steps in a loaded
 library. You can keep using a partly evaluated result in its old context.
-This alone permits loops.
+The theorem assumes a finite path. [Termination](#does-evaluation-end)
+requires a separate argument.
 
 ### Can evaluation order change the answer?
 

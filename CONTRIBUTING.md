@@ -120,3 +120,25 @@ It also verifies all five term constructors and checks the transitive
 imports of Core and the two production executables. Core imports only
 its own modules and Lean's prelude.
 Build first so all executable modules are available.
+
+## Maintain a guide
+
+- [ ] Keep guides directly under `docs/`. Link from the relevant task in
+  [the index](docs/README.md) and from a page readers already use.
+  Follow changed relative links in the Markdown preview, including each
+  heading fragment. Before renaming a heading, search for its old anchor
+  and keep it available to existing links.
+- [ ] Label complete inputs, excerpts and intentional failures. Run each
+  complete example from the root with the stated prelude and limits.
+  Compare output, stderr and exit status. For a failure, try the repair too.
+- [ ] After `lake build`, copy one complete Lean block including imports
+  into `.lake/build/Guide.lean` and run `lake env lean .lake/build/Guide.lean`.
+  This uses the [pinned toolchain](lean-toolchain). Repeat for each block.
+  The [substitution example](docs/checking.md#how-does-a-variable-survive-substitution)
+  succeeds silently when its guard passes.
+- [ ] For a new claim, update [the results catalogue](docs/results.md).
+  Name and link the evidence, explain why it matters, and state assumptions,
+  scope and limits. Distinguish a theorem proved in Lean, a proof written
+  in Linea and a test on particular inputs. See [finite preservation](docs/results.md#does-a-step-invalidate-the-check).
+
+Keep short reasoning cues in source and longer explanations in the guides.
