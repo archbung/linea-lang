@@ -14,6 +14,7 @@ import CoreTests.FoldNat
 import CoreTests.Choice
 import CoreTests.Mirror
 import CoreTests.SortingIntegration
+import CoreTests.Sorting.Stability
 import CoreTests.Joint
 import CoreTests.DistinctIota
 import CoreTests.LiteralSoundness
