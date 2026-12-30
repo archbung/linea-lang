@@ -1,0 +1,203 @@
+# Standard library
+
+[All guides](README.md)
+
+[Prelude.linea](../Prelude.linea) declares Empty, Unit, Bit, Nat, Sigma,
+Id, Ur, List, Vec, Fin and Tree. Check the file itself with
+`lake exe surface Prelude.linea`. To use it, write signed definitions in
+a separate file and run `lake exe surface --prelude examples/prelude.linea`.
+
+```linea
+twoBits : Pair Bit Bit
+twoBits = dup Bit (MkUr Bit On)
+
+oneBit : Vec Bit (Succ Zero)
+oneBit = singleton Bit Off
+```
+
+`Pair A B` specializes Sigma to the constant family returning B.
+`mkPair` uses Pack. Neither needs its own declaration slot. `dup` consumes
+the Ur wrapper once and uses its unrestricted field twice. Forming
+`MkUr A x` requires permission to reuse x. A linear x alone will fail.
+Qualify `List.Cons` and `Vec.Cons` even when the expected type is known.
+
+## Fold a natural number
+
+Use `foldNat` to consume a seed once while repeating a step. Run
+`lake exe surface --prelude examples/fold-nat.linea` to check this
+[addition example](../examples/fold-nat.linea).
+
+```linea
+add : %1 Nat -> %1 Nat -> Nat
+add x y = foldNat Nat x (\_ acc -> Succ acc) y
+```
+
+The step receives the erased predecessor and the linear recursive
+answer. It can run many times, so it cannot capture a linear seed.
+The generated `Nat.elim` also requires a reusable base case. In the
+[prelude](../Prelude.linea), `foldNat` builds a function of type `%1 A -> A`.
+The base is the identity. Each successor composes the step with the
+previous function. The final function takes the seed once.
+
+Two anonymous proofs use `Refl` to check the equations for any seed
+`z`, step `s` and predecessor `k`. At zero the result is `z`. At
+`Succ k` it is `s k (foldNat A z s k)`. The proofs use erased
+parameters. [Usage tests](../CoreTests/FoldNat.lean) check the live
+definition separately and reject a missing seed allowance.
+
+## Prove two linear programs equal
+
+Run `lake exe surface --prelude examples/choice.linea`. In the
+[example](../examples/choice.linea), `direct` selects between `f (g x)` and
+`g (f x)`. The other program, `late`, selects a composition operator
+before supplying `f`, `g` and `x`. Each uses all four inputs linearly.
+
+```linea
+same : (%0 x : Bit) -> (%0 f : Endo) -> (%0 g : Endo) -> (%1 b : Bit) ->
+       Id Bit (direct x f g b) (late x f g b)
+same x f g b =
+  Bit.elim (\c -> Id Bit (direct x f g c) (late x f g c))
+    (Refl Bit (f (g x))) (Refl Bit (g (f x))) b
+```
+
+Only the bit is live in this proof. Each branch checks by reflexivity
+once the bit is known. With the bit open the programs have distinct
+normal forms. [`Tests.Choice.beyondConversion`](../CoreTests/Choice.lean)
+proves this for the two Core bodies under library loading. A separate
+test checks that the file elaborates to those bodies.
+
+`passed` supplies both alternatives before passing the selector to
+another function. Passing the [bare selector](../examples/bare-selector.linea)
+first fails usage checking. Its ordinary function type cannot express
+the shared allowance for the two arms.
+
+## Return a mirrored tree with a proof
+
+Run `lake exe surface --prelude examples/mirror.linea`. The
+[example](../examples/mirror.linea) mirrors a tree of any depth and
+returns evidence that mirroring the result gives the original tree.
+
+```linea
+checkedMirror : (%0 A : Type) -> (%0 k : Nat) -> (%1 t : Tree A k) ->
+                Sigma (Tree A k) (\u -> Id (Tree A k) (mirror A k u) t)
+checkedMirror A k t =
+  Pack (Tree A k) (\u -> Id (Tree A k) (mirror A k u) t)
+    (mirror A k t) (involution A k t)
+```
+
+The tip and fork equations specify which function we mean. Returning
+the input unchanged would also be an involution, but fails the fork
+equation. At a fork the induction proof transports reflexivity along
+the two child equalities. Those proofs and the tip payload occur only
+in erased positions. A live induction would have to consume them.
+`involution` supplies the induction as the erased argument of `Id.elim0`.
+
+[Open tests](../CoreTests/Mirror.lean) check the proof with an empty
+budget and the pair with one allowance for the tree.
+`Tests.Mirror.residuals` uses quantitative substitution and preservation.
+Given the open check, a typed substitution fixing declarations into a
+valid context and an allowance for the tree image, every finite reduct
+keeps that allowance and the substituted result type.
+
+## Sort records without losing ties
+
+Run `lake exe surface --prelude examples/sort.linea`. The
+[sorter](../examples/sort.linea) takes a reusable comparator that consumes
+both arguments once. Insertion returns a linear function, so the
+incoming record stays outside the reusable step. `byBit` puts Off first
+and keeps the left record first on ties. The last equation checks that
+`On x, Off y, Off z` becomes `Off y, Off z, On x` for unknown payloads.
+
+[Tests.Sorting.client](../CoreTests/Sorting.lean) generates Linea source
+for a list of literal keys. Each payload has a separate linear slot.
+Three proofs about the same call use no external allowance.
+
+- `ordered` checks that scanning returns On and the result vector.
+- `permuted` uses the empty, keep, adjacent exchange and transitivity
+  rules of a relation on vectors of equal length.
+- `stable` compares the two lists of payloads grouped by key before
+  and after sorting. Swapping tied functions passes the order check
+  and fails this equality.
+
+The tests include a rejected singleton whose payload uses its linear
+argument in only one alternative. They check generated clients with
+512 probes per normalization. Larger terms can exhaust search. Each
+witness concerns one encoding. A proof inside Linea for an unknown
+vector remains open.
+
+In Lean, [`correct`](../CoreTests/Sorting/Rows.lean) proves order,
+permutation and preservation of both tie blocks for the stable
+partition of every finite key list. [`Code.computes`](../CoreTests/Sorting/Computation.lean)
+connects the sorter to that partition by induction using nine open
+equations checked on the source definitions. In a loaded library
+where the data heads cannot dispatch, `Code.reduces` uses normality
+on variables and substitution to obtain a reduction to that output.
+The proof needs no search bound on the list or its payloads.
+
+Given an open call judgment, conversion to the encoded call and
+these same hypotheses, [`paths`](../CoreTests/Sorting/Budgets.lean)
+allows a typed substitution fixing declarations into a valid context.
+Each payload image must pay its own shared demand. Every finite reduct
+and a common reduct with the output retain the type and the sum of
+those allowances. `specializeProof` preserves each checked proof's
+zero allowance.
+
+[`Source.complete`](../CoreTests/SortingIntegration.lean) builds those
+judgments for the quoted program on the 51-slot prelude. Start with
+a valid telescope, a small payload type and any finite list of literal
+bit keys. For each payload that occurs, give a term of that type and
+an allowance covering its demand. Count repeated occurrences separately.
+The proof substitutes the terms in [open templates](../CoreTests/SortingTemplates.lean)
+and inducts over the input and the [permutation](../CoreTests/SortingPermutation.lean).
+It proves a directed path to the stable partition. Each finite reduct
+joins that output at the summed allowance.
+
+The same call occurs in [order](../CoreTests/SortingScan.lean),
+permutation and [stability](../CoreTests/SortingBins.lean) judgments.
+The permutation witness also works at the encoded output. Each live
+observation of the grouped payloads is funded separately. The three
+witnesses themselves have zero allowance. `Source.ties` instantiates
+the result with three unknown linear payloads. These are scoped
+judgments. The source generator and printer have separate finite tests.
+
+## Use one judgment throughout
+
+[`Joint.checked`](../Linea/Core/Joint.lean) takes a quantitative judgment
+for any admitted library and valid locals. It supplies a successful
+decision and certificate, strong normalization, total evaluation and
+uniqueness of the source normal form. Graph membership quantifies over
+realizing locals. Source reducts keep the type and budget. A path of
+`k` contractions gives at most `k` runtime contractions, since steps in
+annotations can disappear. All finite paths from the erasure retain
+payment and any two join. The weak observation clause takes a typed
+closing store with paid live images and counts reads plus residual work.
+
+[Client proofs](../CoreTests/Joint.lean) apply this result to the fold,
+both open choices and their identity proof, and the mirror functions
+and bodies. For example, the direct base puts the seed in a reusable
+method and fails at one. Supplying the seed after recursion succeeds.
+[Quotation](../CoreTests/Reify.lean) constructs syntax. Regression tests
+compare it with the loaded programs. Lean checks the judgments again.
+An open judgment by itself supplies neither a realizing environment
+nor a store of closed declarations for a machine run.
+
+## Check the library from Lean
+
+For Lean clients, import [`Linea.Library`](../Linea/Library.lean). Lake tracks
+the prelude as a build input. `Linea.Library.preludeFile` loads the source
+with its admission evidence. `Linea.Library.check` checks signed clients
+and returns their entries in the same environment. The flag prints only
+the client names. Plain `surface FILE` still starts empty. The Core target
+`lake build Linea.Core` remains independent.
+
+[Signature tests](../CoreTests/Prelude.lean) compare all 51 generated types
+and names in order. [Open equations](../CoreTests/PreludeEquations.lean)
+check 34 distinct eliminator and constructor pairs with certificates at
+both endpoints. The tests also abstract the locals at their actual
+grades, print and parse each closed request and check the evaluation.
+Empty contributes no equation. Its two eliminators stay neutral under
+the binders. [Conversion tests](../CoreTests/PreludeConversion.lean)
+distinguish transport along Refl from a neutral proof, and check index
+errors, branch usage and replay addresses. These are finite regressions.
+The declaration checker alone would also admit a different Vec whose
+Cons preserves the length.

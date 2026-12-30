@@ -1,0 +1,40 @@
+# Roadmap
+
+Linea is a research language. These questions guide experiments. They
+carry no release schedule or compatibility promise.
+
+## What works today
+
+You can [check a file](docs/getting-started.md) with inductive data,
+graded functions and proofs. The [standard library](docs/standard-library.md)
+includes a tree mirror with a proof and a stable sorting example.
+The [Core checker](docs/checking.md) decides typing and usage for open
+terms over admitted declarations. You can [evaluate closed Core terms](docs/explicit-core.md)
+and [inspect the Lean proofs](docs/README.md#implementation-and-proofs).
+
+## Can one file take a program from definition to execution?
+
+Today the surface checker and explicit evaluator take different inputs.
+Can we write, prove and run a program in the same notation? A useful
+test is a stable sort. Can a programmer prove that equal keys keep their
+original order for an input of unknown length? Which arguments could
+the checker infer, and how would it explain a failed proof?
+
+## What would it take to serve requests indefinitely?
+
+Imagine describing an HTTP route once and deriving the types of its
+requests and responses. A server must be able to handle the next
+request while accounting for each response it has promised.
+
+- Could a coinductive type describe a service one interaction at a time
+  while keeping pure type checking terminating?
+- Could algebraic effects and handlers describe receiving a request,
+  sending a response and cancelling an operation? Who owns the right to
+  reply after cancellation?
+- Could temporal logic distinguish “never replies twice” from “eventually
+  replies or reports cancellation”? What assumptions about scheduling
+  and the network would the second claim need?
+
+A server can keep answering other clients forever while one client waits.
+These are open design questions. Linea has no built-in server runtime,
+coinductive declarations, effect handlers or temporal proof system.

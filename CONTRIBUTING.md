@@ -1,0 +1,87 @@
+# Contributing to Linea
+
+Start with [a working example](docs/getting-started.md) and the
+[guide to the implementation](docs/README.md#implementation-and-proofs).
+If you have found a bug, include the smallest input that shows it,
+the command, the expected result and the actual output. For a proposed
+change to the language, describe which programs would change behavior.
+
+## Prepare a pull request
+
+1. Create a branch from current `master`. Keep each PR focused on one change.
+2. Add a regression case. Use [CoreTests](CoreTests.lean) for checker and proof
+   examples and [CliTests.lean](CliTests.lean) for command output and exit codes.
+   If a module embeds a file with `include_str`, declare the file as a
+   byte-traced input and add it to the target’s `needs` in [lakefile.toml](lakefile.toml).
+3. Update the affected [guides](docs/README.md) and examples. For a proof,
+   name the declaration, list its assumptions and explain what the result
+   lets a caller conclude. Keep proofs free of `sorry` and new axioms.
+4. Run the checks below and `git diff --check`. Open a PR against `master`
+   describing the change, the evidence and any limitations. Keep the branch
+   current and wait for the required [Lean check](.github/workflows/lean.yml).
+
+## Run and verify
+
+Use the [pinned Lean toolchain](lean-toolchain) with Lake. Run these
+commands from the repository root. The package has no external dependencies.
+
+```sh
+lake build
+lake test
+lake lean Audit.lean
+lake exe core
+lake exe cliTests
+```
+
+### How CI works
+
+The test target uses Lake's `precompileImports` to run the imported
+checker and evaluator as native code during regression tests. A first
+`lake test` builds shared libraries for those imports. Changes to a
+library can trigger a wider test rebuild. Lean still checks the proof
+terms in the kernel, including the `decide +kernel` proofs. CI reports
+the five commands separately so changes in test cost are visible.
+
+Pull request checks can start with compiled modules, native libraries
+and Lake traces from a successful clean push to `master` at the exact
+base revision. Lake checks the declared inputs and rebuilds affected
+targets. Files embedded by `include_str` use byte traces so changes to
+line endings also trigger a rebuild. All five commands still run. Missing artifacts, a removed
+Lean module or a change to the workflow, toolchain or package configuration
+give a cold build. Only a push to `master` publishes a build, kept for
+seven days. The audit inspects compiled declarations. Reusing a module
+relies on the build that checked its proof. Use a fresh checkout for an
+independent clean run.
+
+### What to expect
+
+The demo prints `shared: true` and `missing: false`. Run
+`lake exe core shared` for acceptance (exit 0) or
+`lake exe core missing` for rejection (exit 1). See also
+[explicit Core](docs/explicit-core.md).
+
+[Tests](CoreTests.lean) cover capture, simultaneous substitution, declaration
+ordering, scope extension, all 27 grade combinations, typed branch and field
+examples, partial application, erasure and a three-method group.
+[CLI tests](CliTests.lean) check both output streams and exit codes.
+They print seven expanded calls from the four clients. On these closed
+inputs they compare strict erased results and weak constructor heads
+with the source and check that both logs are empty. Replay the tied
+sort after running `lake exe cliTests` with
+
+```sh
+lake exe core check .lake/build/explicit/sorted.core
+lake exe core eval .lake/build/explicit/sorted.core
+```
+
+The three payloads occur in order 1, 2, 0. Reversing the two Off
+payloads would preserve key order and fail this test.
+
+### Axiom and import audit
+
+The [audit](Audit.lean) checks the compiled library, tests and executables
+for dependencies on axioms outside `propext` and `Quot.sound`.
+It also verifies all five term constructors and checks the transitive
+imports of Core and the two production executables. Core imports only
+its own modules and Lean's prelude.
+Build first so all executable modules are available.
