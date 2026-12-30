@@ -89,5 +89,6 @@ lake exe surface --prelude examples/fold-nat.linea
 ```
 
 Only `checked add` appears. The anonymous proofs are checked too.
+[Try swapping the operands](proofs.md) and prove the harder direction.
 Continue with [the standard library](standard-library.md) or look up
 [syntax and diagnostics](surface.md).

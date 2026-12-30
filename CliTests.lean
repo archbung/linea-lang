@@ -228,6 +228,20 @@ def main : IO Unit := do
      "checked Pair\nchecked mkPair\nchecked dup\nchecked singleton\nchecked one\n" ++
      "checked foldNat\n") "" "surface"
   check #["--prelude","examples/fold-nat.linea"] 0 "checked add\n" "" "surface"
+  -- The exercise promises the location and rejection, independently
+  -- of how inference explains the conflict.
+  let attempt := ".lake/build/attempt.linea"
+  let src := "add : %1 Nat -> %1 Nat -> Nat\nadd x y = foldNat Nat x (\\_ acc -> Succ acc) y\n\n" ++
+    "rightZero : (%0 x : Nat) -> Id Nat (add Zero x) x\nrightZero x = Refl\n"
+  IO.FS.writeFile attempt src
+  let .error (.invalid d) := Linea.Library.check src | throw (IO.userError "expected failed proof")
+  unless decide (d.category = .typing ∧ d.site = ⟨5,15,4⟩) do
+    throw (IO.userError "expected a type error at Refl")
+  check #["--prelude",attempt] 1 ""
+    (s!"{attempt}:5:15: error[type] {d.message}\n  | rightZero x = Refl\n  |               ^^^^\n" ++
+      s!"{attempt}:4:13: note signature declared here\n") "surface"
+  check #["--prelude","examples/proofs.linea"] 0
+    "checked add\nchecked rightZero\nchecked flip\nchecked flipTwice\nchecked succEq\nchecked leftZero\n" "" "surface"
   check #["--prelude","examples/choice.linea"] 0
     ("checked Endo\nchecked Order\nchecked direct\nchecked passed\nchecked late\nchecked same\n") "" "surface"
   check #["--prelude","examples/bare-selector.linea"] 1 ""
