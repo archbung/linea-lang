@@ -111,7 +111,17 @@ index from the constructor arguments. `Program.step_subst` proves successful
 steps survive substitution fixing the declarations. Substitution may expose
 a new step where none was possible before.
 
-[Tests](../CoreTests/Declarations.lean) include a declaration with an
-unrestricted field of type D ⊸ Empty. It loads and admits a typed loop
-at Empty in the raw table. One ι and one β step return to the same term.
-Admission rejects the declaration.
+## Why loading alone isn't enough
+
+In [Negative.typed and Negative.cycle](../CoreTests/Declarations.lean),
+a constructor wraps a reusable function from its own family D to Empty.
+The method unwraps the function and feeds it a fresh wrapper around
+itself. Starting with the eliminator applied to its own wrapper, one
+dispatch and one function application return to the same term.
+
+The raw table loads. The term has type Empty using even just the
+function computation rule for conversion, and its usage check passes.
+The family occurs inside a field type where only earlier declarations
+are allowed, so admission rejects the table. This explains why the
+[termination proof](metatheory.md#what-terminates-in-an-admitted-library)
+needs admission even though finite preservation needs only loading.
