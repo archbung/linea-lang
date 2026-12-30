@@ -1108,6 +1108,13 @@ lake exe core
 lake exe cliTests
 ```
 
+The test target uses Lake's `precompileImports` to run the imported
+checker and evaluator as native code during regression tests. A first
+`lake test` builds shared libraries for those imports. Changes to a
+library can trigger a wider test rebuild. Lean still checks the proof
+terms in the kernel, including the `decide +kernel` proofs. CI reports
+the five commands separately so changes in test cost are visible.
+
 The demo prints `shared: true` and `missing: false`. Run
 `lake exe core shared` for acceptance (exit 0) or
 `lake exe core missing` for rejection (exit 1). See also

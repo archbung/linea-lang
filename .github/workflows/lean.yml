@@ -27,10 +27,13 @@ jobs:
           tar -xzf elan.tar.gz elan-init
           ./elan-init -y --default-toolchain none --no-modify-path
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Verify the package with the pinned toolchain
-        run: |
-          lake build
-          lake test
-          lake lean Audit.lean
-          lake exe core
-          lake exe cliTests
+      - name: Build with the pinned toolchain
+        run: lake build
+      - name: Check proofs and regression tests
+        run: lake test
+      - name: Audit imports and axioms
+        run: lake lean Audit.lean
+      - name: Run the Core demo
+        run: lake exe core
+      - name: Test the command line
+        run: lake exe cliTests

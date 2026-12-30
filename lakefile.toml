@@ -41,6 +41,8 @@ text = true
 
 [[lean_lib]]
 name = "CoreTests"
+# Run the imported checker and evaluator as native code in test guards.
+precompileImports = true
 needs = ["choiceSource", "mirrorSource", "sortSource", "addSource"]
 
 [[lean_exe]]
