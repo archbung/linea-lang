@@ -2,7 +2,8 @@
 
 After [getting started](getting-started.md), try the examples below.
 Each command checks a complete file in [the repository](../README.md).
-The snippets show the parts to look for.
+The snippets show the parts to look for. The [glossary](glossary.md)
+collects the terms used here.
 
 ## Count uses
 
