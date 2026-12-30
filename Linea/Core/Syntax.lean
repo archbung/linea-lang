@@ -60,7 +60,9 @@ def Term.rename {n m : Nat} (r : Ren n m) : Term n → Term m
 /-- Make room for one new local at index zero. -/
 def Term.weaken (t : Term n) : Term (n+1) := t.rename Fin.succ
 
-/-- Keep the bound variable and shift each old image past it, avoiding capture. -/
+/-- Keep the bound variable and shift each old image past it, avoiding capture.
+An image referring to outer slot 0 must refer to slot 1 in the body.
+The domain stays outside the binder and uses the original substitution. -/
 def Subst.lift (s : Subst n m) : Subst (n+1) (m+1) :=
   Slot.cons (.var 0) (fun i => (s i).weaken)
 

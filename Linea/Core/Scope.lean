@@ -14,6 +14,9 @@ variable {d e f n m k : Nat}
 namespace Slot
 
 def loc (i : Fin n) : Fin (d+n) := ⟨i.val, by omega⟩
+
+/-- Skip the locals and reverse the declaration level. With two declarations
+and one local, level 0 occupies slot 2. A new local shifts it to slot 3. -/
 def decl (c : Fin d) : Fin (d+n) := ⟨n + (d - 1 - c.val), by omega⟩
 
 theorem decl_succ (c : Fin d) : decl (n := n+1) c = (decl c).succ := by
