@@ -1,0 +1,22 @@
+add : %1 Nat -> %1 Nat -> Nat
+add x y = foldNat Nat x (\_ acc -> Succ acc) y
+
+rightZero : (%0 x : Nat) -> Id Nat (add x Zero) x
+rightZero x = Refl
+
+flip : %1 Bit -> Bit
+flip b = Bit.elim (\_ -> Bit) On Off b
+
+flipTwice : (%1 b : Bit) -> Id Bit (flip (flip b)) b
+flipTwice b = Bit.elim (\c -> Id Bit (flip (flip c)) c) Refl Refl b
+
+succEq : (%0 a : Nat) -> (%0 b : Nat) -> (%0 p : Id Nat a b) ->
+         Id Nat (Succ a) (Succ b)
+succEq a b p =
+  Id.elim0 Nat a (\z _ -> Id Nat (Succ a) (Succ z)) Refl b p
+
+leftZero : (%0 x : Nat) -> Id Nat (add Zero x) x
+leftZero x =
+  Id.elim0 Nat (add Zero x) (\z _ -> Id Nat (add Zero x) z) Refl x
+    (Nat.elim (\n -> Id Nat (add Zero n) n)
+      Refl (\k ih -> succEq (add Zero k) k ih) x)
