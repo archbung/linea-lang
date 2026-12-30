@@ -211,4 +211,24 @@ private def nested (ty bad good : String) (col width : Nat) (msg : String) : Boo
   "#run Succ ((\\x -> (\\(%1 y : Nat) -> y) x) Zero)"
   ⟨.usage,⟨1,25,1⟩,"linear binder 'y' is unused",none⟩
 
+private def addProof := "add : %1 Nat -> %1 Nat -> Nat\n" ++
+  "add x y = foldNat Nat x (\\_ acc -> Succ acc) y\n\n_ : (%0 x : Nat) -> Id Nat "
+#guard pair (addProof ++ "(add Zero x) x\n_ x = Refl") (addProof ++ "(add x Zero) x\n_ x = Refl")
+  ⟨.typing,⟨5,7,4⟩,"Refl cannot establish this equality by computation: add Zero x and x reduce to different forms",
+    some (⟨4,5,1⟩,"signature declared here")⟩
+#guard pair "_ : Id Bit Off On\n_ = Id.Refl" "_ : Id Bit Off Off\n_ = Id.Refl"
+  ⟨.typing,⟨2,5,7⟩,"Refl cannot establish this equality by computation: Off and On reduce to different forms",
+    some (⟨1,5,2⟩,"signature declared here")⟩
+
+-- Even an identically shaped constructor in a different family is ordinary.
+private def otherRefl := "data B : Type where\n  X : B\n  Y : B\n" ++
+  "data R (%0 A : Type) (%0 x : A) : %0 A -> Type where\n  Refl : R A x x\n"
+#guard pair (otherRefl ++ "_ : R B X Y\n_ = Refl") (otherRefl ++ "_ : R B X X\n_ = Refl")
+  ⟨.typing,⟨7,5,4⟩,"conflicting evidence for 'x' from expected result (X) and expected result (Y)",
+    some (⟨6,5,1⟩,"signature declared here")⟩ (fun s => load s)
+
+#guard pair "_ : Id Bit Off On\n_ = Refl {x = _}" "_ : Id Bit Off Off\n_ = Refl {x = _}"
+  ⟨.typing,⟨2,5,4⟩,"Refl cannot establish this equality by computation: Off and On reduce to different forms",
+    some (⟨1,5,2⟩,"signature declared here")⟩
+
 end DiagnosticTests

@@ -148,8 +148,21 @@ private def collect {k : Nat} (env : Environment d) (site : Span) (depth : Nat) 
       return (hints ++ later, .given {written with read := fun _ => pure p, readLive := fun _ => pure p} :: tail)
 termination_by items.length
 
+-- Match the resolved constructor and the repeated endpoint in its type.
+-- A local or a constructor in another family can also be called Refl.
+private def reflexivity (env : Environment d) (fn ty : Term (d+n)) : Bool := Id.run do
+  let some (ctor,[]) := Dispatch.view (d := d) fn [] | return false
+  let some key := env.names.lookup "Id.Refl" | return false
+  unless (env.library.resolve key).any (fun i => i.val == ctor.val) do return false
+  let .pi .zero (.univ 0) (.pi .zero (.var a) result) := ty | return false
+  let some (family,[(.zero,.var t),(.zero,.var x),(.zero,.var y)]) :=
+    Dispatch.view (d := d) (n := n+2) result [] | return false
+  let some idKey := env.names.lookup "Id" | return false
+  return (env.library.resolve idKey).any (fun i => i.val == family.val) && a.val == 0 && t.val == 1 &&
+    x.val == 0 && y.val == 0
+
 private def solution (env : Environment d) (site : Span) (name : String) (i : Nat)
-    (hints : Hints (d+n)) : Except Error (Term (d+n)) := do
+    (hints : Hints (d+n)) (reflHead : Option Span) (equation : Option (String × String)) : Except Error (Term (d+n)) := do
   let override := if name == "_" then "{value}" else "{" ++ name ++ " = value}"
   let relevant := hints.filterMap fun (j,t) => if i == j then some t else none
   let candidates := relevant.filterMap Except.toOption
@@ -162,12 +175,18 @@ private def solution (env : Environment d) (site : Span) (name : String) (i : Na
     let right ← normal site env other.value
     if left != right then
       let showValue := showTerm (globalName env.library env.names) (n := n) []
+      if first.input.isNone && other.input.isNone then
+        if let some head := reflHead then
+          let (lhs,rhs) := equation.getD (showValue left,showValue right)
+          throw (failure .typing head
+            s!"Refl cannot establish this equality by computation: {lhs} and {rhs} reduce to different forms")
       throw (failure .typing site (s!"conflicting evidence for '{name}' from " ++
         s!"{first.origin} ({showValue left}) and {other.origin} ({showValue right})"))
   return first.value
 
 def applyGraded (env : Environment d) (tok : Token) (fn ty : Term (d+n))
-    (slots : List (Option String)) (args : List (Graded (d+n))) (expected : Option (Term (d+n))) :
+    (slots : List (Option String)) (args : List (Graded (d+n))) (expected : Option (Term (d+n)))
+    (writtenGoal : Option (String × String) := none) :
     Except Error (Expansion (d+n)) := do
   let head := tok.site
   let items ← align head slots args
@@ -190,7 +209,8 @@ def applyGraded (env : Environment d) (tok : Token) (fn ty : Term (d+n))
         pure (r.term,r.source)
       | .infer site name => do
         unless q == .zero do throw (failure .typing site "expected an erased binder")
-        pure (← solution env site name i hints,Expr.omitted site)
+        let reflHead := if i == 1 && reflexivity env fn ty then some head else none
+        pure (← solution env site name i hints reflHead writtenGoal,Expr.omitted site)
     source := .app source src
     t := .app q t v
     result := b.instantiate v

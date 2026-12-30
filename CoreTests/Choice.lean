@@ -93,4 +93,14 @@ def checks : Bool := Id.run do
 
 #guard checks
 
+-- Same open claim as same, with the case split removed.
+#guard match Linea.Library.check (source ++ "
+_ : (%0 x : Bit) -> (%0 f : Endo) -> (%0 g : Endo) -> (%1 b : Bit) ->
+    Id Bit (direct x f g b) (late x f g b)
+_ x f g b = Refl") with
+  | .error (.invalid d) => d.site.column == 13 && d.site.width == 4 &&
+    d.message == ("Refl cannot establish this equality by computation: " ++
+      "direct x f g b and late x f g b reduce to different forms")
+  | _ => false
+
 end Tests.Choice
