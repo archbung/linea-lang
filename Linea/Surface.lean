@@ -354,6 +354,94 @@ private def fields (site : Span) (b : Bool) {n : Nat} (self t : Term (d+n)) :
 termination_by sizeOf t
 decreasing_by simp_all <;> omega
 
+-- For a forbidden dependency, follow the written application down to
+-- the argument that mentions the current family.
+private def dependencySite {n : Nat} (level : Fin d) (e : Expr) (t : Term (d+n)) : Span :=
+  match e,t with
+  | .app f a, .app _ fn arg =>
+    if Literal.inScope (earlier level) fn then dependencySite level a arg
+    else dependencySite level f fn
+  | .pi _ _ _ a body _, .pi _ domain rest =>
+    if Literal.inScope (earlier level) domain then dependencySite (n := n+1) level body rest
+    else dependencySite level a domain
+  | .lam _ _ annotation body, .lam _ domain rest =>
+    if Literal.inScope (earlier level) domain then dependencySite (n := n+1) level body rest
+    else match annotation with
+      | some a => dependencySite level a domain
+      | none => e.site
+  | _,_ => e.site
+termination_by structural e
+
+private def literalSite {k : Nat} (ctx : Context k) (src : Expr) (t : Term k)
+    (limit : Option Nat := none) : Span :=
+  match src,t with
+  | .app f a, .app _ fn arg =>
+    if (Literal.infer ctx fn).isNone then literalSite ctx f fn
+    else if (Literal.infer ctx arg).isNone then literalSite ctx a arg
+    else a.site
+  | .pi _ _ _ a body _, .pi _ domain rest =>
+    match Literal.infer ctx domain with
+    | some (.univ i) =>
+      if limit.any (fun bound => decide (bound < i)) then literalSite ctx a domain limit
+      else literalSite (Context.push ctx domain) body rest limit
+    | _ => literalSite ctx a domain
+  | .lam _ _ annotation body, .lam _ domain rest =>
+    match Literal.infer ctx domain,annotation with
+    | some (.univ _),_ => literalSite (Context.push ctx domain) body rest
+    | _,some a => literalSite ctx a domain
+    | _,none => src.site
+  | _,_ => src.site
+termination_by structural src
+
+-- The family type binds uniform parameters before its optional index.
+private def headerSite {k : Nat} (ctx : Context k) (domains : List Expr) (ty : Term k) :
+    Option Span :=
+  match domains,ty with
+  | src :: rest, .pi _ a body =>
+    match Literal.infer ctx a with
+    | some (.univ _) => headerSite (Context.push ctx a) rest body
+    | _ => some (literalSite ctx src a)
+  | _,_ => none
+termination_by structural domains
+
+private def indexSite (e : Expr) : Span :=
+  match e with
+  | .app _ arg => arg.site
+  | _ => e.site
+
+private def annotationProblem {b : Bool} {n : Nat} (level : Fin d) (src : Expr)
+    (fs : Fields d b n) : Error :=
+  let badIndex := fun (e : Expr) (i : Index d b n) role =>
+    let site := match e,i with
+      | .app _ a, .atTerm t => dependencySite level a t
+      | _,_ => e.site
+    failure .declaration site s!"{role} cannot refer to the family being declared"
+  match src,fs with
+  | .pi _ _ _ a body _, .field _ t rest =>
+    if Literal.inScope (earlier level) t then annotationProblem level body rest
+    else failure .declaration (dependencySite level a t) "only direct, uniform recursive fields are allowed"
+  | .pi _ _ _ a body _, .child _ i rest =>
+    if i.before level then annotationProblem level body rest
+    else badIndex a i "recursive child index"
+  | _, .result i => badIndex src i "result index"
+  | _,_ => failure .declaration src.site "invalid dependency in constructor"
+termination_by structural src
+
+-- Replay literal formation only after admission fails. Walk each domain
+-- in the context of earlier fields, keeping its original source line.
+private def fieldProblem {n : Nat} (Γ : Context (d+n)) (self t : Term (d+n)) (indexed : Bool)
+    (src : Expr) (level : Nat) : Span × String :=
+  match src,t with
+  | .pi _ _ _ a body _, .pi _ domain rest =>
+    if decide (Literal.infer Γ domain = some (.univ level)) then
+      fieldProblem (n := n+1) (Context.push Γ domain) self.weaken rest indexed body level
+    else if indexed && (resultIndex self domain indexed).isSome then
+      (indexSite a,"invalid recursive child index")
+    else (literalSite Γ a domain (some level),"invalid field type or universe")
+  | _,_ => if indexed then (indexSite src,"invalid result index")
+    else (src.site,"invalid constructor result")
+termination_by structural src
+
 private def family (env : Environment d) (decl : DataDecl) (start : Nat) :
     Except Error (Family d) := do
   let p ← parameters env decl
@@ -377,7 +465,7 @@ private def family (env : Environment d) (decl : DataDecl) (start : Nat) :
   unless block.annotations do
     for ((_,e),c) in decl.ctors.zip block.ctors do
       unless c.fields.before block.key.level do
-        throw (failure .declaration e.site "only direct, uniform recursive fields are allowed")
+        throw (annotationProblem block.key.level e c.fields)
     throw (failure .declaration decl.name.site "invalid dependency in family header")
   let some result := block.generate (elim+1) (elim+2)
     | throw (failure .declaration decl.name.site "cannot allocate eliminators")
@@ -434,13 +522,18 @@ def loadBytes (source : ByteArray) (fuel := 128) : Except Error Source := do
     return ⟨size, env, h, owners.reverse, checked, requests⟩
   else
     for (decl,f) in ds.zip env.library do
-      for ((x,e),c) in decl.ctors.zip f.ctors do
-        unless decide (Literal.infer (f.params.context env.library.types) (f.constructorBody c) =
-            some (.univ f.universeLevel)) do
-          throw (failure .declaration e.site s!"invalid type or universe for constructor '{x.text}'"
-            (some (decl.name.site,"family declared here")))
+      let ctx := f.params.context env.library.types
       unless Library.sorted env.library.types f.key.level.rev do
+        let domains := decl.params.map Prod.snd ++ decl.index.toList
+        if let some site := DataDecl.headerSite env.library.types domains f.familyType then
+          throw (failure .declaration site s!"invalid type or index argument in family header '{decl.name.text}'")
         throw (failure .declaration decl.name.site s!"invalid family type for '{decl.name.text}'")
+      for ((x,e),c) in decl.ctors.zip f.ctors do
+        let body := f.constructorBody c
+        unless decide (Literal.infer ctx body = some (.univ f.universeLevel)) do
+          let (site,reason) := DataDecl.fieldProblem ctx (f.head f.key) body f.index.isSome e f.universeLevel
+          throw (failure .declaration site s!"{reason} in constructor '{x.text}'"
+            (some (decl.name.site,"family declared here")))
     throw (failure .declaration ((ds.head?.map fun d => d.name.site).getD ⟨1,1,1⟩)
       "Core rejected the declaration table")
 
