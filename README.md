@@ -1115,6 +1115,17 @@ library can trigger a wider test rebuild. Lean still checks the proof
 terms in the kernel, including the `decide +kernel` proofs. CI reports
 the five commands separately so changes in test cost are visible.
 
+Pull request checks can start with compiled modules, native libraries
+and Lake traces from a successful clean push to `master` at the exact
+base revision. Lake checks the declared inputs and rebuilds affected
+targets. Files embedded by `include_str` use byte traces so changes to
+line endings also trigger a rebuild. All five commands still run. Missing artifacts, a removed
+Lean module or a change to the workflow, toolchain or package configuration
+give a cold build. Only a push to `master` publishes a build, kept for
+seven days. The audit inspects compiled declarations. Reusing a module
+relies on the build that checked its proof. Use a fresh checkout for an
+independent clean run.
+
 The demo prints `shared: true` and `missing: false`. Run
 `lake exe core shared` for acceptance (exit 0) or
 `lake exe core missing` for rejection (exit 1). See also

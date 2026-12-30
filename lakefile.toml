@@ -9,10 +9,11 @@ warningAsError = true
 name = "Linea"
 roots = ["Linea.Core", "Linea.Surface", "Linea.Explicit"]
 
+# include_str embeds exact bytes, so trace line-ending changes too.
 [[input_file]]
 name = "preludeSource"
 path = "Prelude.linea"
-text = true
+text = false
 
 [[lean_lib]]
 name = "Standard"
@@ -22,22 +23,22 @@ needs = ["preludeSource"]
 [[input_file]]
 name = "choiceSource"
 path = "examples/choice.linea"
-text = true
+text = false
 
 [[input_file]]
 name = "mirrorSource"
 path = "examples/mirror.linea"
-text = true
+text = false
 
 [[input_file]]
 name = "sortSource"
 path = "examples/sort.linea"
-text = true
+text = false
 
 [[input_file]]
 name = "addSource"
 path = "examples/add.core"
-text = true
+text = false
 
 [[lean_lib]]
 name = "CoreTests"
