@@ -85,7 +85,7 @@ where
     if word.isEmpty then return ts
     let chars := bytes word
     let site := Span.mk line (col - chars.length) chars.length
-    unless (grade word).isSome || (levels && chars.all Char.isDigit) ||
+    unless (!levels && word == "#run") || (grade word).isSome || (levels && chars.all Char.isDigit) ||
         (chars.head?.any letter && chars.all fun c => letter c || c.isDigit) do
       let shown := String.ofList (chars.map fun c => if c.toNat < 32 || c.toNat == 127 then '?' else c)
       throw (problem site s!"invalid token '{shown}'")
@@ -331,7 +331,14 @@ private def constructors (input : Block) : Except Diagnostic (List (Token × Exp
     ctors := (x, ← complete ts) :: ctors
   return ctors.reverse
 
-def parseSource (source : ByteArray) : Except Diagnostic (List DataDecl × List Definition) := do
+structure Program where
+  declarations : List DataDecl
+  definitions : List Definition
+  runs : List Expr
+
+-- Run expressions follow all declarations and equations. Keep their tokens
+-- in the ordinary layout and comment pass so diagnostics use file positions.
+def parseSource (source : ByteArray) : Except Diagnostic Program := do
   let mut ds := []
   let blocks ← groups source
   for block in blocks do
@@ -340,6 +347,17 @@ def parseSource (source : ByteArray) : Except Diagnostic (List DataDecl × List 
     unless identifier x.text do break
     let (decl, _) ← (header.run ts).mapError (locate ts)
     ds := {decl with ctors := ← constructors rest} :: ds
-  return (ds.reverse, ← pairs (blocks.drop ds.length))
+  let (defs,commands) := (blocks.drop ds.length).span fun b =>
+    match b with
+    | (⟨"#run",_⟩ :: _) :: _ => false
+    | _ => true
+  let defs ← pairs defs
+  let mut runs := []
+  for block in commands do
+    let row := block.flatten
+    let ⟨"#run",_⟩ :: ts := row | throw (problem (start row) "expected '#run' after run commands")
+    if ts.isEmpty then throw (problem (after row) "expected an expression after '#run'")
+    runs := (← complete ts) :: runs
+  return ⟨ds.reverse, defs, runs.reverse⟩
 
 end Linea.Surface

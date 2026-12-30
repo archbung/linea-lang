@@ -36,7 +36,8 @@ lake exe surface --prelude examples/fold-nat.linea
 - [Explore the implementation and proofs](docs/README.md) in Lean.
 
 The surface checker handles one ordered file with an optional prelude.
-Evaluation currently uses [explicit Core](docs/explicit-core.md).
+Use [`#run`](docs/surface.md#run-a-closed-expression) to evaluate a closed
+expression in the same file, or evaluate [explicit Core](docs/explicit-core.md).
 The syntax and interfaces can change during research.
 
 [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Apache License 2.0](LICENSE)

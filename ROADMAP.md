@@ -14,9 +14,9 @@ and [inspect the Lean proofs](docs/README.md#implementation-and-proofs).
 
 ## Can one file take a program from definition to execution?
 
-Today the surface checker and explicit evaluator take different inputs.
-Can we write, prove and run a program in the same notation? A useful
-test is a stable sort. Can a programmer prove that equal keys keep their
+The [finite handler](examples/server.linea) uses [`#run`](docs/surface.md#run-a-closed-expression)
+to evaluate examples in the same file as its equations. How far can we
+take this approach? Can a programmer prove that equal keys keep their
 original order for an input of unknown length? Which arguments could
 the checker infer, and how would it explain a failed proof?
 

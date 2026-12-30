@@ -51,9 +51,18 @@ arrow allows the function to ignore its argument.
 
 ## Evaluate a number
 
-The surface command checks definitions. The evaluator takes a closed
-term in [explicit Core](explicit-core.md), where every application
-records its grade. Try this addition of one and two.
+After restoring the original definition, add this line to the end
+of `first.linea` and rerun `lake exe surface --prelude first.linea`.
+
+```linea
+#run next Zero
+```
+
+You should see `checked next` and then `Succ Zero`. You can add more
+[`#run` commands](surface.md#run-a-closed-expression) at the end of the file.
+
+You can also evaluate a closed term in [explicit Core](explicit-core.md),
+where every application records its grade. Try this addition of one and two.
 
 ```sh
 lake exe core check examples/add.core

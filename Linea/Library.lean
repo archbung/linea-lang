@@ -13,8 +13,7 @@ def preludeFile : Except Error Source := load source
 admitted table. The result lists just the client's named definitions. -/
 def checkBytes (input : ByteArray) : Except Error Source := do
   let s ← preludeFile
-  let defs ← s.checkBytes input
-  return {s with definitions := defs}
+  s.client input
 
 def check (input : String) := checkBytes input.toUTF8
 
