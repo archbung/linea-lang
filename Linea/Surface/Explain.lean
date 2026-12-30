@@ -80,7 +80,7 @@ private def typeProblem (ds : Library d) (ok : ds.load = true)
       | some a => typeProblem ds ok m global v names a domain
     | .ok _ ha =>
       typeProblem ds ok m global (l := l.push domain) ⟨v,_,ha⟩ (x.text :: names) body b
-  | .pi _ x _ a body, .pi _ domain b =>
+  | .pi _ x _ a body _, .pi _ domain b =>
     match Checker.sorted ok (← Checker.infer m ok v domain) with
     | .no _ => typeProblem ds ok m global v names a domain
     | .ok _ ha =>

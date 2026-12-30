@@ -19,15 +19,15 @@ private def vec := "data Vec (%0 A : Type) : %0 Nat -> Type where\n" ++
 private def both := nat ++ vec ++
   "data List (%0 A : Type) : Type where\n  Nil : List A\n  Cons : %1 A -> %1 List A -> List A\n"
 
-#guard match load (both ++ "xs : Vec Nat Zero\nxs = Vec.Nil Nat\n" ++
-    "ys : List Nat\nys = List.Nil Nat\nid : %1 Nat -> Nat\nid Nil = Nil") with
+#guard match load (both ++ "xs : Vec Nat Zero\nxs = Vec.Nil {Nat}\n" ++
+    "ys : List Nat\nys = List.Nil {Nat}\nid : %1 Nat -> Nat\nid Nil = Nil") with
   | .ok src => src.size == 15 && src.definitions.length == 3 &&
     (src.checkBytes "zs : Vec Nat Zero\nzs = xs".toUTF8).toOption.isSome
   | _ => false
-#guard invalid (both ++ "xs : Vec Nat Zero\nxs = Nil Nat")
+#guard invalid (both ++ "xs : Vec Nat Zero\nxs = Nil {Nat}")
   "ambiguous constructor 'Nil', use Vec.Nil or List.Nil"
 #guard invalid (both ++ "Nil : Nat\nNil = Zero")
-#guard invalid (nat ++ vec ++ "xs : Vec Nat (Succ Zero)\nxs = Nil Nat")
+#guard invalid (nat ++ vec ++ "xs : Vec Nat (Succ Zero)\nxs = Nil {Nat}")
 #guard invalid (vec ++ nat)
 #guard invalid (nat ++ "data Bad : Type where\n  B : %1 (Bad -> Nat) -> Bad")
 #guard invalid (nat ++ "data Bad (%0 A : Type) : Type where\n  B : Bad Nat -> Bad A")

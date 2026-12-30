@@ -82,7 +82,7 @@ lateChoice = late Off neg clear On
     "(((Tip %0 Bit) %0 Zero) %1 Off))"
   replay "mirror" [("reflected", fork)] "
 reflected : Tree Bit (Succ Zero)
-reflected = mirror Bit (Succ Zero) (Fork Bit Zero (Tip Bit Zero Off) (Tip Bit Zero On))
+reflected = mirror Bit (Succ Zero) (Fork Zero (Tip Zero Off) (Tip Zero On))
 "
   -- Original positions distinguish the two Off rows. Check the entire
   -- vector so either leaving the input alone or reversing a tie fails.
@@ -96,9 +96,9 @@ reflected = mirror Bit (Succ Zero) (Fork Bit Zero (Tip Bit Zero Off) (Tip Bit Ze
   replay "sort" [("sorted", ordered)] "
 sorted : Vec (Row Nat) (Succ (Succ (Succ Zero)))
 sorted = sortBits Nat (Succ (Succ (Succ Zero)))
-  (Vec.Cons (Row Nat) (Succ (Succ Zero)) (Pack Bit (\\_ -> Nat) On Zero)
-    (Vec.Cons (Row Nat) (Succ Zero) (Pack Bit (\\_ -> Nat) Off (Succ Zero))
-      (singleton (Row Nat) (Pack Bit (\\_ -> Nat) Off (Succ (Succ Zero))))))
+  (Vec.Cons (Succ (Succ Zero)) (Pack On Zero)
+    (Vec.Cons (Succ Zero) (Pack Off (Succ Zero))
+      (singleton (Row Nat) (Pack Off (Succ (Succ Zero))))))
 "
 
 -- Compare the actual file and additional calls with independently written
@@ -132,30 +132,40 @@ private def server : IO Unit := do
     (fun j => if j.val == 0 then d else if j.val == 1 then n else i)
   unless pays .one .zero .one && !(pays .zero .zero .one) && !(pays .one .zero .zero) do
     throw <| IO.userError "unexpected handler budget"
+  -- Also check the hidden-length call against each two-item result,
+  -- with no expected type on these run commands.
+  let .ok extra := s.client ("#run byCases b (Ready {b} {two} blockB)\n" ++
+    "#run byCases a (Ready {a} {two} blockA)\n#run byCases a (Stop {a} {two})").toUTF8
+    | throw <| IO.userError "cannot infer the handler length"
+  unless extra.results == s.results.drop 1 do
+    throw <| IO.userError "inferred two-item replies changed"
   let more := ".lake/build/server.linea"
   IO.FS.writeBinFile more (src ++ ("#run route (pair Off Off)\n#run route (pair On Off)\n" ++
-    "#run route (pair On On)\n#run handle a Zero (Ready a Zero (Nil Bit))\n" ++
-    "#run handle a Zero (Stop a Zero)\n" ++
-    "#run byCases a Zero (Ready _ _ (Nil _))\n#run byCases a Zero (Stop _ _)\n").toUTF8)
+    "#run route (pair On On)\n#run handle a Zero (Ready Nil)\n" ++
+    "#run handle a Zero Stop\n" ++
+    "#run byCases a (Ready {a} {Zero} Nil)\n#run byCases a (Stop {a} {Zero})\n").toUTF8)
   check #[more] 0 (expected ++ pair ++ "Off Off\n" ++ pair ++ "Off On\n" ++ pair ++ "On On\n" ++
     "Done Zero Zero Zero (Refl Nat Zero) (Nil Bit)\nCancelled Zero Zero Zero (Refl Nat Zero)\n" ++
     "Done Zero Zero Zero (Refl Nat Zero) (Nil Bit)\nCancelled Zero Zero Zero (Refl Nat Zero)\n")
     "" "surface"
   -- Count LF bytes directly to avoid the UInt8 equality instance in splitOn.
   let line := src.data.toList.foldl (fun n b => if b.toNat == 10 then n+1 else n) 1
-  IO.FS.writeBinFile more (src ++ "#run handle a two (Ready b two blockB)\n".toUTF8)
-  check #[more] 1 "" (s!"{more}:{line}:20: error[type] expected Decision Zero (Succ (Succ Zero)), " ++
+  IO.FS.writeBinFile more (src ++ "#run byCases a (Ready {b} {two} blockB)\n".toUTF8)
+  check #[more] 1 "" (s!"{more}:{line}:17: error[type] expected Decision Zero (Succ (Succ Zero)), " ++
     "found Decision (Succ Zero) (Succ (Succ Zero))\n" ++
-    "  | #run handle a two (Ready b two blockB)\n  |                    ^^^^^\n") "surface"
-  IO.FS.writeBinFile more (src ++ "#run handle a two (Ready a two (Nil Bit))\n".toUTF8)
-  check #[more] 1 "" (s!"{more}:{line}:33: error[type] expected Vec Bit (Succ (Succ Zero)), " ++
-    "found Vec Bit Zero\n  | #run handle a two (Ready a two (Nil Bit))\n" ++
-    "  |                                 ^^^\n") "surface"
+    "  | #run byCases a (Ready {b} {two} blockB)\n  |                 ^^^^^\n") "surface"
+  IO.FS.writeBinFile more (src ++ "#run byCases a (Ready {a} {two} (Nil {Bit}))\n".toUTF8)
+  check #[more] 1 "" (s!"{more}:{line}:34: error[type] expected Vec Bit (Succ (Succ Zero)), " ++
+    "found Vec Bit Zero\n  | #run byCases a (Ready {a} {two} (Nil {Bit}))\n" ++
+    "  |                                  ^^^\n") "surface"
   IO.FS.writeFile more "next : %1 Nat -> Nat\nnext x = Succ x\n#run next Zero\n"
   check #["--prelude",more] 0 "checked next\nSucc Zero\n" "" "surface"
 
 def main : IO Unit := do
   server
+  check #["--prelude","examples/implicit.linea"] 0
+    ("checked id\nchecked oneBit\nchecked keep\nZero\nZero\nZero\n" ++
+     "List.Cons Bit On (List.Nil Bit)\nVec.Cons Bit Zero On (Vec.Nil Bit)\n") "" "surface"
   check #["--prelude","examples/cases.linea"] 0
     "checked choose\nchecked wrap\nOff\nVec.Cons Bit Zero On (Vec.Nil Bit)\n" "" "surface"
   check #[] 0 "shared: true\nmissing: false\n" ""
@@ -208,8 +218,8 @@ def main : IO Unit := do
      "  | bad = Succ On\n  |            ^^\n" ++
      "examples/wrong-argument.linea:1:7: note signature declared here\n") "surface"
   check #["--prelude","examples/capture.linea"] 1 ""
-    ("examples/capture.linea:2:18: error[usage] a reusable argument cannot capture linear binder 'x'\n" ++
-     "  | bad x = MkUr Nat x\n  |                  ^\n" ++
+    ("examples/capture.linea:2:14: error[usage] a reusable argument cannot capture linear binder 'x'\n" ++
+     "  | bad x = MkUr x\n  |              ^\n" ++
      "examples/capture.linea:2:5: note bound here\n") "surface"
   check #["--prelude"] 2 "" "usage: surface [--prelude] FILE\n" "surface"
   check #["Prelude.linea"] 0
@@ -231,4 +241,4 @@ def main : IO Unit := do
      "checked sortBits\nchecked Bins\nchecked bins\nchecked Report\nchecked scan\n") "" "surface"
   check #["--prelude","examples/exhausted.linea"] 2 ""
     ("examples/exhausted.linea:26:6: inconclusive: normalization fuel exhausted\n" ++
-     "  | xs = Vec.Nil Nat\n  |      ^^^^^^^\n") "surface"
+     "  | xs = Vec.Nil {Nat}\n  |      ^^^^^^^\n") "surface"

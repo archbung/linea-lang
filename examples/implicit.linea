@@ -1,0 +1,14 @@
+id : {%0 A : Type} -> %1 A -> A
+id x = x
+
+oneBit : List Bit
+oneBit = List.Cons On List.Nil
+
+keep : {%0 n : Nat} -> %1 Vec Bit n -> Vec Bit n
+keep xs = xs
+
+#run id Zero
+#run id {Nat} Zero
+#run id {A = Nat} Zero
+#run oneBit
+#run keep (Vec.Cons Zero On Vec.Nil)

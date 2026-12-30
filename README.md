@@ -14,7 +14,7 @@ add : %1 Nat -> %1 Nat -> Nat
 add x y = foldNat Nat x (\_ acc -> Succ acc) y
 
 _ : (%0 x : Nat) -> Id Nat (add x Zero) x
-_ x = Refl Nat x
+_ x = Refl
 ```
 
 The first line makes dropping either input a type error. The last two

@@ -59,9 +59,11 @@ data Vec (%0 A : Type) : %0 Nat -> Type where
 ```
 
 The element type `A` stays fixed. The index tracks the length.
-`Vec.Cons Nat Zero Zero (Vec.Nil Nat)` takes an empty vector, adds
+`Vec.Cons Zero Zero Vec.Nil` takes an empty vector, adds
 one element and produces a `Vec Nat (Succ Zero)`. The first `Zero`
-is the erased length and the second is the live element.
+is the erased length and the second is the live element. The constructors
+inherit the element type as a [hidden argument](surface.md#hidden-arguments).
+You can also write `Vec.Cons {Nat} Zero Zero (Vec.Nil {Nat})`.
 
 ## Check an equation
 
@@ -73,11 +75,11 @@ add : %1 Nat -> %1 Nat -> Nat
 add x y = foldNat Nat x (\_ acc -> Succ acc) y
 
 _ : (%0 x : Nat) -> Id Nat (add x Zero) x
-_ x = Refl Nat x
+_ x = Refl
 ```
 
 `Id Nat a b` says that the two natural numbers are equal. The proof
-`Refl Nat x` establishes that `x` equals itself. It works here because
+`Refl` establishes that `x` equals itself. It works here because
 folding over zero leaves the seed unchanged, so the checker can reduce
 `add x Zero` to `x` even when the value of `x` is unknown. The leading
 `_` asks the checker to verify the proof without naming it.

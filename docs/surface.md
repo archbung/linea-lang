@@ -46,10 +46,9 @@ example A x = apply A (\y -> y) (id A x)
 
 `Type` denotes universe zero. Application associates left and binds
 tighter than the right-associative arrow. Types and values use the same
-binders and applications. Write every argument, including `A` in `id A x`.
-The grammar has no `forall`, `/\`, `@` or implicit application. The
-[experimental notation](#experimental-constructor-notation) lets you
-mark a constructor parameter for local inference.
+binders and applications. Parentheses in `(%0 A : Type)` keep the argument
+visible, so the caller supplies `A` in `id A x`. Braces mark a
+[hidden argument](#hidden-arguments).
 
 A grade belongs to a binder. `%0` erases an input, `%1` requires one
 live use and `%w` permits dropping or repeating it. Unmarked domains,
@@ -78,15 +77,14 @@ keep : %1 Nat -> Nat -> Nat
 keep x _ = x
 
 _ : Id Nat (keep Zero (Succ Zero)) Zero
-_ = Refl Nat Zero
+_ = Refl
 ```
 
 An equation signed with `_` checks an assertion without exporting a name.
 You can write several in one file. Run
 `lake exe surface --prelude examples/anonymous.linea` to check all three
 equations. Only `keep` appears in the output. A bare `_` cannot
-refer to a binder, including the final `_` in `\_ -> _`. In a constructor
-argument position it can request inference as described below.
+refer to a binder, including the final `_` in `\_ -> _`.
 
 ### Local inference
 
@@ -97,14 +95,72 @@ the newest slot's demand from the Core usage scanner. Identity chooses
 though `y` occurs once. A bare `\y -> y` without a domain source
 needs an annotation. This local algorithm does no general unification.
 
+## Hidden arguments
+
+Try `lake exe surface --prelude examples/implicit.linea`. Each identity
+call in [the file](../examples/implicit.linea) produces `Zero`.
+
+```linea
+id : {%0 A : Type} -> %1 A -> A
+id x = x
+
+oneBit : List Bit
+oneBit = List.Cons On List.Nil
+
+#run id Zero
+#run id {Nat} Zero
+#run id {A = Nat} Zero
+#run oneBit
+```
+
+The type of `Zero` supplies `Nat` in the first call. Braces in the next
+two calls supply the argument by position or by its signature name.
+A label can skip earlier hidden arguments. Keep labels in declaration
+order and supply each at most once. A visible argument must come before
+any override for a later slot.
+
+Only erased binders can be hidden. Use `{%0 A : Type}` in a signed
+definition or constructor field. On an equation's left side, write
+the visible binders in order. The reader inserts hidden binders under
+their signature names. Give them distinct names that do not collide
+with the equation parameters. Local variables use their ordinary
+function types and can shadow a definition without inheriting its labels.
+
+A family takes its parameters explicitly, as in `List Bit`. Each
+constructor inherits them as hidden arguments. In older files change
+`List.Cons Bit On (List.Nil Bit)` to the form above or to
+`List.Cons {Bit} On (List.Nil {Bit})`. For partial applications write
+`Tip {A}` in place of `Tip A`. The parser never tries the old argument
+order. Replace constructor placeholders such as `Vec.Nil _` by omission
+or request inference explicitly with `Vec.Nil {_}` or `Vec.Nil {A = _}`.
+An unbraced `_` in a visible argument position fails.
+
+[Argument inference](../Linea/Surface/Arguments.lean) applies to direct
+calls of signed definitions and constructors. It looks for a hidden
+variable as the entire domain or result, or as an immediate argument of
+a known family. For example, in `keep : {%0 n : Nat} -> %1 Vec Bit n ->
+Vec Bit n`, the length can come from a separately known input type
+or the expected result. Multiple candidates must agree by bounded
+conversion. The first candidate in input order takes precedence among
+equal terms, followed by the expected result. A fuel limit reports
+exhaustion separately from a conflict.
+
+A length under `Succ` or inside a sum does not determine an argument
+by this rule. Give an override if no direct occurrence settles the
+call. In particular, a result length of six leaves the two lengths
+of an append open. The reader does no higher-order matching or proof
+search. Every expansion still needs to pass the Core checker.
+[Tests](../CoreTests/Implicit.lean) compare terms and grades with
+explicit controls and exercise rejected calls.
+
 ## Experimental constructor notation
 
-Run `lake exe surface --prelude examples/cases.linea` to try two opt-in
-forms. You can still supply every parameter and call the eliminators directly.
+Run `lake exe surface --prelude examples/cases.linea`. You can still supply
+every parameter and call the eliminators directly.
 
 ```linea
 wrap : (%0 A : Type) -> %1 A -> Vec A (Succ Zero)
-wrap A x = Vec.Cons _ Zero x (Vec.Nil _)
+wrap A x = Vec.Cons Zero x Vec.Nil
 
 choose : %1 Bit -> %1 Bit -> Bit
 choose b x = case b of
@@ -112,14 +168,11 @@ choose b x = case b of
   On -> x
 ```
 
-In `wrap`, both underscores stand for `A`. The first comes from
-the expected result `Vec A (Succ Zero)`. The second comes from the
-expected tail `Vec A Zero`. Write `_` only in a uniform, erased
-parameter position of a fully applied constructor. The elaborator
-normalizes the expected type, checks the family head and copies the
-parameter at that position. Write the predecessor `Zero` explicitly
-because it is a field. A bare `#run Vec.Nil _` lacks an expected type.
-Use `#run Vec.Nil Bit` instead. An ambiguous `Nil` still needs its owner.
+In `wrap`, the result `Vec A (Succ Zero)` and the type of `x` agree on
+`A`. The expected tail `Vec A Zero` determines the element type of
+`Vec.Nil`. Write the predecessor `Zero` explicitly because its field
+has parentheses. A bare `#run Vec.Nil` lacks an expected type.
+Use `#run Vec.Nil {Bit}` instead. An ambiguous `Nil` still needs its owner.
 
 Use `case name of` as the entire body of a signed equation. Indent
 the branches equally, in declaration order. Indent a continuation
@@ -132,11 +185,16 @@ In [server.linea](../examples/server.linea), compare `byCases` with
 `handle`. The first branch binds the received vector.
 
 ```linea
-byCases : (i : Nat) -> (%0 n : Nat) -> %1 Decision i n -> Reply i n
-byCases i n d = case d of
-  Ready xs -> Done _ _ i (Refl _ _) xs
-  Stop -> Cancelled _ _ i (Refl _ _)
+byCases : (i : Nat) -> {%0 n : Nat} -> %1 Decision i n -> Reply i n
+byCases i d = case d of
+  Ready xs -> Done i Refl xs
+  Stop -> Cancelled i Refl
 ```
+
+At a call, a decision with known type `Decision i n` supplies `n`.
+Inside the handler, `Reply i n` supplies the parameters of `Done`.
+Then `Id Nat i i` supplies the arguments of `Refl`. The live tag
+`i` and payload `xs` still come from the program.
 
 This experiment limits cases to unindexed, nonrecursive families named
 `Bit` and `Decision` with two constructors. Branch labels resolve through
@@ -213,7 +271,9 @@ The command checks the entire file before printing any results. Even a
 bad final expression suppresses earlier output. After checking, `Source.results`
 uses [`Checker.evaluateTotal`](../Linea/Core/TotalEvaluation.lean) on each
 checked expression in order. It prints full source normal forms, including
-type arguments and proofs. Each evaluation is pure. A failed search during
+type arguments and proofs. The printer shows hidden arguments in Core
+order without braces, so reinsert braces before using that output in a
+surface file. Each evaluation is pure. A failed search during
 elaboration or checking can still report exhaustion.
 
 [server.linea](../examples/server.linea) contains an exchange law, a finite
@@ -236,9 +296,9 @@ Run `lake exe surface --prelude examples/capture.linea`. This client
 passes a linear input to a constructor whose field can be reused.
 
 ```text
-examples/capture.linea:2:18: error[usage] a reusable argument cannot capture linear binder 'x'
-  | bad x = MkUr Nat x
-  |                  ^
+examples/capture.linea:2:14: error[usage] a reusable argument cannot capture linear binder 'x'
+  | bad x = MkUr x
+  |              ^
 examples/capture.linea:2:5: note bound here
 ```
 

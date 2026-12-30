@@ -14,11 +14,11 @@ def numeral : Nat → String
 
 def name (x : Row) := "p" ++ toString x.2
 def entry (x : Row) :=
-  "(Pack Bit (\\_ -> A) " ++ (if x.1 then "On " else "Off ") ++ name x ++ ")"
+  "(Pack " ++ (if x.1 then "On " else "Off ") ++ name x ++ ")"
 
 def vector : Rows → String
-  | [] => "(Vec.Nil (Row A))"
-  | x::xs => s!"(Vec.Cons (Row A) {numeral xs.length} {entry x} {vector xs})"
+  | [] => "Vec.Nil"
+  | x::xs => s!"(Vec.Cons {numeral xs.length} {entry x} {vector xs})"
 
 def emit : {l r : Rows} → Route l r → String
   | _, _, .nil => "nil"
@@ -32,15 +32,18 @@ def emit : {l r : Rows} → Route l r → String
 -- A relation closed under nil, cons, adjacent exchange and composition.
 def rules := "
   (%0 R : (%0 n : Nat) -> %0 Vec (Row A) n -> %0 Vec (Row A) n -> Type) ->
-  %w R Zero (Vec.Nil (Row A)) (Vec.Nil (Row A)) ->
+  %w R Zero Vec.Nil Vec.Nil ->
   %w ((%0 n : Nat) -> (%0 a : Row A) -> (%0 u : Vec (Row A) n) -> (%0 v : Vec (Row A) n) ->
-      %1 R n u v -> R (Succ n) (Vec.Cons (Row A) n a u) (Vec.Cons (Row A) n a v)) ->
+      %1 R n u v -> R (Succ n) (Vec.Cons n a u) (Vec.Cons n a v)) ->
   %w ((%0 n : Nat) -> (%0 b : Row A) -> (%0 a : Row A) -> (%0 u : Vec (Row A) n) ->
-      R (Succ (Succ n)) (Vec.Cons (Row A) (Succ n) a (Vec.Cons (Row A) n b u))
-                        (Vec.Cons (Row A) (Succ n) b (Vec.Cons (Row A) n a u))) ->
+      R (Succ (Succ n)) (Vec.Cons (Succ n) a (Vec.Cons n b u))
+                        (Vec.Cons (Succ n) b (Vec.Cons n a u))) ->
   %w ((%0 n : Nat) -> (%0 u : Vec (Row A) n) -> (%0 v : Vec (Row A) n) ->
       (%0 w : Vec (Row A) n) -> %1 R n u v -> %1 R n v w -> R n u w) ->
 "
+
+-- Keep the independent endpoint explicit, including in negative controls.
+def reflAt (a x : String) := "Refl {" ++ a ++ "} {" ++ x ++ "}"
 
 def client (keys : List Bool) : String :=
   let xs := keys.zipIdx
@@ -52,19 +55,21 @@ def client (keys : List Bool) : String :=
   let before := vector xs
   let after := vector (ordered xs)
   let call := s!"(run A{args})"
-  let report := s!"(Pack Bit (\\_ -> {vec}) On {call})"
+  let report := s!"(Pack On {call})"
+  let reportTy := s!"Report A {n}"
+  let binsTy := "Bins A"
   let bins := s!"(bins A {n} {before})"
   s!"run : (%0 A : Type) -> {live}{vec}
 run A{args} = sortBits A {n} {before}
 
 output : (%0 A : Type) -> {erased}Id ({vec}) {call} {after}
-output A{args} = Refl ({vec}) {after}
+output A{args} = {reflAt vec after}
 
 ordered : (%0 A : Type) -> {erased}Id (Report A {n}) (scan A {n} {call} Off) {report}
-ordered A{args} = Refl (Report A {n}) {report}
+ordered A{args} = {reflAt reportTy report}
 
 stable : (%0 A : Type) -> {erased}Id (Bins A) (bins A {n} {call}) {bins}
-stable A{args} = Refl (Bins A) {bins}
+stable A{args} = {reflAt binsTy bins}
 
 permuted : (%0 A : Type) -> {erased}{rules}  R {n} {before} {call}
 permuted A{args} R nil keep swap trans = {emit (route xs)}
@@ -132,7 +137,7 @@ def checks (keys : List Bool) : Bool := Id.run do
 def singletonControl := "bad : Vec (Row (%1 Bit -> Bit)) (Succ Zero)
 bad = sortBits (%1 Bit -> Bit) (Succ Zero)
   (singleton (Row (%1 Bit -> Bit))
-    (Pack Bit (\\_ -> %1 Bit -> Bit) On (\\x -> Bit.elim (\\_ -> Bit) x Off On)))"
+    (Pack On (\\x -> Bit.elim (\\_ -> Bit) x Off On)))"
 
 def tiesControl (other : String) := "-- Both vectors are ordered and use each linear function once.
 Fn : Type
@@ -140,22 +145,22 @@ Fn = %1 Nat -> Nat
 
 tied : %1 Fn -> %1 Fn -> Vec (Row Fn) (Succ (Succ Zero))
 tied f g =
-  Vec.Cons (Row Fn) (Succ Zero) (Pack Bit (\\_ -> Fn) On f)
-    (singleton (Row Fn) (Pack Bit (\\_ -> Fn) On g))
+  Vec.Cons (Succ Zero) (Pack On f)
+    (singleton (Row Fn) (Pack On g))
 
 flipped : %1 Fn -> %1 Fn -> Vec (Row Fn) (Succ (Succ Zero))
 flipped f g = tied g f
 
 _ : (%0 f : Fn) -> (%0 g : Fn) ->
     Id (Report Fn (Succ (Succ Zero))) (scan Fn (Succ (Succ Zero)) (flipped f g) Off)
-      (Pack Bit (\\_ -> Vec (Row Fn) (Succ (Succ Zero))) On (flipped f g))
-_ f g = Refl (Report Fn (Succ (Succ Zero)))
-  (Pack Bit (\\_ -> Vec (Row Fn) (Succ (Succ Zero))) On (flipped f g))
+      (Pack On (flipped f g))
+_ f g = Refl {Report Fn (Succ (Succ Zero))}
+  {Pack On (flipped f g)}
 
 _ : (%0 f : Fn) -> (%0 g : Fn) ->
     Id (Bins Fn) (bins Fn (Succ (Succ Zero)) (" ++ other ++ " f g))
        (bins Fn (Succ (Succ Zero)) (tied f g))
-_ f g = Refl (Bins Fn) (bins Fn (Succ (Succ Zero)) (tied f g))"
+_ f g = Refl {Bins Fn} {bins Fn (Succ (Succ Zero)) (tied f g)}"
 
 #guard (extra (singletonControl.replace "x Off On" "x x On")).isOk
 #guard match extra singletonControl with
@@ -171,10 +176,11 @@ _ f g = Refl (Bins Fn) (bins Fn (Succ (Succ Zero)) (tied f g))"
 private def descending :=
   let v := vector [(true,0),(false,1)]
   let n := numeral 2
-  let out := s!"(Pack Bit (\\_ -> Vec (Row A) {n}) Off {v})"
+  let out := s!"(Pack Off {v})"
+  let reportTy := s!"Report A {n}"
   s!"_ : (%0 A : Type) -> (%0 p0 : A) -> (%0 p1 : A) ->
     Id (Report A {n}) (scan A {n} {v} Off) {out}
-_ A p0 p1 = Refl (Report A {n}) {out}"
+_ A p0 p1 = {reflAt reportTy out}"
 
 #guard (extra descending).isOk
 

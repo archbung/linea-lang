@@ -41,13 +41,13 @@ Pair : (%0 A : Type) -> (%0 B : Type) -> Type
 Pair A B = Sigma A (\x -> B)
 
 mkPair : (%0 A : Type) -> (%0 B : Type) -> %1 A -> %1 B -> Pair A B
-mkPair A B x y = Pack A (\z -> B) x y
+mkPair A B x y = Pack x y
 
 dup : (%0 A : Type) -> %1 Ur A -> Pair A A
 dup A u = Ur.elim A (\v -> Pair A A) (\x -> mkPair A A x x) u
 
 singleton : (%0 A : Type) -> %1 A -> Vec A (Succ Zero)
-singleton A x = Vec.Cons A Zero x (Vec.Nil A)
+singleton A x = Vec.Cons Zero x Vec.Nil
 
 one : Vec Nat (Succ Zero)
 one = singleton Nat Zero
@@ -62,8 +62,8 @@ foldNat A seed step n =
 -- Both equations hold for an arbitrary seed and step.
 _ : (%0 A : Type) -> (%0 z : A) -> (%0 s : (%0 k : Nat) -> %1 A -> A) ->
     Id A (foldNat A z s Zero) z
-_ A z s = Refl A z
+_ A z s = Refl
 
 _ : (%0 A : Type) -> (%0 z : A) -> (%0 s : (%0 k : Nat) -> %1 A -> A) ->
     (%0 k : Nat) -> Id A (foldNat A z s (Succ k)) (s k (foldNat A z s k))
-_ A z s k = Refl A (s k (foldNat A z s k))
+_ A z s k = Refl

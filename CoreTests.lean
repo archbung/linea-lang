@@ -1,3 +1,4 @@
+import CoreTests.Implicit
 import CoreTests.Cases
 import CoreTests.Run
 import CoreTests.RuntimeExecution

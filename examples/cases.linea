@@ -6,7 +6,7 @@ choose b x = case b of
   On -> x
 
 wrap : (%0 A : Type) -> %1 A -> Vec A (Succ Zero)
-wrap A x = Vec.Cons _ Zero x (Vec.Nil _)
+wrap A x = Vec.Cons Zero x Vec.Nil
 
 #run choose On Off
 #run wrap Bit On

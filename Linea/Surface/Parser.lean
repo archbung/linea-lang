@@ -20,13 +20,14 @@ inductive Expr where
   | sort (site : Span)
   | omitted (site : Span)
   | caseHead (scrutinee : Token) (labels : List (Token × Nat))
-  | pi (site : Span) (x : Option String) (q : Grade) (domain body : Expr)
+  | pi (site : Span) (x : Option String) (q : Grade) (domain body : Expr) (hidden : Bool)
+  | braced (site : Span) (label : Option Token) (value : Expr)
   | lam (binder : Token) (q : Option Grade) (domain : Option Expr) (body : Expr)
   | app (fn arg : Expr)
 
 def Expr.site : Expr → Span
   | .name t | .lam t .. | .caseHead t .. => t.site
-  | .sort s | .pi s .. | .omitted s => s
+  | .sort s | .pi s .. | .omitted s | .braced s .. => s
   | .app f _ => f.site
 
 structure Definition where
@@ -101,7 +102,8 @@ where
       scan cs (col+2) "" (⟨"->",⟨line,col,2⟩⟩ :: (← flush col word ts))
     | c :: cs, col, word, ts => do
       if c.isWhitespace then scan cs (col+1) "" (← flush col word ts)
-      else if ['(', ')', '.', ':', '=', '\\'].contains c then
+      else if ['(', ')', '.', ':', '=', '\\'].contains c ||
+          (!levels && ['{', '}'].contains c) then
         scan cs (col+1) "" (⟨String.singleton c,⟨line,col,1⟩⟩ :: (← flush col word ts))
       else scan cs (col+1) (word.push c) ts
 
@@ -175,6 +177,16 @@ private def expression : Nat → Parser Expr
       expect "->"
       let body ← expression n
       return binders.foldl (fun b (x,q,a) => .lam x q a b) body
+    if (← peek) == some "{" then
+      expect "{"
+      expect "%0"
+      let x ← binderName
+      if x.binding.isNone then throw (problem x.site "a hidden binder needs a name")
+      expect ":"
+      let a ← expression n
+      expect "}"
+      expect "->"
+      return .pi x.site x.binding .zero a (← expression n) true
     if namedDomain ts then
       expect "("
       let q ← marker
@@ -184,12 +196,12 @@ private def expression : Nat → Parser Expr
       expect ")"
       expect "->"
       let site := if x.binding.isNone then x.site else start ts
-      return .pi site x.binding (q.getD .many) a (← expression n)
+      return .pi site x.binding (q.getD .many) a (← expression n) false
     let q ← marker
     let mut head : Option Expr := none
     for _ in ts do
       match (← peek) with
-      | none | some ")" | some "->" => break
+      | none | some ")" | some "}" | some "->" => break
       | _ =>
         let t ← takeToken
         let atom ← match t.text with
@@ -197,6 +209,19 @@ private def expression : Nat → Parser Expr
             let a ← expression n
             expect ")"
             pure a
+          | "{" => do
+            let label ← match ← get with
+              | x :: ⟨"=",_⟩ :: rest => do
+                unless surfaceName x.text && x.binding.isSome do
+                  throw (problem x.site "expected a hidden argument name")
+                set rest
+                pure (some x)
+              | _ => pure none
+            let value ← if (← peek) == some "_" then do
+                pure (Expr.omitted (← takeToken).site)
+              else expression n
+            expect "}"
+            pure (Expr.braced t.site label value)
           | "Type" => pure (Expr.sort t.site)
           | "_" => do
             if head.isNone then throw ⟨.scope,t.site,"'_' cannot be used as an expression",none⟩
@@ -220,7 +245,7 @@ private def expression : Nat → Parser Expr
       throw (problem t.site "expected expression")
     if (← peek) == some "->" then
       expect "->"
-      return .pi (start ts) none (q.getD .many) a (← expression n)
+      return .pi (start ts) none (q.getD .many) a (← expression n) false
     if q.isSome then throw (problem (start ts) "a graded domain needs an arrow")
     return a
 
@@ -281,6 +306,33 @@ private def equationBody (ts : Line) : Except Diagnostic Expr := do
     methods := xs.foldr (fun x b => Expr.lam x none none b) (← complete body) :: methods
   return .app (methods.foldl Expr.app (.caseHead scrut labels)) (.name scrut)
 
+/-- Only the leading telescope of a signature can declare visibility.
+A hidden binder also supplies its name to the equation body. -/
+def Expr.visibility : Expr → List (Option String)
+  | .pi _ x _ _ b hidden => (if hidden then x else none) :: b.visibility
+  | _ => []
+
+private def equationBinders (signature : Expr) (xs : List Token) :
+    Except Diagnostic (List Token) := do
+  let mut ty := signature
+  let mut rest := xs
+  let mut out := []
+  let mut hidden := []
+  for _ in signature.visibility do
+    let .pi site x _ _ body implicitArg := ty | break
+    ty := body
+    if implicitArg then
+      let some name := x | throw (problem site "a hidden binder needs a name")
+      if hidden.contains name || xs.any (fun t => t.text == name) then
+        throw (problem site s!"hidden binder '{name}' conflicts with another equation binder")
+      hidden := name :: hidden
+      out := Token.mk name site :: out
+    else
+      let t :: ts := rest | break
+      rest := ts
+      out := t :: out
+  return out.reverse ++ rest
+
 private def definition (sigLine eqLine : Line) : Except Diagnostic Definition := do
   let x :: ⟨":",_⟩ :: ts := sigLine | throw (problem (start sigLine) "expected a signature")
   unless surfaceName x.text do throw (problem x.site s!"expected a definition name, got '{x.text}'")
@@ -295,7 +347,8 @@ private def definition (sigLine eqLine : Line) : Except Diagnostic Definition :=
     | throw (problem (if rest.isEmpty then after eqLine else start rest)
         s!"expected '=' in equation for '{x.text}'")
   if body.isEmpty then throw (problem (after eqLine) "expected an equation body")
-  return ⟨x, signature, xs.foldr (fun z b => .lam z none none b) (← equationBody body)⟩
+  let binders ← equationBinders signature xs
+  return ⟨x, signature, binders.foldr (fun z b => .lam z none none b) (← equationBody body)⟩
 
 private def groups (source : ByteArray) : Except Diagnostic (List Block) := do
   let mut blocks := []
@@ -346,7 +399,7 @@ private def header : Parser DataDecl := do
   let ty ← liftM (complete ts.reverse)
   let index ← match ty with
     | .sort _ => pure none
-    | .pi _ _ .zero a (.sort _) => pure (some a)
+    | .pi _ _ .zero a (.sort _) false => pure (some a)
     | _ => throw (problem ty.site "expected Type or one explicit %0 index followed by -> Type")
   return ⟨name, params.reverse, index, []⟩
 
