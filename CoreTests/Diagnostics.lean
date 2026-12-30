@@ -16,8 +16,8 @@ private def anonymous := "'_' cannot be used as an expression"
 #guard reports "f : %1 Nat -> Nat\nf = \\_ -> _" .scope 2 11 1 anonymous
 #guard reports "f : %1 Nat -> Nat\nf = \\(%1 _ : Nat) -> _" .scope 2 22 1 anonymous
 #guard reports "f : (%0 _ : Type) -> _ -> _\nf A x = x" .scope 1 22 1 anonymous
-#guard reports "f : Nat\nf =\n  Succ _" .typing 3 8 1
-  "only uniform constructor parameters can be inferred" (some (⟨1,5,3⟩,"signature declared here"))
+#guard reports "f : Nat\nf =\n  Succ _" .scope 3 8 1
+  anonymous (some (⟨1,5,3⟩,"signature declared here"))
 #guard reports "_ : Nat\n_ = Zero\nf : Nat\nf = _" .scope 4 5 1 anonymous
 #guard reports "f : Nat\nf = _.Zero" .scope 2 5 1 anonymous
 #guard reports "f : Nat\nf = Nat._" .scope 2 9 1 "'_' cannot be used as a constructor name"
@@ -32,7 +32,7 @@ private def linearSig := some (Span.mk 1 5 2,"signature declared here")
   "grade conflicts with signature for '_'" linearSig
 #guard reports "_ : %1 Nat -> Nat\n_ _ = Zero" .usage 2 3 1
   "linear binder '_' is unused" linearSig
-#guard reports ("z : Nat\nz = Zero\n_ : Id Nat z (Succ z)\n_ = Refl Nat z\nu : Nat\nu = z")
+#guard reports ("z : Nat\nz = Zero\n_ : Id Nat z (Succ z)\n_ = Refl {Nat} {z}\nu : Nat\nu = z")
   .typing 4 5 4 "expected Id Nat Zero (Succ Zero), found Id Nat Zero Zero"
   (some (⟨3,5,2⟩,"signature declared here"))
 
@@ -44,13 +44,13 @@ private def linearSig := some (Span.mk 1 5 2,"signature declared here")
   (some (⟨1,7,3⟩,"signature declared here"))
 #guard reports "bad : %1 Nat -> Nat\nbad x = Succ (Succ On)" .typing 2 20 2
   "expected Nat, found Bit" sig
-#guard reports "bad : Vec On Zero\nbad = Vec.Nil Nat" .typing 1 11 2
+#guard reports "bad : Vec On Zero\nbad = Vec.Nil {Nat}" .typing 1 11 2
   "expected Type, found Bit"
 #guard reports "bad : %1 Nat -> Bit\nbad x = On" .usage 2 5 1
   "linear binder 'x' is unused" sig
 #guard reports "bad : %1 Nat -> Pair Nat Nat\nbad x = mkPair Nat Nat x x" .usage 2 26 1
   "both subterms spend linear binder 'x'" binder
-#guard reports "bad : %1 Nat -> Ur Nat\nbad x = MkUr Nat x" .usage 2 18 1
+#guard reports "bad : %1 Nat -> Ur Nat\nbad x = MkUr x" .usage 2 14 1
   "a reusable argument cannot capture linear binder 'x'" binder
 #guard reports "bad : %0 Nat -> Nat\nbad x = x" .usage 2 9 1
   "erased binder 'x' is used at runtime" binder
@@ -62,9 +62,9 @@ private def linearSig := some (Span.mk 1 5 2,"signature declared here")
   "use linear binder 'x' exactly once in each alternative" binder
 #guard (Linea.Library.check
   "ok : %1 Nat -> Nat\nok x = Bit.elim (\\_ -> Nat) x x On").isOk
-#guard (Linea.Library.check "ok : %w Nat -> Ur Nat\nok x = MkUr Nat x").isOk
+#guard (Linea.Library.check "ok : %w Nat -> Ur Nat\nok x = MkUr x").isOk
 #guard (Linea.Library.check "ok : %1 Nat -> Nat\nok x = Succ x").isOk
-#guard reports "bad : List Nat\nbad = Nil Nat" .scope 2 7 3
+#guard reports "bad : List Nat\nbad = Nil {Nat}" .scope 2 7 3
   "ambiguous constructor 'Nil', use List.Nil or Vec.Nil"
   (some (⟨1,7,4⟩,"signature declared here"))
 
@@ -109,7 +109,21 @@ private def continued := "bad : Nat\r\nbad = Succ\r\n  {- λ {-x-} -} Vec.Missin
 #guard reports "bad : Bit\nbad = On Zero" .typing 2 7 2 "expected a function, found Bit"
   (some (⟨1,7,3⟩,"signature declared here"))
 #guard reports ("bad : %1 Nat -> Ur Nat\n" ++
-    "bad x = Bit.elim (\\_ -> Ur Nat) (MkUr Nat x) (MkUr Nat x) On")
-  .usage 2 56 1 "a reusable argument cannot capture linear binder 'x'" binder
+    "bad x = Bit.elim (\\_ -> Ur Nat) (MkUr x) (MkUr x) On")
+  .usage 2 48 1 "a reusable argument cannot capture linear binder 'x'" binder
+
+-- An inserted argument between two visible inputs must not shift
+-- either replay onto the earlier, well-typed Off.
+private def middle := "f : %0 Bit -> %1 Nat -> {%0 A : Type} -> %1 A -> Pair Nat A\n" ++
+  "f _ x y = mkPair Nat A x y\n"
+#guard reports (middle ++ "#run f Off On On") .typing 3 12 2 "expected Nat, found Bit"
+#guard reports (middle ++ "#run f Off On {Bit} On") .typing 3 12 2 "expected Nat, found Bit"
+
+private def capture := "f : %0 Bit -> %w Nat -> {%0 A : Type} -> %1 A -> A\n" ++
+  "f _ _ y = y\nbad : %1 Nat -> Bit\nbad x = f Off x "
+#guard reports (capture ++ "On") .usage 4 15 1
+  "a reusable argument cannot capture linear binder 'x'" (some (⟨4,5,1⟩,"bound here"))
+#guard reports (capture ++ "{Bit} On") .usage 4 15 1
+  "a reusable argument cannot capture linear binder 'x'" (some (⟨4,5,1⟩,"bound here"))
 
 end DiagnosticTests

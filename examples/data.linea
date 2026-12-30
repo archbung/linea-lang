@@ -10,4 +10,4 @@ data Vec (%0 A : Type) : %0 Nat -> Type where
     %1 Vec A n -> Vec A (Succ n)
 
 singleton : (%0 A : Type) -> %1 A -> Vec A (Succ Zero)
-singleton A x = Vec.Cons A Nat.Zero x (Nil A)
+singleton A x = Vec.Cons Nat.Zero x Nil

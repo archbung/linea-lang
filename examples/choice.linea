@@ -24,4 +24,4 @@ same : (%0 x : Bit) -> (%0 f : Endo) -> (%0 g : Endo) -> (%1 b : Bit) ->
        Id Bit (direct x f g b) (late x f g b)
 same x f g b =
   Bit.elim (\c -> Id Bit (direct x f g c) (late x f g c))
-    (Refl Bit (f (g x))) (Refl Bit (g (f x))) b
+    Refl Refl b

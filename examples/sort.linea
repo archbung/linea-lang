@@ -6,11 +6,11 @@ insert A cmp n xs =
   Vec.elim A (\k _ -> %1 A -> Vec A (Succ k)) (singleton A)
     (\k y _ rec x ->
       Sigma.elim A (\_ -> A) (\_ -> Vec A (Succ (Succ k)))
-        (\lo hi -> Vec.Cons A (Succ k) lo (rec hi)) (cmp x y)) n xs
+        (\lo hi -> Vec.Cons (Succ k) lo (rec hi)) (cmp x y)) n xs
 
 sort : (%0 A : Type) -> %w (%1 A -> %1 A -> Sigma A (\_ -> A)) ->
        (%0 n : Nat) -> %1 Vec A n -> Vec A n
-sort A cmp = Vec.elim A (\n _ -> Vec A n) (Vec.Nil A)
+sort A cmp = Vec.elim A (\n _ -> Vec A n) Vec.Nil
   (\k x _ ys -> insert A cmp k ys x)
 
 -- Off comes before On. Keep the left record first on either tie.
@@ -26,11 +26,11 @@ byBit A p q =
     (\b x -> Sigma.elim Bit (\_ -> A) (\_ -> Exchange A)
       (\c y -> Bit.elim (\_ -> Exchange A)
         (Bit.elim (\_ -> Exchange A)
-          (Pack (Row A) (\_ -> Row A) (Pack Bit (\_ -> A) Off x) (Pack Bit (\_ -> A) Off y))
-          (Pack (Row A) (\_ -> Row A) (Pack Bit (\_ -> A) Off x) (Pack Bit (\_ -> A) On y)) c)
+          (Pack (Pack Off x) (Pack Off y))
+          (Pack (Pack Off x) (Pack On y)) c)
         (Bit.elim (\_ -> Exchange A)
-          (Pack (Row A) (\_ -> Row A) (Pack Bit (\_ -> A) Off y) (Pack Bit (\_ -> A) On x))
-          (Pack (Row A) (\_ -> Row A) (Pack Bit (\_ -> A) On x) (Pack Bit (\_ -> A) On y)) c)
+          (Pack (Pack Off y) (Pack On x))
+          (Pack (Pack On x) (Pack On y)) c)
         b) q) p
 
 sortBits : (%0 A : Type) -> (%0 n : Nat) -> %1 Vec (Row A) n -> Vec (Row A) n
@@ -42,14 +42,14 @@ Bins A = Sigma (List A) (\_ -> List A)
 
 bins : (%0 A : Type) -> (%0 n : Nat) -> %1 Vec (Row A) n -> Bins A
 bins A = Vec.elim (Row A) (\_ _ -> Bins A)
-  (Pack (List A) (\_ -> List A) (List.Nil A) (List.Nil A))
+  (Pack List.Nil List.Nil)
   (\_ p _ rec ->
     Sigma.elim Bit (\_ -> A) (\_ -> Bins A)
       (\b x ->
         Sigma.elim (List A) (\_ -> List A) (\_ -> Bins A)
           (\l r -> Bit.elim (\_ -> Bins A)
-            (Pack (List A) (\_ -> List A) (List.Cons A x l) r)
-            (Pack (List A) (\_ -> List A) l (List.Cons A x r)) b)
+            (Pack (List.Cons x l) r)
+            (Pack l (List.Cons x r)) b)
           rec) p)
 
 -- Return a flag and the original vector. The fold takes the previous
@@ -59,20 +59,20 @@ Report A n = Sigma Bit (\_ -> Vec (Row A) n)
 
 scan : (%0 A : Type) -> (%0 n : Nat) -> %1 Vec (Row A) n -> %1 Bit -> Report A n
 scan A = Vec.elim (Row A) (\n _ -> %1 Bit -> Report A n)
-  (\prev -> Pack Bit (\_ -> Vec (Row A) Zero)
-    (Bit.elim (\_ -> Bit) On On prev) (Vec.Nil (Row A)))
+  (\prev -> Pack
+    (Bit.elim (\_ -> Bit) On On prev) Vec.Nil)
   (\n p _ rec prev ->
     Sigma.elim Bit (\_ -> A) (\_ -> Report A (Succ n))
       (\b x -> Bit.elim (\_ -> Report A (Succ n))
         (Sigma.elim Bit (\_ -> Vec (Row A) n) (\_ -> Report A (Succ n))
-          (\ok ys -> Pack Bit (\_ -> Vec (Row A) (Succ n))
+          (\ok ys -> Pack
             (Bit.elim (\_ -> Bit) ok (Bit.elim (\_ -> Bit) Off Off ok) prev)
-            (Vec.Cons (Row A) n (Pack Bit (\_ -> A) Off x) ys))
+            (Vec.Cons n (Pack Off x) ys))
           (rec Off))
         (Sigma.elim Bit (\_ -> Vec (Row A) n) (\_ -> Report A (Succ n))
-          (\ok ys -> Pack Bit (\_ -> Vec (Row A) (Succ n))
+          (\ok ys -> Pack
             (Bit.elim (\_ -> Bit) ok ok prev)
-            (Vec.Cons (Row A) n (Pack Bit (\_ -> A) On x) ys))
+            (Vec.Cons n (Pack On x) ys))
           (rec On))
         b) p)
 
@@ -80,13 +80,10 @@ scan A = Vec.elim (Row A) (\n _ -> %1 Bit -> Report A n)
 _ : (%0 A : Type) -> (%0 x : A) -> (%0 y : A) -> (%0 z : A) ->
     Id (Vec (Row A) (Succ (Succ (Succ Zero))))
       (sortBits A (Succ (Succ (Succ Zero)))
-        (Vec.Cons (Row A) (Succ (Succ Zero)) (Pack Bit (\_ -> A) On x)
-          (Vec.Cons (Row A) (Succ Zero) (Pack Bit (\_ -> A) Off y)
-            (singleton (Row A) (Pack Bit (\_ -> A) Off z)))))
-      (Vec.Cons (Row A) (Succ (Succ Zero)) (Pack Bit (\_ -> A) Off y)
-        (Vec.Cons (Row A) (Succ Zero) (Pack Bit (\_ -> A) Off z)
-          (singleton (Row A) (Pack Bit (\_ -> A) On x))))
-_ A x y z = Refl (Vec (Row A) (Succ (Succ (Succ Zero))))
-  (Vec.Cons (Row A) (Succ (Succ Zero)) (Pack Bit (\_ -> A) Off y)
-    (Vec.Cons (Row A) (Succ Zero) (Pack Bit (\_ -> A) Off z)
-      (singleton (Row A) (Pack Bit (\_ -> A) On x))))
+        (Vec.Cons (Succ (Succ Zero)) (Pack On x)
+          (Vec.Cons (Succ Zero) (Pack Off y)
+            (singleton (Row A) (Pack Off z)))))
+      (Vec.Cons (Succ (Succ Zero)) (Pack Off y)
+        (Vec.Cons (Succ Zero) (Pack Off z)
+          (singleton (Row A) (Pack On x))))
+_ A x y z = Refl

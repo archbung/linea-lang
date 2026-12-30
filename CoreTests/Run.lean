@@ -33,7 +33,7 @@ private def trial (x y a b : String) : Bool := Id.run do
   let law := fun name fn left right =>
     s!"{name} : (%0 {x} : Bit) -> (%0 {y} : Bit) -> " ++
     s!"Id Bits ({fn} (pair {x} {y})) (pair {left} {right})\n" ++
-    s!"{name} {x} {y} = Refl Bits (pair {left} {right})\n"
+    s!"{name} {x} {y} = " ++ "Refl {Bits} {pair " ++ left ++ " " ++ right ++ "}\n"
   let program := "Bits : Type\nBits = Pair Bit Bit\n" ++
     "pair : %1 Bit -> %1 Bit -> Bits\npair x y = mkPair Bit Bit x y\n"
   let .ok s := Linea.Library.check (program ++ route "route" a b ++ law "law" "route" a b ++
@@ -68,16 +68,16 @@ pair x y = mkPair Bit Bit x y
 both : %1 Bit -> %1 Bit -> Bits
 both x y = pair (flip x) (flip y)
 _ : Id Bits (both Off On) (pair On Off)
-_ = Refl Bits (pair On Off)
+_ = Refl {Bits} {pair On Off}
 _ : Id Bits (both On Off) (pair Off On)
-_ = Refl Bits (pair Off On)
+_ = Refl {Bits} {pair Off On}
 " | return false
   let .error (.invalid d) := s.checkBytes
-    "_ : Id Bits (both On On) (pair On On)\n_ = Refl Bits (pair On On)".toUTF8
+    "_ : Id Bits (both On On) (pair On On)\n_ = Refl {Bits} {pair On On}".toUTF8
     | return false
   let .error (.invalid e) := s.checkBytes
     ("_ : (%0 x : Bit) -> (%0 y : Bit) -> Id Bits (both x y) (pair y x)\n" ++
-     "_ x y = Refl Bits (pair y x)").toUTF8 | return false
+     "_ x y = Refl {Bits} {pair y x}").toUTF8 | return false
   return decide (d.category = .typing ∧ e.category = .typing)
 
 -- Comments, indented continuations and closed requests share one parser.

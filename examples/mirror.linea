@@ -1,29 +1,29 @@
 mirror : (%0 A : Type) -> (%0 k : Nat) -> %1 Tree A k -> Tree A k
-mirror A = Tree.elim A (\n _ -> Tree A n) (Tip A)
-  (\n _ l _ r -> Fork A n r l)
+mirror A = Tree.elim A (\n _ -> Tree A n) (Tip {A})
+  (\n _ l _ r -> Fork n r l)
 
 -- Involution alone would also hold for the identity function.
 _ : (%0 A : Type) -> (%0 n : Nat) -> (%0 x : A) ->
-    Id (Tree A n) (mirror A n (Tip A n x)) (Tip A n x)
-_ A n x = Refl (Tree A n) (Tip A n x)
+    Id (Tree A n) (mirror A n (Tip n x)) (Tip n x)
+_ A n x = Refl
 
 _ : (%0 A : Type) -> (%0 n : Nat) -> (%0 l : Tree A n) -> (%0 r : Tree A n) ->
-    Id (Tree A (Succ n)) (mirror A (Succ n) (Fork A n l r))
-       (Fork A n (mirror A n r) (mirror A n l))
-_ A n l r = Refl (Tree A (Succ n)) (Fork A n (mirror A n r) (mirror A n l))
+    Id (Tree A (Succ n)) (mirror A (Succ n) (Fork n l r))
+       (Fork n (mirror A n r) (mirror A n l))
+_ A n l r = Refl
 
 -- Transport reflexivity first along the left path, then along the right.
 forkEq : (%0 A : Type) -> (%0 n : Nat) ->
          (%0 u : Tree A n) -> (%0 v : Tree A n) ->
          (%0 x : Tree A n) -> (%0 h : Id (Tree A n) u x) ->
          (%0 y : Tree A n) -> (%0 g : Id (Tree A n) v y) ->
-         Id (Tree A (Succ n)) (Fork A n u v) (Fork A n x y)
+         Id (Tree A (Succ n)) (Fork n u v) (Fork n x y)
 forkEq A n u v x h y g =
   Id.elim0 (Tree A n) v
-    (\r _ -> Id (Tree A (Succ n)) (Fork A n u v) (Fork A n x r))
+    (\r _ -> Id (Tree A (Succ n)) (Fork n u v) (Fork n x r))
     (Id.elim0 (Tree A n) u
-      (\l _ -> Id (Tree A (Succ n)) (Fork A n u v) (Fork A n l v))
-      (Refl (Tree A (Succ n)) (Fork A n u v)) x h)
+      (\l _ -> Id (Tree A (Succ n)) (Fork n u v) (Fork n l v))
+      Refl x h)
     y g
 
 twice : (%0 A : Type) -> (%0 k : Nat) -> %1 Tree A k -> Tree A k
@@ -35,9 +35,9 @@ involution : (%0 A : Type) -> (%0 k : Nat) -> (%0 t : Tree A k) ->
 involution A k t =
   Id.elim0 (Tree A k) (twice A k t)
     (\u _ -> Id (Tree A k) (twice A k t) u)
-    (Refl (Tree A k) (twice A k t)) t
+    Refl t
     (Tree.elim A (\n s -> Id (Tree A n) (twice A n s) s)
-      (\n x -> Refl (Tree A n) (Tip A n x))
+      (\n x -> Refl)
       (\n x h y g -> forkEq A n (twice A n x) (twice A n y) x h y g)
       k t)
 
@@ -45,5 +45,4 @@ involution A k t =
 checkedMirror : (%0 A : Type) -> (%0 k : Nat) -> (%1 t : Tree A k) ->
                 Sigma (Tree A k) (\u -> Id (Tree A k) (mirror A k u) t)
 checkedMirror A k t =
-  Pack (Tree A k) (\u -> Id (Tree A k) (mirror A k u) t)
-    (mirror A k t) (involution A k t)
+  Pack (mirror A k t) (involution A k t)

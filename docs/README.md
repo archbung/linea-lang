@@ -6,7 +6,7 @@
 | --- | --- |
 | [Getting started](getting-started.md) | Install the tools, check a function and fix a usage error. |
 | [Language basics](language-basics.md) | Read grades, dependent types, indexed data and a proof. |
-| [Surface syntax](surface.md) | Look up binders, declarations, [experimental cases](surface.md#experimental-constructor-notation) and [diagnostics](surface.md#read-a-diagnostic). |
+| [Surface syntax](surface.md) | Look up binders, [hidden arguments](surface.md#hidden-arguments), declarations, [experimental cases](surface.md#experimental-constructor-notation) and [diagnostics](surface.md#read-a-diagnostic). |
 | [Standard library](standard-library.md) | Try [addition](standard-library.md#fold-a-natural-number), [choice](standard-library.md#prove-two-linear-programs-equal), [mirror](standard-library.md#return-a-mirrored-tree-with-a-proof) and [sorting](standard-library.md#sort-records-without-losing-ties). |
 | [Explicit Core](explicit-core.md) | Check and evaluate a closed term, set limits and interpret exit codes. |
 

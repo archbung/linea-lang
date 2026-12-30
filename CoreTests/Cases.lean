@@ -14,9 +14,9 @@ choose b x = case b of
 explicit : %1 Bit -> %1 Bit -> Bit
 explicit b x = Bit.elim (\\_ -> Bit) x x b
 wrap : (%0 A : Type) -> %1 A -> Vec A (Succ Zero)
-wrap A x = Vec.Cons _ Zero x (Vec.Nil _)
+wrap A x = Vec.Cons Zero x Vec.Nil
 full : (%0 A : Type) -> %1 A -> Vec A (Succ Zero)
-full A x = Vec.Cons A Zero x (Vec.Nil A)
+full A x = Vec.Cons {A} Zero x (Vec.Nil {A})
 #run choose Off On
 #run explicit Off On
 #run choose On Off
@@ -48,12 +48,12 @@ private def fails (src : String) (cat : Category) (site : Span) : Bool :=
 
 -- Unknown expected family, ambiguous constructor, wrong family, erased
 -- non-parameter, a partial constructor and a shadowing local respectively.
-#guard fails "#run Vec.Nil _" .typing ⟨1,14,1⟩
-#guard fails "f : Vec Bit Zero\nf = Nil _" .scope ⟨2,5,3⟩
-#guard fails "f : List Bit\nf = Vec.Nil _" .typing ⟨2,13,1⟩
-#guard fails "f : Vec Bit (Succ Zero)\nf = Vec.Cons Bit _ On (Vec.Nil Bit)" .typing ⟨2,18,1⟩
-#guard fails "f : (%0 n : Nat) -> %1 Bit -> %1 Vec Bit n -> Vec Bit (Succ n)\nf = Vec.Cons _"
-  .typing ⟨2,14,1⟩
+#guard fails "#run Vec.Nil" .typing ⟨1,6,7⟩
+#guard fails "f : Vec Bit Zero\nf = Nil" .scope ⟨2,5,3⟩
+#guard fails "f : List Bit\nf = Vec.Nil" .typing ⟨2,5,7⟩
+#guard fails "f : Vec Bit (Succ Zero)\nf = Vec.Cons {Bit} _ On Vec.Nil" .scope ⟨2,20,1⟩
+#guard fails "f : (%0 n : Nat) -> %1 Bit -> %1 Vec Bit n -> Vec Bit (Succ n)\nf = Vec.Cons"
+  .typing ⟨2,5,8⟩
 #guard fails "f : ((%0 A : Type) -> Bit) -> Bit\nf On = On _" .scope ⟨2,11,1⟩
 #guard fails "f : %1 Bit -> Bit\nf b = case b of\n  Off -> Off" .grammar ⟨2,12,1⟩
 #guard fails "f : %1 Bit -> Bit\nf b = case b of\n  On -> Off\n  Off -> On"
@@ -131,7 +131,7 @@ choose b Off = case b of
   | .ok s => s.results == ["On"]
   | _ => false
 
--- Replace only the six displayed ASCII fragments in the original file.
+-- Restore explicit tree parameters without changing any equations.
 private def chars (s : String) := s.toUTF8.data.toList.map fun b => Char.ofNat b.toNat
 
 private def edit (text before after : String) : String :=
@@ -145,17 +145,16 @@ where
         (chars after) ++ go n ((x :: xs).drop (chars before).length)
       else x :: go n xs
 
-private def shorter := [
-    ("Tip A n", "Tip _ n"), ("Fork A n", "Fork _ n"),
-    ("Refl (Tree A n)", "Refl _"), ("Refl (Tree A k)", "Refl _"),
-    ("Refl (Tree A (Succ n))", "Refl _"), ("Pack (Tree A k)", "Pack _")].foldl
+private def expanded := [
+    ("Tip n", "Tip {A} n"), ("Fork n", "Fork {A} n"),
+    ("Pack (mirror", "Pack {Tree A k} (mirror")].foldl
     (fun s p => edit s p.1 p.2) Tests.Mirror.source
 
 -- Both open equations are anonymous checks. Compare the live result,
 -- erased proof and the mirror function before reducing any of them.
 #guard Id.run do
-  let .ok old := Linea.Library.check Tests.Mirror.source | return false
-  let .ok new := Linea.Library.check shorter | return false
+  let .ok old := Linea.Library.check expanded | return false
+  let .ok new := Linea.Library.check Tests.Mirror.source | return false
   let same := fun name q => (Tests.Mirror.opened old name q).isSome &&
     Tests.Mirror.opened new name q == Tests.Mirror.opened old name q
   let some (proof,claim) := Tests.Mirror.opened new "involution" .zero | return false
@@ -165,8 +164,7 @@ private def shorter := [
   let some k := new.definitions.lookup "mirror" | return false
   if h : new.size = old.size then
     let t : Term old.size := h ▸ k.term
-    return ((chars shorter).filter (· == '_')).length ==
-        ((chars Tests.Mirror.source).filter (· == '_')).length + 21 && m.term == t &&
+    return expanded != Tests.Mirror.source && m.term == t &&
       same "involution" .zero && same "checkedMirror" .one &&
       trial proof claim Budget.empty == .accepted && trial result post (Budget.single 0) == .accepted &&
       trial result post Budget.empty == .rejected
@@ -179,13 +177,13 @@ mirror : (%0 A : Type) -> (%0 k : Nat) -> %1 Tree A k -> Tree A k
 mirror A k t = t
 _ : (%0 A : Type) -> (%0 k : Nat) -> (%0 t : Tree A k) ->
     Id (Tree A k) (mirror A k (mirror A k t)) t
-_ A k t = Refl _ t
+_ A k t = Refl {Tree A k} {t}
 " | return false
   let .error (.invalid d) := s.checkBytes "
 _ : (%0 A : Type) -> (%0 n : Nat) -> (%0 l : Tree A n) -> (%0 r : Tree A n) ->
-    Id (Tree A (Succ n)) (mirror A (Succ n) (Fork A n l r))
-       (Fork A n (mirror A n r) (mirror A n l))
-_ A n l r = Refl (Tree A (Succ n)) (Fork A n (mirror A n r) (mirror A n l))
+    Id (Tree A (Succ n)) (mirror A (Succ n) (Fork n l r))
+       (Fork n (mirror A n r) (mirror A n l))
+_ A n l r = Refl {Tree A (Succ n)} {Fork n (mirror A n r) (mirror A n l)}
 ".toUTF8 | return false
   return decide (d.category = .typing ∧ d.site.line = 5)
 

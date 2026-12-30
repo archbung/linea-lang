@@ -50,15 +50,18 @@ private def control {output : Rows} (p : Route input output) :=
   let before := vector input
   let after := vector output
   let args := "(%0 A : Type) -> (%0 p0 : A) -> (%0 p1 : A) -> (%0 p2 : A) ->"
-  let flag := s!"(Pack Bit (\\_ -> Vec (Row A) {n}) On {after})"
+  let flag := s!"(Pack On {after})"
+  let report := s!"Report A {n}"
+  let binsTy := "Bins A"
+  let bins := s!"bins A {n} {before}"
   s!"_ : {args} Id (Report A {n}) (scan A {n} {after} Off) {flag}
-_ A p0 p1 p2 = Refl (Report A {n}) {flag}
+_ A p0 p1 p2 = {reflAt report flag}
 
 _ : {args} {rules} R {n} {before} {after}
 _ A p0 p1 p2 R nil keep swap trans = {emit p}
 
 _ : {args} Id (Bins A) (bins A {n} {after}) (bins A {n} {before})
-_ A p0 p1 p2 = Refl (Bins A) (bins A {n} {before})"
+_ A p0 p1 p2 = {reflAt binsTy bins}"
 
 #guard (extra (control (route input))).isOk
 #guard match extra (control reverseTies) with

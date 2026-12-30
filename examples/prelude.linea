@@ -1,5 +1,5 @@
 twoBits : Pair Bit Bit
-twoBits = dup Bit (MkUr Bit On)
+twoBits = dup Bit (MkUr On)
 
 oneBit : Vec Bit (Succ Zero)
 oneBit = singleton Bit Off

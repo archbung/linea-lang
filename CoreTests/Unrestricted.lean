@@ -50,28 +50,28 @@ def equation (a l u : String) : Bool := Id.run do
   let .ok dst := check scope u (some a) | return false
   return src.type == dst.type && compares (n := 0) src.term dst.term
 
-def vecStep := "((%0 n : Nat) -> (%w x : A) -> (%w xs : Vec A n) -> %w P n xs -> P (Succ n) (Cons A n x xs))"
-def vecParams := "(%0 A : Type) -> (%0 P : (%0 n : Nat) -> %0 Vec A n -> Type) -> %w P Zero (Nil A) -> %w " ++ vecStep ++ " -> "
+def vecStep := "((%0 n : Nat) -> (%w x : A) -> (%w xs : Vec A n) -> %w P n xs -> P (Succ n) (Cons {A} n x xs))"
+def vecParams := "(%0 A : Type) -> (%0 P : (%0 n : Nat) -> %0 Vec A n -> Type) -> %w P Zero (Nil {A}) -> %w " ++ vecStep ++ " -> "
 
-def splitEq := "(%0 A : Type) -> (%0 B : %0 A -> Type) -> (%0 P : %0 Sigma A B -> Type) -> %1 ((%w x : A) -> (%w y : B x) -> P (Pack A B x y)) -> (%w x : A) -> (%w y : B x) -> P (Pack A B x y)"
-def splitL := "\\A B P m x y -> SplitW A B P m (Pack A B x y)"
+def splitEq := "(%0 A : Type) -> (%0 B : %0 A -> Type) -> (%0 P : %0 Sigma A B -> Type) -> %1 ((%w x : A) -> (%w y : B x) -> P (Pack {A} {B} x y)) -> (%w x : A) -> (%w y : B x) -> P (Pack {A} {B} x y)"
+def splitL := "\\A B P m x y -> SplitW A B P m (Pack {A} {B} x y)"
 def splitR := "\\A B P m x y -> m x y"
-def consEq := vecParams ++ "(%0 n : Nat) -> (%w x : A) -> (%w xs : Vec A n) -> P (Succ n) (Cons A n x xs)"
-def consL := "\\A P z m n x xs -> IndW A P z m (Succ n) (Cons A n x xs)"
+def consEq := vecParams ++ "(%0 n : Nat) -> (%w x : A) -> (%w xs : Vec A n) -> P (Succ n) (Cons {A} n x xs)"
+def consL := "\\A P z m n x xs -> IndW A P z m (Succ n) (Cons {A} n x xs)"
 def consR := "\\A P z m n x xs -> m n x xs (IndW A P z m n xs)"
-def nilEq := vecParams ++ "P Zero (Nil A)"
-def nilL := "\\A P z m -> IndW A P z m Zero (Nil A)"
+def nilEq := vecParams ++ "P Zero (Nil {A})"
+def nilL := "\\A P z m -> IndW A P z m Zero (Nil {A})"
 def nilR := "\\A P z m -> z"
 
 #guard equation splitEq splitL splitR && equation consEq consL consR && equation nilEq nilL nilR
 
 def capTy := "(%0 A : Type) -> (%0 B : %0 A -> Type) -> %1 A -> (%w x : A) -> (%w y : B x) -> A"
-def capL := "\\A B c x y -> SplitW A B (\\p -> A) (\\u v -> c) (Pack A B x y)"
+def capL := "\\A B c x y -> SplitW A B (\\p -> A) (\\u v -> c) (Pack {A} {B} x y)"
 def capR := "\\A B c x y -> (\\(%w u : A) (%w v : B u) -> c) x y"
 def fstTy := "(%0 A : Type) -> (%0 B : %0 A -> Type) -> %w Sigma A B -> A"
 def fstW := "\\A B p -> SplitW A B (\\t -> A) (\\x y -> x) p"
 def dupTy := "(%0 A : Type) -> (%0 B : %0 A -> Type) -> %w Sigma A B -> Sigma A (\\u -> A)"
-def dupW := "\\A B p -> SplitW A B (\\t -> Sigma A (\\u -> A)) (\\x y -> Pack A (\\u -> A) x x) p"
+def dupW := "\\A B p -> SplitW A B (\\t -> Sigma A (\\u -> A)) (\\x y -> Pack {A} {\\u -> A} x x) p"
 def vecUse := "%w ((%0 m : Nat) -> %w Vec Nat m -> %w Nat -> Nat) -> (%0 n : Nat) -> %w Vec Nat n -> Nat"
 def vecBoth := "\\k n xs -> IndW Nat (\\j ys -> Nat) Zero (\\m x t a -> k m t a) n xs"
 def vecLeak := "\\k n xs -> IndW Nat (\\j ys -> Nat) Zero (\\m x t a -> Succ m) n xs"
@@ -82,7 +82,7 @@ def checks := [
   decide (report dupW dupTy = "accepted"),
   rejected ("\\A B p -> Split A B (\\t -> A) (\\x y -> x) p") fstTy,
   rejected fstW ("(%0 A : Type) -> (%0 B : %0 A -> Type) -> %1 Sigma A B -> A"),
-  rejected ("\\A B c x y -> SplitW A B (\\p -> A) (\\u v -> u) (Pack A B x y)") capTy,
+  rejected ("\\A B c x y -> SplitW A B (\\p -> A) (\\u v -> u) (Pack {A} {B} x y)") capTy,
   decide (report vecBoth vecUse = "accepted"),
   rejected vecLeak vecUse,
   rejected vecBoth ("%1 ((%0 m : Nat) -> %w Vec Nat m -> %w Nat -> Nat) -> (%0 n : Nat) -> %w Vec Nat n -> Nat"),
@@ -92,18 +92,18 @@ def checks := [
 -- A hypothetical linear Cons method can be spent once at the call.
 -- Unrolling needs it twice, once here and once for the recursive answer.
 def unsafeType :=
-  let params := "(%0 A : Type) -> (%0 P : (%0 n : Nat) -> %0 Vec A n -> Type) -> %w P Zero (Nil A) -> %1 " ++ vecStep ++ " -> "
+  let params := "(%0 A : Type) -> (%0 P : (%0 n : Nat) -> %0 Vec A n -> Type) -> %w P Zero (Nil {A}) -> %1 " ++ vecStep ++ " -> "
   "%w (" ++ params ++ "(%0 m : Nat) -> (%w t : Vec A m) -> P m t) -> " ++ params ++
-    "(%0 n : Nat) -> (%w x : A) -> (%w xs : Vec A n) -> P (Succ n) (Cons A n x xs)"
-#guard decide (report "\\iw A P z m n x xs -> iw A P z m (Succ n) (Cons A n x xs)" unsafeType = "accepted")
+    "(%0 n : Nat) -> (%w x : A) -> (%w xs : Vec A n) -> P (Succ n) (Cons {A} n x xs)"
+#guard decide (report "\\iw A P z m n x xs -> iw A P z m (Succ n) (Cons {A} n x xs)" unsafeType = "accepted")
 #guard rejected "\\iw A P z m n x xs -> m n x xs (iw A P z m n xs)" unsafeType
 
 def treeEq := "(%0 A : Type) -> (%0 P : (%0 n : Nat) -> %0 Tree A n -> Type) -> " ++
-  "%w ((%0 n : Nat) -> (%w x : A) -> P n (Tip A n x)) -> " ++
-  "%w ((%0 n : Nat) -> (%w l : Tree A n) -> %w P n l -> (%w r : Tree A n) -> %w P n r -> P (Succ n) (Fork A n l r)) -> " ++
-  "(%0 n : Nat) -> (%w l : Tree A n) -> (%w r : Tree A n) -> P (Succ n) (Fork A n l r)"
+  "%w ((%0 n : Nat) -> (%w x : A) -> P n (Tip {A} n x)) -> " ++
+  "%w ((%0 n : Nat) -> (%w l : Tree A n) -> %w P n l -> (%w r : Tree A n) -> %w P n r -> P (Succ n) (Fork {A} n l r)) -> " ++
+  "(%0 n : Nat) -> (%w l : Tree A n) -> (%w r : Tree A n) -> P (Succ n) (Fork {A} n l r)"
 #guard equation treeEq
-  "\\A P z m n l r -> FoldW A P z m (Succ n) (Fork A n l r)"
+  "\\A P z m n l r -> FoldW A P z m (Succ n) (Fork {A} n l r)"
   "\\A P z m n l r -> m n l (FoldW A P z m n l) r (FoldW A P z m n r)"
 
 end UnrestrictedTests

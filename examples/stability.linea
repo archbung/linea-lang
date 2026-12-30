@@ -6,8 +6,8 @@ push A p z =
     (\b x ->
       Sigma.elim (List A) (\_ -> List A) (\_ -> Bins A)
         (\l r -> Bit.elim (\_ -> Bins A)
-          (Pack (List A) (\_ -> List A) (List.Cons A x l) r)
-          (Pack (List A) (\_ -> List A) l (List.Cons A x r)) b)
+          (Pack (List.Cons x l) r)
+          (Pack l (List.Cons x r)) b)
         z) p
 
 pushBoth : (%0 A : Type) -> %1 Exchange A -> %1 Bins A -> Bins A
@@ -17,7 +17,7 @@ pushBoth A pq z = Sigma.elim (Row A) (\_ -> Row A) (\_ -> Bins A)
 -- Transport reflexivity along an erased proof. Inductions passed here
 -- can inspect a row or vector without drawing on its live allowance.
 evidence : (%0 T : Type) -> (%0 x : T) -> (%0 y : T) -> %0 Id T x y -> Id T x y
-evidence T x y e = Id.elim0 T x (\z _ -> Id T x z) (Refl T x) y e
+evidence T x y e = Id.elim0 T x (\z _ -> Id T x z) Refl y e
 
 chain : (%0 T : Type) -> (%0 x : T) -> (%0 y : T) -> (%0 z : T) ->
         %0 Id T x y -> %0 Id T y z -> Id T x z
@@ -27,10 +27,10 @@ pushEq : (%0 A : Type) -> (%0 p : Row A) -> (%0 u : Bins A) -> (%0 v : Bins A) -
          %0 Id (Bins A) u v -> Id (Bins A) (push A p u) (push A p v)
 pushEq A p u v e =
   Id.elim0 (Bins A) u (\w _ -> Id (Bins A) (push A p u) (push A p w))
-    (Refl (Bins A) (push A p u)) v e
+    Refl v e
 
 row : (%0 A : Type) -> %1 Bit -> %1 A -> Row A
-row A b x = Pack Bit (\_ -> A) b x
+row A b x = Pack b x
 
 -- Moving an On past an Off changes neither bin. Split the neutral
 -- pair of lists before asking conversion to compare the two orders.
@@ -43,8 +43,7 @@ commute A x y z =
     (Sigma.elim (List A) (\_ -> List A)
       (\w -> Id (Bins A) (push A (row A Off y) (push A (row A On x) w))
                          (push A (row A On x) (push A (row A Off y) w)))
-      (\l r -> Refl (Bins A)
-        (Pack (List A) (\_ -> List A) (List.Cons A y l) (List.Cons A x r))) z)
+      (\l r -> Refl) z)
 
 
 -- Compare two rows above an arbitrary tail. Ties must retain their order.
@@ -60,11 +59,11 @@ exchangeKeys A b x c y z =
     (push A (row A b x) (push A (row A c y) z))
     (Bit.elim (\u -> ExchangeLaw A (row A u x) (row A c y) z)
       (Bit.elim (\v -> ExchangeLaw A (row A Off x) (row A v y) z)
-        (Refl (Bins A) (push A (row A Off x) (push A (row A Off y) z)))
-        (Refl (Bins A) (push A (row A Off x) (push A (row A On y) z))) c)
+        Refl
+        Refl c)
       (Bit.elim (\v -> ExchangeLaw A (row A On x) (row A v y) z)
         (commute A x y z)
-        (Refl (Bins A) (push A (row A On x) (push A (row A On y) z))) c) b)
+        Refl c) b)
 
 exchangeLaw : (%0 A : Type) -> (%0 p : Row A) -> (%0 q : Row A) -> (%0 z : Bins A) ->
               ExchangeLaw A p q z
@@ -86,7 +85,7 @@ insertBoth : (%0 A : Type) -> (%0 n : Nat) -> %1 Vec (Row A) n -> %1 Exchange A 
              Vec (Row A) (Succ (Succ n))
 insertBoth A n xs pq =
   Sigma.elim (Row A) (\_ -> Row A) (\_ -> Vec (Row A) (Succ (Succ n)))
-    (\lo hi -> Vec.Cons (Row A) (Succ n) lo (insert (Row A) (byBit A) n xs hi)) pq
+    (\lo hi -> Vec.Cons (Succ n) lo (insert (Row A) (byBit A) n xs hi)) pq
 
 pairStep : (%0 A : Type) -> (%0 n : Nat) -> (%0 xs : Vec (Row A) n) ->
            %0 ((%0 p : Row A) -> InsertLaw A n xs p) -> (%0 pq : Exchange A) ->
@@ -110,7 +109,7 @@ insertLaw A n xs p =
   evidence (Bins A) (bins A (Succ n) (insert (Row A) (byBit A) n xs p))
     (push A p (bins A n xs))
     (Vec.elim (Row A) (\k ys -> (%0 r : Row A) -> InsertLaw A k ys r)
-      (\r -> Refl (Bins A) (push A r (bins A Zero (Vec.Nil (Row A)))))
+      (\r -> Refl)
       (\k q ys ih r ->
         chain (Bins A) (bins A (Succ (Succ k)) (insertBoth A k ys (byBit A r q)))
           (pushBoth A (byBit A r q) (bins A k ys))
@@ -124,7 +123,7 @@ sortStable : (%0 A : Type) -> (%0 n : Nat) -> (%0 xs : Vec (Row A) n) ->
 sortStable A n xs =
   evidence (Bins A) (bins A n (sortBits A n xs)) (bins A n xs)
     (Vec.elim (Row A) (\k ys -> Id (Bins A) (bins A k (sortBits A k ys)) (bins A k ys))
-      (Refl (Bins A) (bins A Zero (Vec.Nil (Row A))))
+      Refl
       (\k p ys ih ->
         chain (Bins A) (bins A (Succ k) (insert (Row A) (byBit A) k (sortBits A k ys) p))
           (push A p (bins A k (sortBits A k ys))) (push A p (bins A k ys))

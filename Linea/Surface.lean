@@ -1,6 +1,6 @@
-import Linea.Surface.Explain
+import Linea.Surface.Arguments
 
-/-! Elaborate explicit arguments with expected types and local demand.
+/-! Elaborate surface arguments with expected types and local demand.
 Only the final Core checker can produce a checked definition. -/
 namespace Linea.Surface
 open Core
@@ -9,38 +9,31 @@ local instance : BEq String := ⟨fun a b => decide (a = b)⟩
 
 variable {d n : Nat}
 
-/-- Resolve source names to external declaration names, independently of slot order. -/
-structure Environment (d : Nat) where
-  library : Library d
-  names : List (String × Nat) := []
-  fuel : Nat := 128
-  ambiguous : List String := []
-  unavailable : List String := []
-
-
 /-- The guarantee applies to the elaborated Core pair. Source correspondence
 and completeness of elaboration are separate questions. -/
 structure Checked (ds : Library d) where
   term : Term d
   type : Term d
   valid : Checker.Judgment ds .empty term type Budget.empty
+  visibility : List (Option String) := []
 
 private abbrev Pair (k : Nat) := Term k × Term k
-private abbrev Scope (k : Nat) := String → Option (Pair k)
+private abbrev Scope (k : Nat) := String → Option (Pair k × List (Option String))
 
 private def extend (ctx : Scope n) (name : Option String) (a : Term n) : Scope (n+1) :=
-  fun x => if name == some x then some (.var 0, a.weaken)
-    else (ctx x).map fun (t,b) => (t.weaken, b.weaken)
+  fun x => if name == some x then some ((.var 0, a.weaken),[])
+    else (ctx x).map fun ((t,b),slots) => ((t.weaken, b.weaken),slots)
 
 private def initial (env : Environment d) : Scope d := fun x => do
   let key ← env.names.lookup x
   let level ← env.library.resolve key
   let i := Slot.decl (n := 0) level
-  return (.var i, env.library.types i)
-
-private def normal (site : Span) (env : Environment d) (a : Term (d+n)) : Except Error (Term (d+n)) := do
-  let some r := Checker.search env.library a env.fuel | throw (.exhausted site)
-  return r.val
+  -- Hand-built environments may have no source labels. In that case
+  -- inherited parameters are still hidden and can be supplied by position.
+  let slots := (env.visibility.lookup key).getD <| Id.run do
+    let some f := env.library.find? fun f => (Dispatch.pick f level).isSome | return []
+    return List.replicate f.arity (some "_")
+  return ((.var i, env.library.types i),slots)
 
 private def sortLevel (site : Span) (env : Environment d) (a : Term (d+n)) : Except Error Nat := do
   match ← normal site env a with
@@ -71,31 +64,12 @@ theorem demand_le (s : Signature d) (b : Term (d+(n+1))) {q : Grade}
   rw [← h]
   exact fit (Slot.loc (d := d) (0 : Fin (n+1)))
 
--- Read only uniform parameters, in declaration order, from the expected
--- family. Never solve an index equation or fill an ordinary erased field.
-private def fillParameter (env : Environment d) (site : Span) (fn : Term (d+n))
-    (remaining : Nat) (expected : Option (Term (d+n))) : Except Error (Term (d+n)) := do
-  let invalid := failure .scope site "'_' cannot be used as an expression"
-  let some (key,args) := Dispatch.view (d := d) (n := n) fn [] | throw invalid
-  let some f := env.library.find? fun f => (Dispatch.pick f key).isSome | throw invalid
-  let some ctor := Dispatch.pick f key | throw invalid
-  unless args.length < f.arity do
-    throw (failure .typing site "only uniform constructor parameters can be inferred")
-  unless args.length + 1 + remaining == (Dispatch.ctorGrades f ctor).length do
-    throw (failure .typing site "supply every constructor field when inferring parameters")
-  let needed := failure .typing site "cannot infer this parameter without a matching expected family"
-  let some ty := expected | throw needed
-  let some (owner,params) := Dispatch.view (d := d) (n := n) (← normal site env ty) [] | throw needed
-  unless owner.val == f.key.level.val && params.length == f.arity + f.index.isSome.toNat do throw needed
-  let some (.zero,v) := params[args.length]? | throw needed
-  return v
-
 -- This pilot handles only the two flat constructors of Bit or Decision.
 -- Resolve labels through the owner even if a local shadows a short name.
 private def caseHead (env : Environment d) (ctx : Scope (d+n)) (scrut : Token)
     (expected : Option (Term (d+n))) (labels : List (Token × Nat)) :
     Except Error (Pair (d+n)) := do
-  let some (_,ty) := ctx scrut.text | throw (failure .scope scrut.site s!"unknown name '{scrut.text}'")
+  let some ((_,ty),_) := ctx scrut.text | throw (failure .scope scrut.site s!"unknown name '{scrut.text}'")
   let some result := expected | throw (failure .typing scrut.site "expected a result type for case")
   let domain ← normal scrut.site env ty
   let bad := failure .typing scrut.site "expected a flat Bit or Decision scrutinee"
@@ -123,9 +97,10 @@ private def caseHead (env : Environment d) (ctx : Scope (d+n)) (scrut : Token)
     headTy := body.instantiate arg
   return (Dispatch.applyArgs f.elim.term params, headTy)
 
-private def Expr.omission : Expr → Option Span
-  | .omitted site => some site
-  | _ => none
+private def Expr.direct : Expr → Bool
+  | .name _ => true
+  | .app f _ => f.direct
+  | _ => false
 
 -- In a direct lambda application, an untyped binder needs a domain
 -- from its argument. Ordinary calls go in the other direction.
@@ -139,14 +114,20 @@ private def needsDomain : Expr → Nat → Bool
 binder. The result expectation is available after these slots are consumed. -/
 private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     (e : Expr) (expected : Option (Term (d+n)))
-    (pending : List (Option (Term (d+n)))) : Except Error (Pair (d+n)) := do
+    (pending : List (Option (Term (d+n))))
+    (args : List (Arguments.Written (d+n)) := []) (signature := false) :
+    Except Error (Arguments.Expansion (d+n)) := do
   match e with
-  | .sort _ => return (.univ 0, .univ 1)
+  | .sort _ => return ⟨.univ 0, .univ 1,e⟩
   | .omitted site => throw (failure .scope site "'_' cannot be used as an expression")
-  | .caseHead scrut labels => caseHead env ctx scrut expected labels
+  | .braced site .. => throw (failure .typing site "expected a direct call with a hidden binder")
+  | .caseHead scrut labels =>
+    let (t,a) ← caseHead env ctx scrut expected labels
+    return ⟨t,a,e⟩
   | .name tok =>
     let x := tok.text
-    if let some p := ctx x then return p
+    if let some ((fn,ty),slots) := ctx x then
+      return ← Arguments.apply env tok fn ty slots args expected
     if env.ambiguous.contains x then
       let candidates := env.names.filterMap fun (name,_) => do
         let [_,short] := (name.toUTF8.data.toList.map fun b => Char.ofNat b.toNat).splitOn '.'
@@ -157,12 +138,17 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     if env.unavailable.contains x then
       throw (failure .scope tok.site s!"'{x}' requires exactly one fieldless constructor")
     throw (failure .scope tok.site s!"unknown name '{x}'")
-  | .pi _ x q domain body =>
-    let (a,ta) ← elaborate env ctx domain none []
+  | .pi site x q domain body hidden =>
+    if hidden then
+      unless signature do
+        throw (failure .typing site "hidden binders require a direct definition or constructor signature")
+      if body.visibility.contains x then
+        throw (failure .typing site "duplicate hidden parameter name")
+    let ⟨a,ta,src⟩ ← elaborate env ctx domain none []
     let i ← sortLevel domain.site env ta
-    let (b,tb) ← elaborate env (n := n+1) (extend ctx x a) body none []
+    let ⟨b,tb,rest⟩ ← elaborate env (n := n+1) (extend ctx x a) body none [] [] signature
     let j ← sortLevel body.site env (n := n+1) tb
-    return (.pi q a b, .univ (max i j))
+    return ⟨.pi q a b, .univ (max i j), .pi site x q src rest hidden⟩
   | .lam tok written annotation body =>
     let x := tok.text
     let (grade, hint, result) ← match pending, expected with
@@ -172,49 +158,58 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
       | _, _ => pure (none, pending.head?.join, expected.map Term.weaken)
     if let (some q, some r) := (written, grade) then
       unless q == r do throw (failure .typing tok.site s!"grade conflicts with signature for '{x}'")
-    let a ← match annotation, hint with
+    let (a,domainSrc) ← match annotation, hint with
       | some domain, _ => do
-        let (a,ta) ← elaborate env ctx domain none []
+        let ⟨a,ta,src⟩ ← elaborate env ctx domain none []
         let _ ← sortLevel domain.site env ta
-        pure a
-      | none, some a => pure a
+        pure (a,some src)
+      | none, some a => pure (a,none)
       | none, none => throw (failure .typing tok.site s!"missing domain for '{x}'")
-    let (b,tb) ← elaborate env (n := n+1) (extend ctx tok.binding a) body result
+    let ⟨b,tb,bodySrc⟩ ← elaborate env (n := n+1) (extend ctx tok.binding a) body result
       (pending.drop 1 |>.map (Option.map Term.weaken))
     let some q := written <|> grade <|> demand env.library.signature (n := n) b
       | throw (failure .usage tok.site s!"cannot infer demand for '{x}'")
-    return (.lam q a b, .pi q a tb)
+    return ⟨.lam q a b, .pi q a tb, .lam tok written domainSrc bodySrc⟩
   | .app f arg =>
+    if f.direct then
+      -- Delay the whole spine so later inputs can determine earlier
+      -- parameters. The arguments share the unmodified caller scope.
+      let actual : Arguments.Written (d+n) := match arg with
+        | .braced site label value =>
+          let placeholder := match value with | .omitted _ => true | _ => false
+          ⟨if placeholder then value.site else site, true, label, placeholder,
+            fun hint => elaborate env ctx value hint []⟩
+        | value =>
+          let placeholder := match value with | .omitted _ => true | _ => false
+          ⟨value.site, false, none, placeholder, fun hint => elaborate env ctx value hint []⟩
+      return ← elaborate env ctx f expected [] (actual :: args)
     let supplied ← if needsDomain f 0 then do
         pure (some (← elaborate env ctx arg none []))
       else pure none
-    let (fn,ty) ← elaborate env ctx f expected (supplied.map Prod.snd :: pending)
+    let ⟨fn,ty,fnSrc⟩ ← elaborate env ctx f expected (supplied.map Arguments.Expansion.type :: pending)
     let actual ← normal f.site env ty
     let .pi q a b := actual | do
       let ty := showTerm (globalName env.library env.names) [] actual
       throw (failure .typing f.site s!"expected a function, found {ty}")
-    if let some site := arg.omission then
-      let v ← fillParameter env site fn pending.length expected
-      return (.app q fn v, b.instantiate v)
-    let (v,_) ← match supplied with
+    let ⟨v,_,argSrc⟩ ← match supplied with
       | some p => pure p
       | none => elaborate env ctx arg (some a) []
-    return (.app q fn v, b.instantiate v)
-termination_by sizeOf e
-decreasing_by all_goals simp_all <;> omega
+    return ⟨.app q fn v, b.instantiate v, .app fnSrc argSrc⟩
+termination_by structural e
 
 private def verify (env : Environment d) (ctx : Scope d) (body : Expr)
     (signature : Option Expr) : Except Error (Checked env.library) := do
   let expected ← signature.mapM fun s => do
-    let (a,ta) ← elaborate env (n := 0) ctx s none []
+    let ⟨a,ta,src⟩ ← elaborate env (n := 0) ctx s none [] [] true
     let _ ← sortLevel s.site env (n := 0) ta
-    pure a
-  let (t,inferred) ← elaborate env (n := 0) ctx body expected []
-  let a := expected.getD inferred
+    pure (a,src)
+  let hint := expected.map Prod.fst
+  let ⟨t,inferred,src⟩ ← elaborate env (n := 0) ctx body hint []
+  let a := hint.getD inferred
   match Checker.tryCheck env.library env.fuel .empty t a Budget.empty with
   | none => throw (.exhausted body.site)
-  | some (.isFalse _) => throw (.invalid (explain env.library env.names env.fuel body signature t a))
-  | some (.isTrue h) => return ⟨t,a,h⟩
+  | some (.isFalse _) => throw (.invalid (explain env.library env.names env.fuel src (expected.map Prod.snd) t a))
+  | some (.isTrue h) => return ⟨t,a,h,(signature.map Expr.visibility).getD []⟩
 
 /-- Check one expression, optionally against a written signature. -/
 def check (env : Environment d) (source : String) (signature : Option String := none) :
@@ -229,7 +224,7 @@ private def checkProgram (env : Environment d) (prior : List (String × Checked 
   let mut ctx := initial env
   for (name,c) in prior do
     let prev := ctx
-    ctx := fun x => if x == name then some (c.term,c.type) else prev x
+    ctx := fun x => if x == name then some ((c.term,c.type),c.visibility) else prev x
   let mut entries := []
   for decl in defs do
     if decl.name.binding.isSome &&
@@ -243,7 +238,7 @@ private def checkProgram (env : Environment d) (prior : List (String × Checked 
     let some name := decl.name.binding | continue
     entries := (name, checked) :: entries
     let prev := ctx
-    ctx := fun x => if x == name then some (checked.term,checked.type) else prev x
+    ctx := fun x => if x == name then some ((checked.term,checked.type),checked.visibility) else prev x
   let values ← runs.mapM fun e => verify env ctx e none
   return (entries.reverse,values)
 
@@ -293,9 +288,9 @@ private structure Params (d : Nat) where
   params : Parameters d count
   ctx : Scope (d+count)
 
-private def domain (env : Environment d) (ctx : Scope (d+n)) (e : Expr) :
+private def domain (env : Environment d) (ctx : Scope (d+n)) (e : Expr) (signature := false) :
     Except Error (Term (d+n)) := do
-  let (a,t) ← elaborate env ctx e none []
+  let ⟨a,t,_⟩ ← elaborate env ctx e none [] [] signature
   let _ ← sortLevel e.site env t
   return a
 
@@ -315,7 +310,7 @@ private def resultIndex (self t : Term (d+n)) : (b : Bool) → Option (Index d b
     | _ => none
 
 private def resultSite : Expr → Span
-  | .pi _ _ _ _ body => resultSite body
+  | .pi _ _ _ _ body _ => resultSite body
   | e => e.site
 
 private def fields (site : Span) (b : Bool) {n : Nat} (self t : Term (d+n)) :
@@ -335,18 +330,18 @@ decreasing_by simp_all <;> omega
 private def family (env : Environment d) (decl : DataDecl) (start : Nat) :
     Except Error (Family d) := do
   let p ← parameters env decl
-  let ix ← decl.index.mapM (domain env p.ctx)
+  let ix ← decl.index.mapM (fun e => domain env p.ctx e)
   let elim := start + 1 + decl.ctors.length
   let f : Family d := {
     key := ← key decl.name.site start, arity := p.count, params := p.params,
     index := ix, universeLevel := 0, ctors := [], elim := ← key decl.name.site elim }
   let ctx : Scope (d+p.count) := fun x =>
     if x == decl.name.text then
-      some (f.key.term, f.familyType.rename fun i => Slot.decl (n := p.count) i.rev)
+      some ((f.key.term, f.familyType.rename fun i => Slot.decl (n := p.count) i.rev),[])
     else p.ctx x
   let mut cs : List f.Ctor := []
   for (name,e) in decl.ctors do
-    let t ← domain env ctx e
+    let t ← domain env ctx e true
     let body ← fields (resultSite e) f.index.isSome (f.head f.key) t
     cs := ⟨← key name.site (start + 1 + cs.length), body⟩ :: cs
   let block := {f with ctors := cs.reverse}
@@ -369,7 +364,13 @@ private def add (env : Environment d) (decl : DataDecl) (start : Nat)
   let f ← family env decl start
   let mut names := (name,start) :: env.names
   let mut ambiguous := env.ambiguous
-  for ((tok,_),c) in decl.ctors.zip f.ctors do
+  let mut visibility := env.visibility
+  let inherited := decl.params.map (fun p => some p.1.text)
+  for ((tok,e),c) in decl.ctors.zip f.ctors do
+    for label in e.visibility do
+      if label.isSome && inherited.contains label then
+        throw (failure .declaration e.site "hidden field conflicts with an inherited parameter")
+    visibility := (c.key.name, inherited ++ e.visibility) :: visibility
     let x := tok.text
     if x == name || owners.contains x then throw (failure .declaration tok.site s!"constructor '{x}' conflicts with family")
     names := (name ++ "." ++ x,c.key.name) :: names
@@ -385,7 +386,7 @@ private def add (env : Environment d) (decl : DataDecl) (start : Nat)
       | .zero => ".elim0"
     names := (name ++ suffix,r.key.name) :: names
   let unavailable := if f.singleton then env.unavailable else (name ++ ".elim0") :: env.unavailable
-  return {env with library := env.library ++ [f], names, ambiguous, unavailable}
+  return {env with library := env.library ++ [f], names, ambiguous, unavailable, visibility}
 
 end DataDecl
 

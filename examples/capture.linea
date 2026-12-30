@@ -1,2 +1,2 @@
 bad : %1 Nat -> Ur Nat
-bad x = MkUr Nat x
+bad x = MkUr x

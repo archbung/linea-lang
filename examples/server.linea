@@ -32,27 +32,27 @@ Bits : Type
 Bits = Sigma Bit (\_ -> Bit)
 
 pair : %1 Bit -> %1 Bit -> Bits
-pair x y = Pack Bit (\_ -> Bit) x y
+pair x y = Pack x y
 
 route : %1 Bits -> Bits
 route p = Sigma.elim Bit (\_ -> Bit) (\_ -> Bits) (\x y -> pair y x) p
 
 exchange : (%0 x : Bit) -> (%0 y : Bit) ->
            Id Bits (route (pair x y)) (pair y x)
-exchange x y = Refl Bits (pair y x)
+exchange x y = Refl
 
 handle : (i : Nat) -> (%0 n : Nat) -> %1 Decision i n -> Reply i n
 handle i n d = Decision.elim i n (\_ -> Reply i n)
-  (\xs -> Done i n i (Refl Nat i) xs)
-  (Cancelled i n i (Refl Nat i)) d
+  (\xs -> Done {i} {n} i (Refl {Nat} {i}) xs)
+  (Cancelled {i} {n} i (Refl {Nat} {i})) d
 
 success : (%0 i : Nat) -> (%0 n : Nat) -> (%0 xs : Vec Bit n) ->
-          Id (Reply i n) (handle i n (Ready i n xs)) (Done i n i (Refl Nat i) xs)
-success i n xs = Refl (Reply i n) (Done i n i (Refl Nat i) xs)
+          Id (Reply i n) (handle i n (Ready xs)) (Done i Refl xs)
+success i n xs = Refl
 
 cancel : (%0 i : Nat) -> (%0 n : Nat) ->
-         Id (Reply i n) (handle i n (Stop i n)) (Cancelled i n i (Refl Nat i))
-cancel i n = Refl (Reply i n) (Cancelled i n i (Refl Nat i))
+         Id (Reply i n) (handle i n Stop) (Cancelled i Refl)
+cancel i n = Refl
 
 a : Nat
 a = Zero
@@ -64,41 +64,41 @@ two : Nat
 two = Succ (Succ Zero)
 
 blockA : Vec Bit two
-blockA = Cons Bit (Succ Zero) Off (Cons Bit Zero On (Nil Bit))
+blockA = Cons (Succ Zero) Off (Cons Zero On Nil)
 
 blockB : Vec Bit two
-blockB = Cons Bit (Succ Zero) On (Cons Bit Zero Off (Nil Bit))
+blockB = Cons (Succ Zero) On (Cons Zero Off Nil)
 
 answerB : Reply b two
-answerB = handle b two (Ready b two blockB)
+answerB = handle b two (Ready blockB)
 
 answerA : Reply a two
-answerA = handle a two (Ready a two blockA)
+answerA = handle a two (Ready blockA)
 
 cancelA : Reply a two
-cancelA = handle a two (Stop a two)
+cancelA = handle a two Stop
 
 -- Experimental notation. Compare these with handle and the equations above.
-byCases : (i : Nat) -> (%0 n : Nat) -> %1 Decision i n -> Reply i n
-byCases i n d = case d of
-  Ready xs -> Done _ _ i (Refl _ _) xs
-  Stop -> Cancelled _ _ i (Refl _ _)
+byCases : (i : Nat) -> {%0 n : Nat} -> %1 Decision i n -> Reply i n
+byCases i d = case d of
+  Ready xs -> Done i Refl xs
+  Stop -> Cancelled i Refl
 
 -- Closed expectations are equations, with no driver or network.
 _ : Id Bits (route (pair Off On)) (pair On Off)
-_ = Refl Bits (pair On Off)
+_ = Refl
 
-_ : Id (Reply b two) answerB (Done b two b (Refl Nat b) blockB)
-_ = Refl (Reply b two) (Done b two b (Refl Nat b) blockB)
+_ : Id (Reply b two) answerB (Done b Refl blockB)
+_ = Refl
 
-_ : Id (Reply a two) answerA (Done a two a (Refl Nat a) blockA)
-_ = Refl (Reply a two) (Done a two a (Refl Nat a) blockA)
+_ : Id (Reply a two) answerA (Done a Refl blockA)
+_ = Refl
 
-_ : Id (Reply a two) cancelA (Cancelled a two a (Refl Nat a))
-_ = Refl (Reply a two) (Cancelled a two a (Refl Nat a))
+_ : Id (Reply a two) cancelA (Cancelled a Refl)
+_ = Refl
 
 -- Replacing answerA's body with answerB fails at the request ID.
--- Wrapping blockB in Ready a two would instead fail the equation above.
+-- Wrapping blockB in Ready would instead fail the equation above.
 #run route (pair Off On)
 #run answerB
 #run answerA

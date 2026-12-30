@@ -23,4 +23,4 @@ step128 : %1 Nat -> Nat
 step128 n = step64 (step64 n)
 
 xs : Vec Nat (step128 Zero)
-xs = Vec.Nil Nat
+xs = Vec.Nil {Nat}

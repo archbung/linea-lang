@@ -9,7 +9,7 @@ a separate file and run `lake exe surface --prelude examples/prelude.linea`.
 
 ```linea
 twoBits : Pair Bit Bit
-twoBits = dup Bit (MkUr Bit On)
+twoBits = dup Bit (MkUr On)
 
 oneBit : Vec Bit (Succ Zero)
 oneBit = singleton Bit Off
@@ -18,7 +18,7 @@ oneBit = singleton Bit Off
 `Pair A B` specializes Sigma to the constant family returning B.
 `mkPair` uses Pack. Neither needs its own declaration slot. `dup` consumes
 the Ur wrapper once and uses its unrestricted field twice. Forming
-`MkUr A x` requires permission to reuse x. A linear x alone will fail.
+`MkUr {A} x` requires permission to reuse x. A linear x alone will fail.
 Qualify `List.Cons` and `Vec.Cons` even when the expected type is known.
 
 ## Fold a natural number
@@ -57,7 +57,7 @@ same : (%0 x : Bit) -> (%0 f : Endo) -> (%0 g : Endo) -> (%1 b : Bit) ->
        Id Bit (direct x f g b) (late x f g b)
 same x f g b =
   Bit.elim (\c -> Id Bit (direct x f g c) (late x f g c))
-    (Refl Bit (f (g x))) (Refl Bit (g (f x))) b
+    Refl Refl b
 ```
 
 Only the bit is live in this proof. Each branch checks by reflexivity
@@ -81,8 +81,7 @@ returns evidence that mirroring the result gives the original tree.
 checkedMirror : (%0 A : Type) -> (%0 k : Nat) -> (%1 t : Tree A k) ->
                 Sigma (Tree A k) (\u -> Id (Tree A k) (mirror A k u) t)
 checkedMirror A k t =
-  Pack (Tree A k) (\u -> Id (Tree A k) (mirror A k u) t)
-    (mirror A k t) (involution A k t)
+  Pack (mirror A k t) (involution A k t)
 ```
 
 The tip and fork equations specify which function we mean. Returning
