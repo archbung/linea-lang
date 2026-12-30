@@ -60,7 +60,16 @@ same x f g b =
     Refl Refl b
 ```
 
-Only the bit is live in this proof. Each branch checks by reflexivity
+Freeze the data bit `x` and the two functions. With `b = Off`, both
+results compute to `f (g x)`. With `b = On`, both give `g (f x)`.
+While `b` is unknown, `direct` waits with two **results** as alternatives.
+`late` waits with two **functions** as alternatives, with the arguments
+still outside the choice. Computation cannot push those arguments into
+the branches. The [open comparison checks](../CoreTests/Choice.lean)
+also show why replacing `late` with `passed` makes the test easier.
+Applying the waiting selector to `b` recovers the original call.
+
+Only the selector bit is live in this proof. Each branch checks by reflexivity
 once the bit is known. With the bit open the programs have distinct
 normal forms. [`Tests.Choice.beyondConversion`](../CoreTests/Choice.lean)
 proves this for the two Core bodies under library loading. A separate
@@ -84,10 +93,24 @@ checkedMirror A k t =
   Pack (mirror A k t) (involution A k t)
 ```
 
+Ignore the common depth and type arguments for a moment. Write
+`M` for mirror. Follow one fork using the second anonymous equation.
+
+```text
+Fork left right
+    → Fork (M right) (M left)
+    → Fork (M (M left)) (M (M right))
+```
+
+Each arrow represents one whole mirroring operation. The children are
+back on their original sides. The two smaller proofs identify their
+contents with `left` and `right`. In `forkEq` the inner replacement
+fixes the left child, then the outer one fixes the right child.
+
 The tip and fork equations specify which function we mean. Returning
 the input unchanged would also be an involution, but fails the fork
-equation. At a fork the induction proof transports reflexivity along
-the two child equalities. Those proofs and the tip payload occur only
+equation on unknown children. [The identity control](../CoreTests/Cases.lean)
+checks both outcomes. In the induction, the child proofs and tip payload occur only
 in erased positions. A live induction would have to consume them.
 `involution` supplies the induction as the erased argument of `Id.elim0`.
 
@@ -152,11 +175,18 @@ per normalization. The command-line default of 128 runs out in
 `exchangeKeys`. This limit concerns the checker search. The statement
 has no length bound. The test checks the open proof again against a
 separately assembled Core type at zero allowance. Reflexivity alone
-fails on the unknown input. For `On x, Off y, Off z`, both
-`Off y, Off z, On x` and `Off z, Off y, On x` pass the order and
-permutation checks.
-Only the first output preserves both lists. Stability alone says nothing
-about whether `Off` precedes `On`.
+fails on the unknown input. For the input `On x, Off y, Off z`, track the payloads as distinct labels.
+
+| Proposed output | Ordered | Permutation | Off list | On list |
+| --- | --- | --- | --- | --- |
+| Off y, Off z, On x | yes | yes | y, z | x |
+| Off z, Off y, On x | yes | yes | z, y | x |
+| On x, Off y, Off z | no | yes | y, z | x |
+
+The [reverseTies control](../CoreTests/Sorting/Stability.lean) tests
+the first two outputs. Only the second fails the bins equality.
+The third row explains the converse limitation. Leaving the input
+alone preserves both lists even when the keys are out of order.
 
 ### Relate finite encodings to Core reductions
 

@@ -126,7 +126,8 @@ either `direct` or `late` to apply two linear bit functions to a data bit
 results for every input by splitting on `b`. [Tests.Choice.beyondConversion](../CoreTests/Choice.lean)
 proves in Lean that the corresponding open Core terms at the specified
 slots are distinct by computation under loading. The source comparison
-in `checks` ties this example to those terms.
+in `checks` ties this example to those terms. [Compare the two cases](standard-library.md#prove-two-linear-programs-equal)
+with `passed`, which agrees with `direct` even by open computation.
 
 ### Mirror
 
@@ -134,7 +135,9 @@ in `checks` ties this example to those terms.
 at any given index can be recovered by mirroring twice. This is a
 round-trip guarantee. It leaves open whether children were exchanged.
 Check the fork equation in the same file and the
-[finite expansion checks](../CoreTests/Mirror.lean).
+[open proof and budget checks](../CoreTests/Mirror.lean). [Trace the two swaps](standard-library.md#return-a-mirrored-tree-with-a-proof)
+and see [why the identity fails](../CoreTests/Cases.lean) when asked
+to satisfy that equation on arbitrary children.
 
 ### Stable sorting
 
@@ -147,3 +150,7 @@ and permutation for every finite list encoded with literal Boolean keys
 in the tested table. Payloads can be open given a valid context, a small
 payload type and typing and usage evidence for each input payload.
 [CLI replay](../CliTests.lean) checks one concrete tied sort.
+[Compare the tied outputs](standard-library.md#prove-stability-for-an-unknown-vector)
+and [follow the Lean computation proof](standard-library.md#relate-finite-encodings-to-core-reductions).
+The proof for arbitrary vectors takes the whole vector as an input.
+The Lean computation proof builds the vector from the given list.
