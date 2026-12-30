@@ -33,7 +33,8 @@ lake exe surface --prelude examples/anonymous.linea
 
 ## Make a type depend on an input
 
-[binders.linea](../examples/binders.linea) defines identity for every type.
+[binders.linea](../examples/binders.linea) defines identity for any
+`A : Type`. Here `Type` is the lowest universe.
 
 ```linea
 id : (%0 A : Type) -> %1 A -> A
