@@ -1,0 +1,29 @@
+effect Device where
+  write : Bit -> Unit
+  wait : Bit -> Unit
+
+session = do
+  outer <- pure (open On)
+  finally (close outer) do
+    wait Off
+    inner <- pure (open Off)
+    finally (close inner) do
+      write On
+      wait On
+      pure On
+
+normal = handle session with
+  write b k -> attempt b (k Star)
+  wait b k -> k (ignore b)
+
+early = handle session with
+  write b k -> attempt b (k Star)
+  wait b k -> if b then k Star else abort
+
+late = handle session with
+  write b k -> attempt b (k Star)
+  wait b k -> if b then abort else k Star
+
+#run normal
+#run early
+#run late

@@ -97,3 +97,63 @@ main = handle relay with
 """
 check(forwarding, ["On"])
 check(forwarding.replace("pass On", "pass Off"), ["Off"])
+
+
+choice = (examples / "choice.eff").read_text()
+cleanup = (examples / "cleanup.eff").read_text()
+branches = ["Branch Bit (Returned Bit Off) (Returned Bit On)"]
+check(choice, branches)
+emitted = check(choice, branches, mode=["--emit"])
+if "%w (%1 Bit -> Report Bit)" not in emitted:
+    raise AssertionError("missing reusable continuation")
+check(choice.replace("(k Off)", "(abort)"), ["Branch Bit (Returned Bit Off) (Cancelled Bit)"])
+check(choice.replace("both (k On) (k Off)", "both (k On) (both (k Off) (k On))"),
+      ["Branch Bit (Returned Bit Off) (Branch Bit (Returned Bit On) (Returned Bit Off))"])
+check(choice.replace("both (k On) (k Off)", "both (k On) (k Star)"), error="expects reply Bit")
+check(choice.replace("both (k On) (k Off)", "both (k On)"), error="expected both")
+check(choice.replace("Choice", "Console"), error="cannot replay console actions")
+check(choice.replace("both (k On)", "both (attempt On (k On))"),
+      error="cannot replay console actions")
+
+traces = [
+    "Attempted Bit On (Closed Bit Off (Closed Bit On (Returned Bit On)))",
+    "Closed Bit On (Cancelled Bit)",
+    "Attempted Bit On (Closed Bit Off (Closed Bit On (Cancelled Bit)))",
+]
+check(cleanup, traces)
+check(cleanup, traces, mode=["--emit"])
+check(cleanup.replace("close inner", "close outer"), error="error[usage]")
+check(cleanup.replace("close inner", "close unknown"), error="requires a bound Ticket")
+check(cleanup.replace("      write On", "    write On"), error="scope depth")
+check(cleanup.split("normal =")[0], error="needs a closed handler")
+check(cleanup.replace("attempt b (k Star)", "abort"), error="linear binder 'payload' is unused")
+
+held = choice.replace("  b <- choose\n  pure (flip b)", """  f <- pure (open Off)
+  finally (close f) do
+    b <- choose
+    pure (flip b)""")
+check(held, error="a reusable argument cannot capture linear binder")
+check(held.replace("both (k On) (k Off)", "abort"), ["Closed Bit Off (Cancelled Bit)"])
+check(held.replace("both (k On) (k Off)", "k On"),
+      ["Closed Bit Off (Returned Bit Off)"])
+check(held.replace("  finally (close f) do\n", "").replace("    ", "  "),
+      error="error[usage]")
+check(held.replace("  f <- pure (open Off)", "  f <- pure Off"),
+      error="requires a bound Ticket")
+check(held.replace("  f <-", "  v <- pure On\n  f <-").replace("pure (flip b)",
+      "pure (ignore b)\n    pure v").replace("both (k On) (k Off)", "abort"),
+      error="error[usage]")
+
+# A forwarded cancellation must unwind into the caller. A normal return
+# must first close the inner scope, then continue with the caller's result.
+for answer, result in [("abort", "Cancelled Bit"), ("k On", "Returned Bit On")]:
+    source = held.split("results =")[0] + """middle = handle search with
+  choose k -> forward
+caller = do
+  f <- pure (open On)
+  finally (close f) do
+    b <- middle
+    pure (flip b)
+main = handle caller with
+  choose k -> """ + answer + "\n#run main\n"
+    check(source, [f"Closed Bit Off (Closed Bit On ({result}))"])

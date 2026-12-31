@@ -1,0 +1,11 @@
+effect Choice where
+  choose : Bit
+
+search = do
+  b <- choose
+  pure (flip b)
+
+results = handle search with
+  choose k -> both (k On) (k Off)
+
+#run results

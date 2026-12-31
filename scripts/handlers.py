@@ -13,7 +13,8 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 TYPES = {"Bit", "Unit", "Nat"}
 CONSTANTS = {"On": "Bit", "Off": "Bit", "Star": "Unit", "Zero": "Nat"}
-FUNCTIONS = {"flip": ("Bit", "Bit", "flipBit"), "ignore": ("Bit", "Unit", "ignoreBit"),
+FUNCTIONS = {"open": ("Bit", "Ticket", "Open"),
+             "flip": ("Bit", "Bit", "flipBit"), "ignore": ("Bit", "Unit", "ignoreBit"),
              "succ": ("Nat", "Nat", "Succ")}
 LOWER = r"[a-z][A-Za-z0-9_]*"
 UPPER = r"[A-Z][A-Za-z0-9_]*"
@@ -24,6 +25,7 @@ NAME = rf"(?:{UPPER}\.)?{LOWER}"
 class Line:
     number: int
     text: str
+    indent: int = 0
 
     def fail(self, message):
         raise ValueError(f"line {self.number}: {message}")
@@ -36,14 +38,14 @@ class Line:
 
 
 def blocks(source):
-    """Top-level blocks with one layout column for statements or clauses."""
+    """Group declarations and retain layout for nested tail scopes."""
     current = None
     for number, raw in enumerate(source.splitlines(), 1):
         text = raw.partition("--")[0].rstrip()
         if not text:
             continue
-        line = Line(number, text.lstrip())
-        if "\t" in text or len(text) - len(line.text) not in (0, 2):
+        line = Line(number, text.lstrip(), len(text) - len(text.lstrip()))
+        if "\t" in text or line.indent % 2:
             line.fail("indent statements and clauses by two spaces")
         if text == line.text:
             if current:
@@ -83,12 +85,66 @@ class Call:
     term: str
     ty: Type
     reference: bool = False
+    payload: str = ""
+
+
+@dataclass(frozen=True)
+class Action:
+    kind: str
+    value: str = ""
+    children: tuple = ()
+
+    def has(self, kind):
+        return self.kind == kind or any(child.has(kind) for child in self.children)
+
+
+def action(line, body, op, arg, k):
+    """Infer how a clause uses its continuation, independently of its payload."""
+    env = {arg: ("payload", op.argument)} if arg else {}
+
+    def typed(text, expected):
+        term, ty = value(line, text.strip(), env)
+        if ty != expected:
+            line.fail(f"{op.name} expects reply {expected}, found {ty}")
+        return term
+
+    def parse(text):
+        text = text.strip()
+        if text == "abort":
+            return Action("abort")
+        if text.startswith("both "):
+            pair = text[5:].strip()
+            depth = 0
+            for i, char in enumerate(pair):
+                depth += (char == "(") - (char == ")")
+                if depth == 0:
+                    right = pair[i + 1:].strip()
+                    if i and right.startswith("(") and right.endswith(")"):
+                        return Action("both", children=(parse(pair[1:i]), parse(right[1:-1])))
+                    break
+            line.fail("expected both (k value) (k value)")
+        if text.startswith("if "):
+            if " if " in text:
+                line.fail("nested conditionals need separate clauses")
+            test, yes, no = Line(line.number, text).match(
+                r"if +(.+?) +then +(.+?) +else +(.+)", "expected if bit then action else action")
+            return Action("if", typed(test, "Bit"), (parse(yes), parse(no)))
+        if text.startswith("attempt "):
+            bit, child = Line(line.number, text).match(
+                r"attempt +(\w+) +\((.+)\)", "expected attempt bit (action)")
+            return Action("attempt", typed(bit, "Bit"), (parse(child),))
+        fn, _, expr = text.partition(" ")
+        if fn != k:
+            line.fail(f"expected {k} applied to a reply, forward or a control action")
+        return Action("reply", typed(expr, op.reply))
+
+    return parse(body)
 
 
 @dataclass
 class Clause:
     op: Op
-    answer: str | None  # None explicitly delegates to the next handler.
+    answer: Action | None  # None explicitly delegates to the next handler.
 
 
 @dataclass
@@ -97,6 +153,8 @@ class Definition:
     ty: Type
     calls: list
     clauses: dict
+    scopes: dict
+    control: bool
 
 
 def value(line, text, env):
@@ -142,6 +200,8 @@ class Program:
             head.fail("empty or repeated effect")
         ops = self.effects[effect] = {}
         for line in body:
+            if line.indent != 2:
+                line.fail("expected an operation at two spaces")
             name, arg, result = line.match(
                 rf"({LOWER}) *: *(?:({UPPER}) *-> *)?({UPPER})", "expected an operation signature")
             if name in ops or name in self.defs or name in ("pure", "forward"):
@@ -171,13 +231,14 @@ class Program:
         op = self.resolve(line, name)
         if bool(op.argument) != bool(arg):
             line.fail(f"wrong arity for {name}")
+        payload = ""
         term = op.tag
         if arg:
             payload, ty = value(line, arg, env)
             if op.argument != ty:
                 line.fail(f"{name} expects {op.argument}, found {ty}")
             term = f"({term} {payload})"
-        return Call(line, binder, op, term, Type(frozenset([op.effect]), op.reply))
+        return Call(line, binder, op, term, Type(frozenset([op.effect]), op.reply), payload=payload)
 
     def clause(self, line):
         name, arg, k, body = line.match(
@@ -187,39 +248,56 @@ class Program:
             line.fail(f"invalid binders for {name}")
         if body == "forward":
             return Clause(op, None)
-        fn, _, expression = body.partition(" ")
-        if fn != k:
-            line.fail(f"expected {k} applied to a reply, or forward")
-        reply, ty = value(line, expression.strip(), {arg: ("payload", op.argument)} if arg else {})
-        if ty != op.reply:
-            line.fail(f"{name} expects reply {op.reply}, found {ty}")
-        return Clause(op, reply)
+        if k in ("both", "abort", "if", "attempt", "forward"):
+            line.fail("reserved continuation name")
+        return Clause(op, action(line, body, op, arg, k))
 
     def definition(self, head, body):
         name, rhs = head.match(rf"({LOWER}) *= *(.+)", "expected name = ...")
         if name in self.defs or name == "pure" or any(name in ops for ops in self.effects.values()):
             head.fail(f"repeated or reserved definition {name}")
-        clauses = {}
+        clauses, scopes = {}, {}
         if rhs.startswith("handle "):
             subject, = head.match(rf"{LOWER} *= *handle +({LOWER}) +with", "expected handle name with")
             if subject not in self.defs or not body:
                 head.fail("expected an earlier computation and at least one clause")
             lines = [Line(head.number, subject)]
             for line in body:
+                if line.indent != 2:
+                    line.fail("expected a clause at two spaces")
                 clause = self.clause(line)
                 if clause.op in clauses:
                     line.fail("repeated handler clause")
                 clauses[clause.op] = clause
         elif rhs == "do" and body:
-            lines = body
+            lines, indent = [], 2
+            for line in body:
+                if line.indent != indent:
+                    line.fail("expected a statement at the current scope depth")
+                if line.text.startswith("finally "):
+                    var, = line.match(rf"finally +\(close +({LOWER})\) +do",
+                                      "expected finally (close owner) do")
+                    scopes.setdefault(len(lines), []).append((var, line))
+                    indent += 2
+                else:
+                    lines.append(line)
+            if len(lines) in scopes:
+                head.fail("empty cleanup scope")
         elif not body and rhs != "do":
             lines = [Line(head.number, rhs)]
         else:
             head.fail("expected do statements or handler clauses")
 
         env, calls, row = {}, [], set()
+        control = bool(scopes) or any(c.answer and c.answer.kind != "reply" for c in clauses.values())
         for index, line in enumerate(lines):
+            for i, (var, origin) in enumerate(scopes.get(index, [])):
+                if var not in env or env[var][1] != "Ticket":
+                    origin.fail("close requires a bound Ticket")
+                scopes[index][i] = env[var][0]
             call = self.call(line, env)
+            if call.reference and self.defs[call.term].control:
+                control = True
             calls.append(call)
             row.update(call.ty.row)
             if call.binder:
@@ -240,7 +318,7 @@ class Program:
                     head.fail(f"missing clause {effect}.{op.name}")
             if all(clauses[op].answer is not None for op in ops):
                 row.remove(effect)
-        self.defs[name] = Definition(name, Type(frozenset(row), calls[-1].ty.result), calls, clauses)
+        self.defs[name] = Definition(name, Type(frozenset(row), calls[-1].ty.result), calls, clauses, scopes, control)
 
     def handler(self, d, label):
         ops = list(self.effects[label].values())
@@ -251,7 +329,7 @@ class Program:
             reply = d.clauses[op].answer
             payload = "payload " if op.argument else ""
             request = f"({op.tag} payload)" if op.argument else op.tag
-            body = f"h{label} {request} resume" if reply is None else f"resume {reply}"
+            body = f"h{label} {request} resume" if reply is None else f"resume {reply.value}"
             branches.append(f"(\\{payload}resume -> {body})")
         return (f"(\\op -> Sig{label}.elim (\\o -> %1 (%1 Reply{label} o -> X) -> X) "
                 + " ".join(branches) + " op)")
@@ -307,9 +385,140 @@ ignoreBit b = Bit.elim (\_ -> Unit) Star Star b"""
         declarations, marker, functions = library.partition("Clause :")
         if not marker:
             raise ValueError("expected Clause declaration in Effects.linea")
-        runs = [f"#run prog{name} {self.defs[name].ty.result} (\\x -> x)" for name in self.runs]
-        return "\n\n".join([declarations] + data + [marker + functions, helpers] + families +
-                            [self.emit(d) for d in self.defs.values()] + runs) + "\n"
+        resources = (ROOT / "Control.linea").read_text()
+        resource_data, split, resource_code = resources.partition("release :")
+        if not split:
+            raise ValueError("expected release declaration in Control.linea")
+        definitions = [self.emit(d) for d in self.defs.values() if not d.control]
+        control = Control(self.defs)
+        for d in self.defs.values():
+            if d.control and not d.ty.row:
+                definitions.extend(control.compile(d))
+        for d in self.defs.values():
+            if d.control and d.name not in control.checked:
+                raise ValueError(f"{d.name} needs a closed handler to check its control obligations")
+        runs = []
+        for name in self.runs:
+            d = self.defs[name]
+            suffix = "" if d.control else f" {d.ty.result} (\\x -> x)"
+            runs.append(f"#run prog{name}{suffix}")
+        return "\n\n".join([declarations, resource_data] + data +
+                            [marker + functions, helpers, split + resource_code] +
+                            families + definitions + runs) + "\n"
+
+
+@dataclass
+class Step:
+    call: Call
+    binder: str
+    argument: str
+    handler: tuple | None
+    pending: tuple
+    closes: list
+
+
+class Control:
+    """Specialize finite closed prompts. Linea evaluates every reply and branch."""
+
+    def __init__(self, defs):
+        self.defs = defs
+        self.checked = set()
+        self.serial = 0
+        self.budget = 4096
+
+    def fresh(self):
+        self.serial += 1
+        return f"local{self.serial}"
+
+    def clause(self, clause):
+        op, action = clause.op, clause.answer
+        cancel = action.has("abort")
+        many = action.has("both")
+        self.console |= op.effect in ("Console", "IO") or action.has("attempt")
+        self.many |= many
+
+        def emit(a):
+            if a.kind == "abort":
+                return f"resume (Stop {{A = {op.reply}}})"
+            if a.kind == "reply":
+                arg = f"(Reply {{A = {op.reply}}} {a.value})" if cancel else a.value
+                return f"resume {arg}"
+            if a.kind == "attempt":
+                return f"Attempted {self.param} {a.value} ({emit(a.children[0])})"
+            left, right = map(emit, a.children)
+            if a.kind == "if":
+                return f"Bit.elim (\\_ -> {self.report}) ({right}) ({left}) {a.value}"
+            return f"Branch {self.param} ({left}) ({right})"
+
+        name = self.fresh()
+        payload = f"%1 {op.argument} -> " if op.argument else ""
+        binder = "payload " if op.argument else ""
+        grade = "%w" if many else "%1"
+        reply = f"Decision {op.reply}" if cancel else op.reply
+        self.helpers.append(
+            f"{name} : {payload}{grade} (%1 {reply} -> {self.report}) -> {self.report}\n"
+            f"{name} {binder}resume = {emit(action)}")
+        return name, cancel
+
+    def expand(self, d, handlers, pending, target):
+        """Inline named calls with fresh locals. Only forward consults an outer clause."""
+        self.checked.add(d.name)
+        handlers = handlers.copy()
+        for op, clause in d.clauses.items():
+            if clause.answer:
+                handlers[op] = self.clause(clause)
+        names = {}
+        owned = []
+        for index, call in enumerate(d.calls):
+            self.budget -= 1
+            if self.budget < 0:
+                call.line.fail("control expansion exceeds 4096 calls")
+            owned.extend(names[x] for x in d.scopes.get(index, []))
+            active = pending + tuple(owned)
+            binder = target if index == len(d.calls) - 1 else self.fresh()
+            if call.reference:
+                self.expand(self.defs[call.term], handlers, active, binder)
+            else:
+                term = call.payload if call.op else call.term
+                arg = re.sub(r"\bv[0-9]+\b", lambda m: names[m[0]], term)
+                handler = handlers[call.op] if call.op else None
+                self.steps.append(Step(call, binder, arg, handler, active, []))
+            names[f"v{index}"] = binder
+            if index < len(d.calls) - 1 and not call.binder:
+                self.steps[-1].closes.append(("Unit", binder))
+        self.steps[-1].closes.extend(("Ticket", x) for x in reversed(owned))
+
+    def compile(self, d):
+        self.helpers, self.steps = [], []
+        self.console = self.many = False
+        result = d.ty.result
+        self.param = f"{{A = {result}}}"
+        self.report = f"Report {result}"
+        self.expand(d, {}, (), "result")
+        if self.many and self.console:
+            raise ValueError(f"{d.name}: cannot replay console actions")
+        rest = f"Returned {self.param} result"
+        for step in reversed(self.steps):
+            for ty, var in reversed(step.closes):
+                if ty == "Unit":
+                    rest = f"Unit.elim (\\_ -> {self.report}) ({rest}) {var}"
+                else:
+                    rest = f"release {result} {var} ({rest})"
+            cont = f"(\\{step.binder} -> {rest})"
+            reply = step.call.ty.result
+            if not step.handler:
+                rest = f"deliver {reply} ({self.report}) {step.argument} {cont}"
+                continue
+            invoke, cancel = step.handler
+            if cancel:
+                stop = f"Cancelled {self.param}"
+                for owner in step.pending:
+                    stop = f"release {result} {owner} ({stop})"
+                cont = (f"(\\decision -> Decision.elim {reply} (\\_ -> {self.report}) "
+                        f"({stop}) {cont} decision)")
+            arg = f" {step.argument}" if step.argument else ""
+            rest = f"{invoke}{arg} {cont}"
+        return self.helpers + [f"prog{d.name} : {self.report}\nprog{d.name} = {rest}"]
 
 
 def main():

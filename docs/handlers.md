@@ -70,7 +70,8 @@ is an error. Labels outside the handler pass through automatically.
   applications of `flip`, `ignore` (consume a Bit for Unit) and `succ`.
   Use parentheses to group values.
 - Each handled operation takes its payload, if any, and a continuation.
-  Reply with `k value` or use `forward`. Use `#run name` only at an empty row.
+  Reply with `k value`, use `forward` or choose a [control action](#cancel-or-branch).
+  Use `#run name` only at an empty row.
 
 ## Inspect the translation
 
@@ -96,3 +97,86 @@ The [tests](../scripts/test_handlers.py) check selection, forwarding and
 diagnostics, and replay emitted code. They provide evidence for the
 translation. Typechecking alone cannot distinguish two well-typed replies.
 These local files have no host I/O authority.
+
+## Cancel or branch
+
+```sh
+python3 -I -B scripts/handlers.py examples/handlers/choice.eff
+python3 -I -B scripts/handlers.py examples/handlers/cleanup.eff
+```
+
+[Choice](../examples/handlers/choice.eff) flips the bit supplied by the
+handler. `choose k -> both (k On) (k Off)` returns
+`Branch Bit (Returned Bit Off) (Returned Bit On)`. The reversed answers
+show that both branches ran the rest of the computation. Replace the
+second action with `abort` to cancel just that branch.
+
+[Cleanup](../examples/handlers/cleanup.eff) gives the same session three
+handlers. Each ticket carries a Bit that identifies its close event.
+
+| Handler | First wait | Second wait | Events in order |
+| --- | --- | --- | --- |
+| normal | reply | reply | attempt On, close Off, close On, return On |
+| early | abort | unreachable | close On, cancel |
+| late | reply | abort | attempt On, close Off, close On, cancel |
+
+```text
+session = do
+  outer <- pure (open On)
+  finally (close outer) do
+    wait Off
+    inner <- pure (open Off)
+    finally (close inner) do
+      write On
+      wait On
+      pure On
+```
+
+- `open bit` constructs a linear Ticket. Place `finally (close f) do`
+  after acquiring it. The indented tail of this definition is its scope.
+  Use nested scopes for multiple tickets. Each scope releases its ticket
+  on return to its caller or on cancellation. A ticket can also be
+  transferred as a result. Dropping an outstanding binding is an error.
+- `abort` ends the current branch, unwinding all active scopes across
+  calls. The handler still has to consume any operation argument.
+  For example, `wait b k -> if b then abort else k Star` consumes b and
+  stops only when the second wait supplies On. Use one conditional per
+  clause and one action per arm.
+- `attempt b (action)` records an attempted write before the action.
+  Cancellation leaves earlier attempts visible. These are model events.
+  No OS write or file close occurs. There is no rollback or asynchronous
+  interruption.
+- `both (action) (action)` uses the same continuation for two branches.
+  Nest it for more answers. Pending linear captures, including a close,
+  prevent reuse. For example, insert a ticket and a finally scope around
+  choose in the search computation. The checker rejects the repeated
+  resumption but accepts a single reply or cancellation.
+
+### What enforces this?
+
+For computations with a scope or control action the frontend specializes
+the handler stack at each closed definition. It expands named calls with
+fresh binders, preserving the nearest non-forwarding handler. The source
+rows still describe the requests and ordinary result. A closed controlled
+entry produces a [Report](../Control.linea) of that result. Each open
+controlled definition must reach a closed one. Expansion has a shared
+limit of 4096 calls per file. Use `--emit` to inspect the resulting code.
+
+Each operation clause becomes a function. The frontend infers a reusable
+continuation argument when it sees `both`. Otherwise the continuation is
+linear, including across exclusive arms of a conditional. Each reply
+argument stays linear in either case. Linea checks the actual function
+passed to that clause. A pending close in a reusable function would capture
+a linear ticket. A clause that can abort receives a continuation taking a
+Decision. A Stop consumes the continuation once and runs the active
+releases in reverse acquisition order. A Reply continues normally.
+For any remaining report, `releaseLaw` checks by reflexivity that
+releasing an opened ticket prefixes exactly its close event. The
+checker enforces usage on each path. The [process tests](../scripts/test_handlers.py)
+separately check the order of releases and the selection of paths.
+
+This translation handles finite closed computations. It conservatively
+rejects branching anywhere in a closed handler stack involving an attempt
+or an effect labelled Console or IO. Those labels do not grant access to
+a device. The [live console](console.md) remains one-shot and separate.
+Its native suspension and cancellation protocol still needs integration.
