@@ -103,6 +103,42 @@ Changing both imports to Wrapped restores agreement. Even with matching
 imports the two arguments `r` and `w` have independent linear obligations.
 A single linear handle cannot pay for both.
 
+## Declare data across files
+
+Run the [complete token example](../examples/tokens) from the repository root.
+
+```sh
+lake exe surface --modules examples/tokens/*.linea
+```
+
+It prints `Succ Zero` and `Zero`. The lexer vocabulary lives in
+[Compiler.Token](../examples/tokens/Token.linea).
+
+```linea
+module Compiler.Token where
+  data Token : Type where
+    Identifier : %1 Nat -> Token
+    LeftParen : Token
+```
+
+[Compiler.Parser](../examples/tokens/Parser.linea) uses `import Compiler.Token as T`.
+Its own `Node` contains a `T.Token`. A client may use `T.Identifier` or
+`T.Token.Identifier`, and eliminate with `T.Token.elim`. Without `as`,
+the last component of the imported unit name becomes the qualifier.
+Qualifying the same family two ways preserves its identity. Moving
+the same declaration to another unit creates a different type.
+
+Put data after imports and before equations in a parameterless module.
+Keep the header on one line and indent constructors further. Use
+distinct family and constructor names within each unit. Data may
+refer to earlier data and to public data of imports. It cannot depend
+on a value definition or a formal module argument. A signature may
+import the public data of closed modules. Its own fields describe what
+a sealed result exposes. For example, a private family named `Key`
+can satisfy a `Key : Type` field. This exports neither its constructors
+nor its generated eliminators. A client can use only the operations
+declared in the signature.
+
 ## How names and applications work
 
 - Supply all files explicitly, in any order. Names come from headers.
@@ -137,9 +173,11 @@ distinct seals. It then checks each request applied to its concrete
 witnesses before evaluation. The generated names start with `@`, which
 source identifiers cannot contain.
 
-This is an experimental source linker over a fixed declaration table.
-There are no new data blocks in module files, persistent compiled
-interfaces, automatic dependency selection or effectful initializers.
+The linker orders modules by dependency, breaking ties by unit name.
+It qualifies family and constructor names internally and admits the
+combined declaration table once before checking definitions. This
+rebuilds the table from source. Persistent compiled interfaces,
+automatic dependency selection and effectful initializers remain open.
 The checker may exhaust its normalization budget. As elsewhere, Core
 checks the resulting terms. See [the resolver proofs](#what-the-resolver-proves)
 and [module tests](../CoreTests/Modules.lean).

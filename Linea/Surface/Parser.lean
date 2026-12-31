@@ -237,15 +237,17 @@ private def expression : Nat → Parser Expr
             pure (Expr.omitted t.site)
           | x => do
             unless surfaceName x do throw (problem t.site s!"unexpected '{x}' in expression")
-            if (← peek) == some "." then
+            let mut name := t
+            for _ in ts do
+              if (← peek) != some "." then break
               expect "."
               let y ← binderName
               if y.binding.isNone then
                 throw ⟨.scope,y.site,"'_' cannot be used as a constructor name",none⟩
               let width := if y.site.line == t.site.line then
                   y.site.column + y.site.width - t.site.column else t.site.width
-              pure (.name ⟨x ++ "." ++ y.text, {t.site with width}⟩)
-            else pure (.name t)
+              name := ⟨name.text ++ "." ++ y.text, {t.site with width}⟩
+            pure (.name name)
         head := some (match head with
           | none => atom
           | some f => .app f atom)
@@ -533,6 +535,22 @@ def rows (source : ByteArray) : Except Diagnostic (List Token × List (List Toke
 
 def term (ts : List Token) := complete ts
 def equation (sigLine eqLine : List Token) := definition sigLine eqLine
+
+/-- A data item is a header followed by zero or more indented rows.
+The header determines where the constructor sub-block begins. -/
+def dataBlock (tokens : List Token) : Except Diagnostic DataDecl := do
+  let site := start tokens
+  let (head,tail) := tokens.span fun t => t.site.line == site.line
+  let (decl, _) ← (header.run head).mapError (locate head)
+  let mut rows := []
+  for tok in tail do
+    match rows with
+    | (t :: rest) :: done =>
+      if t.site.line == tok.site.line then rows := (tok :: t :: rest) :: done
+      else rows := [tok] :: rows
+    | _ => rows := [tok] :: rows
+  return {decl with ctors := ← constructors (rows.reverse.map List.reverse)}
+
 
 end ModuleSyntax
 end Linea.Surface

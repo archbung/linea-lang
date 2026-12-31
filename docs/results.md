@@ -14,6 +14,12 @@ the statements. [Examples](../CoreTests/Modules.lean) also test source
 qualification and linking through a diamond. The Core theorems below
 start with the generated terms.
 
+[Module declaration tests](../CoreTests/Modules.lean) exercise shared
+and distinct data origins, signature imports and hidden constructors
+and eliminators. [The token program](modules.md#declare-data-across-files)
+checks both file orders. Admission applies to the assembled table.
+These tests leave general hiding and table embedding proofs open.
+
 ## Where the guarantees begin
 
 The **Lean proofs** below concern Core terms whose variable references

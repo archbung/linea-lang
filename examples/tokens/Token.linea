@@ -1,0 +1,4 @@
+module Compiler.Token where
+  data Token : Type where
+    Identifier : %1 Nat -> Token
+    LeftParen : Token
