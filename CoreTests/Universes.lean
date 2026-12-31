@@ -183,6 +183,20 @@ outside = (\\value -> value) value
 #run annotation {0} Off
 #run outside {0}".toUTF8) == ["On","Off","On"]
 
+-- The desugared case repeats the scrutinee after both branches. All
+-- three source occurrences still request their global definitions.
+#guard answers (UniverseLibrary.checkBytes "flag : Bit
+flag = On
+offCase : Bit
+offCase = Off
+onCase : Bit
+onCase = On
+pick {u : Level} : Bit
+pick = case flag of
+  Off -> offCase
+  On -> onCase
+#run pick {0}".toUTF8) == ["On"]
+
 -- A generated global name cannot become a variable when levels coincide.
 private def shadow := "data Bit : Type where
   On : Bit

@@ -180,12 +180,15 @@ def scopedDataNames (d : DataDecl) : ScopedNames := Id.run do
   if let some i := d.index then names := names ++ scopedNames locals i
   return names ++ d.ctors.flatMap fun (_,ty) => scopedNames locals ty
 
+private def compareSite : Span → Span → Ordering :=
+  compareLex (compareOn Span.line) (compareLex (compareOn Span.column) (compareOn Span.width))
+
 -- Level arguments have been consumed. Recover binding structure with the
 -- ordinary parser before deciding which bare names request a definition.
-private def resolveBare (ds : List Decl) (d : Decl) (rows : List (List (Part p))) :
+private def resolveBare (byId : Array Decl) (d : Decl) (rows : List (List (Part p))) :
     Except Error (List (List (Part p))) := do
   let candidate := fun (part : Part p) => match part with
-    | .ref _ ⟨i,[]⟩ [] none => ds[i]?.any fun x => x.kind == .equation
+    | .ref _ ⟨i,[]⟩ [] none => byId[i]?.any fun x => x.kind == .equation
     | _ => false
   unless rows.any (·.any candidate) do return rows
   let ts := rows.map fun row => row.flatMap fun part => match part with
@@ -201,8 +204,13 @@ private def resolveBare (ds : List Decl) (d : Decl) (rows : List (List (Part p))
     | .run, [row] => do pure (scopedNames [] (← (ModuleSyntax.term row).mapError Error.invalid))
     | _,_ => throw (failure .grammar d.name.site "incomplete declaration")
   let free := names.filterMap fun (t,locals) => if locals.contains t.text then none else some t.site
+  -- Case expansion can repeat the scrutinee out of source order. Sort once
+  -- so each candidate can look up its exact occurrence by binary search.
+  let sites := (free.mergeSort fun a b => (compareSite a b).isLE).toArray
   return rows.map fun row => row.map fun part => match part with
-    | .ref t .. => if candidate part && !free.contains t.site then .token t else part
+    | .ref t .. =>
+      if candidate part && !sites.binSearchContains t.site (fun a b => (compareSite a b).isLT)
+      then .token t else part
     | _ => part
 
 def roots (ds : List Decl) (d : Decl) : List (Request d.vars.length) :=
@@ -213,6 +221,7 @@ def roots (ds : List Decl) (d : Decl) : List (Request d.vars.length) :=
 /-- Dependencies point strictly backwards, except references to a
 family in its own constructors. Process each declaration once. -/
 def expand (ds : List Decl) (seeds : List (Request p)) : Except Error (List (Block p)) := do
+  let byId := ds.toArray
   let mut pending := seeds
   let mut blocks := []
   for d in ds.reverse do
@@ -220,7 +229,7 @@ def expand (ds : List Decl) (seeds : List (Request p)) : Except Error (List (Blo
     for key in needed do
       let visible := ds.take (if d.kind == .family then d.id+1 else d.id)
       let rows ← d.rows.mapM (readRow visible (d.vars.zip key.levels))
-      let rows ← resolveBare visible d rows
+      let rows ← resolveBare byId d rows
       for part in rows.flatten do
         if let .ref t r _ _ := part then
           if r.origin > d.id || (r.origin == d.id && (d.kind != .family || !(r.levels.zip key.levels).all (fun z => z.1.equal z.2))) then
