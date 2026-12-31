@@ -141,6 +141,36 @@ This is an experimental source linker over a fixed declaration table.
 There are no new data blocks in module files, persistent compiled
 interfaces, automatic dependency selection or effectful initializers.
 The checker may exhaust its normalization budget. As elsewhere, Core
-checks the resulting terms. The [module tests](../CoreTests/Modules.lean)
-exercise name resolution and opacity on particular inputs. A general
-proof of correct linking or representation independence remains open.
+checks the resulting terms. See [the resolver proofs](#what-the-resolver-proves)
+and [module tests](../CoreTests/Modules.lean).
+
+## What the resolver proves
+
+Give two providers the same signature and opposite initial bits.
+Either is well typed. Changing just a written argument from Start
+to Stop must change the answer. [The resolver](../Linea/Modules/Link.lean)
+uses the following results, in namespace `Linea.Modules.Link`.
+
+- `selected` identifies a member of the actual table with the requested
+  name. `supply` returns an ordered list with evidence of `Supplies`.
+  `Supplies.byAlias` shows that the argument at any written position
+  selects the earlier binding of that alias provided subsequent imports
+  have distinct names. The frontend rejects duplicate aliases.
+- `alias` and `fresh` give identity rules for closed providers and
+  nonempty applications. The latter use the importing unit and alias.
+  `merge_origins` describes the union of dependencies at a diamond and
+  `merge_preserves` shows its first witness survives. Before checking a
+  module, the linker validates the generated parameter names.
+  `Layout.unique` rules out a collision between different fields in
+  that telescope. Local positions can change across compositions.
+- `linearArgument` takes a Core-checked entry and a path through the
+  leading live binders of its usage scan. Each linear binder there
+  has inferred usage exactly one. `noDoubleSpend` excludes a sequential
+  body whose two costs each use that slot once. Exclusive alternatives
+  share an allowance. The argument uses Core's principal usage result
+  and makes no claim about physical memory or actions outside Core.
+
+These are local guarantees about the functions used in linking and
+the checked terms. The tests additionally exercise the path from
+source bytes through qualification, expansion and execution. A full
+source correspondence theorem and representation independence remain open.

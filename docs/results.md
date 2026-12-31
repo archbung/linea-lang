@@ -7,11 +7,12 @@ Start with a question about [checking](#checking), [evaluation](#evaluation),
 Search each linked file for the last part of the name. For example,
 look for `theorem complete` inside `namespace Source` for `Source.complete`.
 
-The [static module example](modules.md) checks clients before selecting a
-provider. [Regression tests](../CoreTests/Modules.lean) distinguish shared
-imports from fresh results and reject an opaque observation. These are
-tests of [source linking](../Linea/Modules.lean) over the fixed prelude.
-The proofs below start with the generated Core terms.
+The [static module proofs](modules.md#what-the-resolver-proves) cover
+provider selection, origin sharing, fresh applications and exact use
+of live linear parameters. See [Link](../Linea/Modules/Link.lean) for
+the statements. [Examples](../CoreTests/Modules.lean) also test source
+qualification and linking through a diamond. The Core theorems below
+start with the generated terms.
 
 ## Where the guarantees begin
 

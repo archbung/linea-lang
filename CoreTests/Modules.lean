@@ -145,7 +145,7 @@ private def cases := "flag : Bit
 
 -- A second requirement changes an observable answer. A type-correct
 -- resolver that simply picks the first matching provider would fail.
-private def twoRequirements (args : String) :=
+private def twoRequirements (args : String) (before := "") : List String :=
   ["signature Mode where
     initial : Bit",
    "module Start : Mode where
@@ -158,7 +158,7 @@ private def twoRequirements (args : String) :=
     answer : Bit
     answer = S.put Zero (S.get Zero M.initial)",
    "module Main where
-    import Start
+    " ++ before ++ "import Start
     import Stop
     import P
     import Use " ++ args ++ " as Client
@@ -167,5 +167,12 @@ private def twoRequirements (args : String) :=
 #guard accepts (twoRequirements "P Start") ["On"]
 #guard accepts (twoRequirements "P Stop") ["Off"]
 #guard rejects (twoRequirements "Start P") .scope
+
+-- A different unit and an extra dependency move positions without
+-- changing the provider selected for Client.
+#guard accepts (twoRequirements "P Start" "import Q as Noise\n    ") ["On"]
+#guard accepts (twoRequirements "P Stop").reverse ["Off"]
+#guard !decide (Link.Layout [(.provider "A","Key"),(.provider "A","Key")])
+#guard decide (Link.Layout [(.provider "A","Key"),(.application "A" "B","Key")])
 
 end Linea.Modules.Tests
