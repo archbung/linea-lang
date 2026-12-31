@@ -2,6 +2,8 @@
 
 [All guides](README.md)
 
+For declaration-level parameters, use [universe syntax](universes.md) in a single file.
+
 For a multi-file program over the prelude, see [static modules](modules.md).
 
 ## Write a function

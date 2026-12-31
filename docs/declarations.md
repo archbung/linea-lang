@@ -5,8 +5,9 @@
 A [family](../Linea/Core/Family.lean) specifies a [universe](glossary.md#universe), erased uniform
 parameters, an optional erased [index](glossary.md#index) and constructors with graded fields.
 The generator supplies the family type, constructor types and a dependent
-[eliminator](glossary.md#eliminator) for each selected mode. Each [motive](glossary.md#motive) returns at the family
-level. Unit with one linear eliminator needs three slots.
+[eliminator](glossary.md#eliminator) for each selected mode. Each [motive](glossary.md#motive)
+returns at the selected result level, which defaults to the family level.
+Unit with one linear eliminator needs three slots.
 
 ```lean
 import Linea.Core
@@ -27,7 +28,7 @@ Annotations use [scoped terms](../Linea/Core/Scope.lean) with the whole
 table allocated and the indicated number of locals. Use `Key.term` to
 refer to a declaration underneath binders.
 
-To request every permitted mode, supply the first eliminator key and
+To request every permitted grade at the family level, supply the first eliminator key and
 call [`Family.generate`](../Linea/Core/Generate.lean) with the external
 names for the unrestricted and erased heads. It replaces the input's
 mode selection. Reserve two consecutive eliminator slots, or three for
@@ -70,13 +71,28 @@ second child itself as that index passes the scope check and fails admission.
 and [root ι operation](../Linea/Core/Dispatch.lean) use the same
 [rule lookup](../Linea/Core/Admission.lean). `Dispatch.find` selects by
 allocated level. A `Rule` exposes the owning family, the selected key
-and the [scrutinee](glossary.md#scrutinee) grade. Each family supplies one primary rule and any
-`additional` keyed modes. Admission checks mode uniqueness. A fieldless
+and the [scrutinee](glossary.md#scrutinee) grade. Each family supplies one
+`primary` mode and any `additional` keyed modes. Each pair of grade and
+resolved answer level must occur at most once for that family. A fieldless
 singleton can therefore have a linear and an erased eliminator with a
 shared constructor. Even a partial application selects a single type. On raw input
 the first matching head wins, even if its constructor lookup fails.
 Loading excludes duplicate levels. `Library.selected_type` recovers
 the selected type in a loaded signature.
+
+In the Lean API, [ElimMode](../Linea/Core/Family.lean) pairs the grade
+with an optional result level. Omitting the level uses the family's
+universe. For example, `⟨.one, some 1⟩` and `.one` can coexist on Nat at
+zero. On a family at one they would specify the same mode. The level
+changes the motive's codomain. The constructor bound still uses the
+family universe. Ordinary generated surface declarations continue to
+use the default level.
+
+The [mixed-level tests](../CoreTests/MotiveLevels.lean) use the same
+natural numbers for both an ordinary fold and one returning a type.
+An indexed chain at level one folds back to a natural number at zero.
+The recursive call carries the predecessor index and the selected key.
+Using the primary key there would call the wrong eliminator.
 
 Nonrecursive choices share methods. Recursive methods have grade ω.
 Following the elimination scheme in [Dybjer, Inductive Families](https://doi.org/10.1007/BF01211308),

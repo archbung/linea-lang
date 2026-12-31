@@ -7,7 +7,7 @@ warningAsError = true
 
 [[lean_lib]]
 name = "Linea"
-roots = ["Linea.Core", "Linea.Surface", "Linea.Explicit"]
+roots = ["Linea.Core", "Linea.Surface", "Linea.Surface.Universes", "Linea.Explicit"]
 
 # include_str embeds exact bytes, so trace line-ending changes too.
 [[input_file]]
@@ -15,10 +15,15 @@ name = "preludeSource"
 path = "Prelude.linea"
 text = false
 
+[[input_file]]
+name = "universePrelude"
+path = "UniversePrelude.linea"
+text = false
+
 [[lean_lib]]
 name = "Standard"
-roots = ["Linea.Library", "Linea.Modules"]
-needs = ["preludeSource"]
+roots = ["Linea.Library", "Linea.Modules", "Linea.UniverseLibrary"]
+needs = ["preludeSource", "universePrelude"]
 
 [[input_file]]
 name = "choiceSource"
@@ -45,11 +50,21 @@ name = "addSource"
 path = "examples/add.core"
 text = false
 
+[[input_file]]
+name = "universeClient"
+path = "examples/universes.linea"
+text = false
+
+[[input_file]]
+name = "successorClient"
+path = "examples/successor.linea"
+text = false
+
 [[lean_lib]]
 name = "CoreTests"
 # Run the imported checker and evaluator as native code in test guards.
 precompileImports = true
-needs = ["choiceSource", "mirrorSource", "sortSource", "stabilitySource", "addSource"]
+needs = ["choiceSource", "mirrorSource", "sortSource", "stabilitySource", "addSource", "universeClient", "successorClient"]
 
 [[lean_exe]]
 name = "core"

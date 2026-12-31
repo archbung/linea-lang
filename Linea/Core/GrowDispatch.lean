@@ -27,7 +27,7 @@ theorem elim_grow (D : Family d) : elimGrades (D.grow h) = elimGrades D := by
   | mk key k p i u cs r l more =>
     cases i <;> simp only [elimGrades,Family.grow,List.length_map] <;> rfl
 
-private theorem fire_grow (D : Family d) (slot : Key d × Grade) (a : Fin d) (q : Grade) (xs ys : Args (d+n)) :
+private theorem fire_grow (D : Family d) (slot : Key d × ElimMode) (a : Fin d) (q : Grade) (xs ys : Args (d+n)) :
     fire ((Rule.mk D slot).grow h) (a.castLE h) q (argsGrow h xs) (argsGrow h ys) =
       (fire (Rule.mk D slot) a q xs ys).map (Term.grow h) := by
   have grades (us : Args (d+n)) : (argsGrow h us).map Prod.fst = us.map Prod.fst := by

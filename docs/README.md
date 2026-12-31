@@ -14,6 +14,7 @@ Start at the [installation steps](getting-started.md) if you need the tools.
 | --- | --- |
 | [Getting started](getting-started.md) | Install the tools, check a function and fix a usage error. |
 | [Language basics](language-basics.md) | Read grades, dependent types, indexed data and a proof. |
+| [Universes](universes.md) | Define a pair at two levels, return a type from a case and fold a large list to a bit. |
 | [Writing proofs](proofs.md) | Try computation, cases, replacement and induction. |
 | [Surface syntax](surface.md) | Look up binders, [hidden arguments](surface.md#hidden-arguments), declarations, [experimental cases](surface.md#experimental-constructor-notation) and [diagnostics](surface.md#read-a-diagnostic). |
 | [Static modules](modules.md) | Check clients against a signature, supply a provider and trace aliases. |
@@ -25,6 +26,8 @@ Start at the [installation steps](getting-started.md) if you need the tools.
 
 [Browse the results catalogue](results.md) for claims, assumptions, limits and evidence.
 
+- [When are two universe levels equal?](results.md#when-are-two-universe-levels-equal)
+  Compare level expressions under every assignment.
 - [What survives evaluation?](metatheory.md) Explore why types and usage
   allowances survive each step and when evaluation must end.
 - [What does erased code read?](runtime.md) Compare the checked program

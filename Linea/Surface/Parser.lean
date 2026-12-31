@@ -87,14 +87,14 @@ def identifier (s : String) : Bool :=
 -- surface grammar reserves these two words.
 def surfaceName (s : String) := identifier s && s != "case" && s != "of"
 
-private def lex (line : Nat) (s : List Char) (levels : Bool) : Except Diagnostic (List Token) :=
+private def lex (line : Nat) (s : List Char) (levels : Bool) (numbers := false) : Except Diagnostic (List Token) :=
   scan s 1 "" []
 where
   flush (col : Nat) (word : String) (ts : List Token) : Except Diagnostic (List Token) := do
     if word.isEmpty then return ts
     let chars := bytes word
     let site := Span.mk line (col - chars.length) chars.length
-    unless (!levels && word == "#run") || (grade word).isSome || (levels && chars.all Char.isDigit) ||
+    unless (!levels && word == "#run") || (grade word).isSome || ((levels || numbers) && chars.all Char.isDigit) ||
         (chars.head?.any letter && chars.all fun c => letter c || c.isDigit) do
       let shown := String.ofList (chars.map fun c => if c.toNat < 32 || c.toNat == 127 then '?' else c)
       throw (problem site s!"invalid token '{shown}'")
@@ -138,9 +138,15 @@ private def expect (what : String) : Parser Unit := do
   let t ← takeToken
   unless t.text == what do throw (problem t.site s!"expected '{what}', got '{t.text}'")
 
+-- A specialized global can appear as a term or at the head of its
+-- declaration. It can never introduce a local variable or field name.
+private def localNameOK (s : String) :=
+  surfaceName s && (bytes s).all (fun c => letter c || c.isDigit)
+
 private def binderName : Parser Token := do
   let t ← takeToken
   unless surfaceName t.text do throw (problem t.site s!"expected binder name, got '{t.text}'")
+  unless localNameOK t.text do throw (problem t.site "expected a plain binder name")
   return t
 
 private def marker : Parser (Option Grade) := do
@@ -215,7 +221,7 @@ private def expression : Nat → Parser Expr
           | "{" => do
             let label ← match ← get with
               | x :: ⟨"=",_⟩ :: rest => do
-                unless surfaceName x.text && x.binding.isSome do
+                unless localNameOK x.text && x.binding.isSome do
                   throw (problem x.site "expected a hidden argument name")
                 set rest
                 pure (some x)
@@ -261,11 +267,11 @@ private abbrev Line := List Token
 private abbrev Block := List Line
 
 -- Keep physical positions on every token when flattening a logical line.
-private def lines (source : ByteArray) (levels := false) : Except Diagnostic (List Line) := do
+private def lines (source : ByteArray) (levels := false) (numbers := false) : Except Diagnostic (List Line) := do
   let mut result := []
   for (cs,i) in ((← stripComments source).splitOn '\n').zipIdx do
     if cs.all Char.isWhitespace then continue
-    result := (← lex (i+1) cs levels) :: result
+    result := (← lex (i+1) cs levels numbers) :: result
   return result.reverse
 
 /-- Explicit Core shares comments and token locations, and accepts decimal levels. -/
@@ -299,9 +305,9 @@ private def equationBody (ts : Line) : Except Diagnostic Expr := do
   for g in groups do
     let branch := g.reverse
     let tag :: row := branch | throw (problem kw "expected a branch")
-    unless surfaceName tag.text && tag.binding.isSome do
+    unless localNameOK tag.text && tag.binding.isSome do
       throw (problem tag.site "expected a constructor name")
-    let (xs,rest) := row.span fun t => surfaceName t.text
+    let (xs,rest) := row.span fun t => localNameOK t.text
     let ⟨"->",_⟩ :: body := rest
       | throw (problem (if rest.isEmpty then after branch else start rest) "expected '->' after pattern")
     if body.isEmpty then throw (problem (after row) "expected a branch body")
@@ -360,7 +366,7 @@ private def definition (sigLine eqLine : Line) : Except Diagnostic Equation := d
   unless x.text == y.text do
     throw ⟨.grammar,y.site,s!"expected equation for '{x.text}', got '{y.text}'",
       some (x.site,"signature declared here")⟩
-  let (xs, rest) := rhs.span (fun t => surfaceName t.text)
+  let (xs, rest) := rhs.span (fun t => localNameOK t.text)
   if let t :: _ := rest then
     if ["case","of"].contains t.text then
       throw (problem t.site s!"reserved word '{t.text}' cannot be an equation parameter")
@@ -371,9 +377,9 @@ private def definition (sigLine eqLine : Line) : Except Diagnostic Equation := d
   let binders ← equationBinders signature xs
   return ⟨⟨x, signature, binders.foldr (fun z b => .lam z none none b) (← equationBody body)⟩, binders.length⟩
 
-private def groups (source : ByteArray) : Except Diagnostic (List Block) := do
+private def groups (source : ByteArray) (numbers := false) : Except Diagnostic (List Block) := do
   let mut blocks := []
-  for ts in ← lines source do
+  for ts in ← lines source false numbers do
     if (start ts).column > 1 then
       let g :: gs := blocks | throw (problem (start ts) "unexpected indentation")
       blocks := (ts :: g) :: gs
@@ -413,7 +419,8 @@ structure DataDecl where
 
 private def header : Parser DataDecl := do
   expect "data"
-  let name ← binderName
+  let name ← takeToken
+  unless surfaceName name.text do throw (problem name.site s!"expected binder name, got '{name.text}'")
   if name.binding.isNone then
     throw ⟨.declaration,name.site,"expected a family name instead of '_'",none⟩
   let mut params : List (Token × Expr) := []
@@ -456,7 +463,7 @@ private def constructors (input : Block) : Except Diagnostic (List (Token × Exp
   for block in blocks.reverse do
     let row := block.reverse.flatten
     let x :: ⟨":",_⟩ :: ts := row | throw (problem (start row) "expected a constructor signature")
-    unless surfaceName x.text && !["_", "elim", "elimW", "elim0"].contains x.text do
+    unless localNameOK x.text && !["_", "elim", "elimW", "elim0"].contains x.text do
       throw ⟨.declaration,x.site,s!"invalid or reserved constructor '{x.text}'",none⟩
     if let some (prior,_) := ctors.find? (fun p => p.1.text == x.text) then
       throw ⟨.declaration,x.site,s!"duplicate constructor '{x.text}'",some (prior.site,"first declared here")⟩
@@ -496,6 +503,18 @@ def parseProgram (source : ByteArray) : Except Diagnostic (List DataDecl × List
 def parseSource (source : ByteArray) : Except Diagnostic Program := do
   let (decls,defs,runs) ← parseProgram source
   return ⟨decls,defs.map Equation.toDefinition,runs⟩
+
+namespace UniverseSyntax
+
+/-- Keep decimal level arguments and the original source spans. -/
+def blocks (input : ByteArray) : Except Diagnostic (List (List (List Token))) :=
+  groups input true
+
+def family (ts : List Token) (rest : List (List Token)) : Except Diagnostic DataDecl := do
+  let (decl, _) ← (header.run ts).mapError (locate ts)
+  return {decl with ctors := ← constructors rest}
+
+end UniverseSyntax
 
 namespace ModuleSyntax
 

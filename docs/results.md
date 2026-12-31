@@ -32,6 +32,80 @@ Those comparisons leave open whether every source program expands as intended.
 
 ## Checking
 
+### What does checking a universe scheme establish?
+
+[Scheme.Plan.instantiate](../Linea/Core/Instance.lean) takes a successful
+symbolic check and **any** assignment. The emitted table passes Core
+admission and every emitted definition satisfies `Checker.Judgment`,
+including its usage check. The proof needs no successful concrete recheck.
+It checks both sides of a level equality test. On the unequal branch,
+the checker may use the distinction to validate two eliminators with the
+same grade. The [admission proof](../Linea/Core/Scheme.lean) checks the
+generated rows and constructor bodies, including their original bounds.
+
+For a list of resolved requests,
+[Choice.alias_iff](../Linea/Core/Resolve.lean) identifies two positions
+exactly when the declaration identifiers and **all** evaluated arguments
+match. Within a layout, [Specialize.subst](../Linea/Core/Specialize.lean)
+preserves binding, [Specialize.conv](../Linea/Core/SpecializeReduction.lean)
+transports open conversion paths, including generated computation, and
+[Specialize.scan](../Linea/Core/Template.lean) preserves demand. These
+hold even for noninjective maps on universe labels.
+
+The proof starts at resolved requests and symbolic layouts. It does not
+certify that a source translator chose the intended layout or body.
+In the [source allocator](../Linea/Surface/Bindings.lean), `classes_correct`
+preserves the values of level expressions in the chosen branch.
+`same_owner` proves that a match preserves declaration identity and the
+whole evaluated tuple. `ground` proves the converse too for closed requests.
+Each [accepted scheme](../Linea/Surface/Universes.lean) carries the
+all-assignment proof for its plan. The correspondence between these plans
+and elaborating a concrete client is covered by
+[example tests](../CoreTests/Universes.lean).
+
+The [tests](../CoreTests/Schemes.lean) swap two reusable arguments and
+observe a different answer although both versions check. Symbolic
+definition inference requires visible function types and compares types
+by level equality and bounded beta reduction. Failure to find a common
+reduct leaves conversion open. The concrete Core decision is unchanged.
+
+### When are two universe levels equal?
+
+In the [level algebra](../Linea/Core/Levels.lean), `Level.equal_iff`
+proves that comparison succeeds exactly when two expressions evaluate
+to the same natural number under every assignment to their parameters.
+`Level.le_iff` gives the corresponding bound test. `Level.eval_subst`
+commutes evaluation with simultaneous substitution. `Level.equal_subst`
+allows the same replacement in both sides of an established equality.
+
+The procedure records the value at all zeros and the largest number
+of successors above each parameter. It distinguishes absence from a
+parameter occurring with no successors. For example, max(u, 4) and 4
+agree at every u through four. Raising u to five separates them.
+In general, raising one parameter above the right side's constant
+exposes any violation of its offset bound. The proof in the other
+direction shows that the constant and the shifted parameters cover
+every possible contribution to the maximum.
+
+These [Lean tests](../CoreTests/Levels.lean) include a substitution
+that identifies two distinct parameters. The comparison takes both
+expressions as input. Solving for unknown levels and checking a whole
+polymorphic declaration are separate problems. Core terms still have
+numeric universes.
+
+### Can a fold return at a different universe level?
+
+Yes. Each [Core eliminator](declarations.md) has its own result level.
+For an admitted library, [Library.modes](../Linea/Core/Admission.lean)
+ensures uniqueness by scrutiny grade and resolved level within a family.
+The [computability proof](../Linea/Core/Normalization/Eliminators.lean)
+uses `motiveEq` and `motiveResult` at the selected level while keeping
+membership in the original family. [GraphAction.realize](../Linea/Core/Semantics/Elimination.lean)
+still requires sortedness and smallness of the original constructor
+fields. Neither argument requires an order between the two levels.
+The [tests](../CoreTests/MotiveLevels.lean) exercise admitted libraries,
+usage rejection, actual results and erased recursive dispatch.
+
 ### How little allowance is enough?
 
 For a use expression with any valid budget, inference finds one that

@@ -30,6 +30,16 @@ structure Constructor (d : Nat) (indexed : Bool) (k : Nat) where
   key : Key d
   fields : Fields d indexed k
 
+/-- An eliminator chooses how to inspect its input and the universe of
+its answers. An omitted answer level uses the data universe. -/
+structure ElimMode where
+  grade : Grade
+  result : Option Nat := none
+
+def ElimMode.one : ElimMode := ⟨.one, none⟩
+def ElimMode.many : ElimMode := ⟨.many, none⟩
+def ElimMode.zero : ElimMode := ⟨.zero, none⟩
+
 structure Family (d : Nat) where
   key : Key d
   arity : Nat
@@ -38,8 +48,8 @@ structure Family (d : Nat) where
   universeLevel : Nat
   ctors : List (Constructor d index.isSome arity)
   elim : Key d
-  scrut : Grade := .one
-  additional : List (Key d × Grade) := []
+  primary : ElimMode := .one
+  additional : List (Key d × ElimMode) := []
 
 variable {d n k : Nat} {b : Bool}
 
@@ -78,6 +88,9 @@ variable (D : Family d)
 
 abbrev Ctor := Constructor d D.index.isSome D.arity
 
+abbrev scrut := D.primary.grade
+def resultLevel := D.primary.result.getD D.universeLevel
+
 def recursive := D.ctors.any (fun c => c.fields.recursive)
 def methodGrade : Grade := if D.recursive then .many else .one
 def fieldGrade (q : Grade) : Grade := D.scrut.times q
@@ -101,8 +114,8 @@ def constructorType (c : D.Ctor) := D.params.bind (D.constructorBody c)
 def motive : Term (d+D.arity) :=
   let f := D.head D.key
   match D.index with
-  | none => .pi .zero f (.univ D.universeLevel)
-  | some a => .pi .zero a (.pi .zero (.app .zero f.weaken (.var 0)) (.univ D.universeLevel))
+  | none => .pi .zero f (.univ D.resultLevel)
+  | some a => .pi .zero a (.pi .zero (.app .zero f.weaken (.var 0)) (.univ D.resultLevel))
 
 def result (s : Subst (d+D.arity) (d+n)) (p : Term (d+n)) : Term (d+n) :=
   let f := (D.head D.key).subst s
@@ -137,13 +150,13 @@ end Family
 /-- A selected head shares its owner's parameters, index and constructors. -/
 structure Rule (d : Nat) where
   owner : Family d
-  slot : Key d × Grade
+  slot : Key d × ElimMode
 
 abbrev Rule.key (r : Rule d) := r.slot.1
 /-- Instantiate the elimination scheme at this head. Only the owner
 allocates entries. This projection is never reinserted into the library. -/
 abbrev Rule.scheme (r : Rule d) : Family d :=
-  { r.owner with elim := r.key, scrut := r.slot.2, additional := [] }
+  { r.owner with elim := r.key, primary := r.slot.2, additional := [] }
 
 abbrev Rule.scrut (r : Rule d) := r.scheme.scrut
 def Rule.entry (r : Rule d) := (r.key, r.scheme.eliminatorType)
@@ -151,8 +164,8 @@ def Rule.entry (r : Rule d) := (r.key, r.scheme.eliminatorType)
 namespace Family
 variable (D : Family d)
 
-abbrev rule := Rule.mk D (D.elim,D.scrut)
-def rules := ((D.elim,D.scrut) :: D.additional).map (Rule.mk D)
+abbrev rule := Rule.mk D (D.elim,D.primary)
+def rules := ((D.elim,D.primary) :: D.additional).map (Rule.mk D)
 
 theorem owns {r : Rule d} (h : r ∈ D.rules) : r.owner = D := by
   obtain ⟨_,_,rfl⟩ := List.mem_map.mp h
