@@ -1,0 +1,120 @@
+-- Use after examples/effects/signature.linea and Effects.linea.
+Response : (%0 O : Type) -> (O -> Type) -> Layer O -> Type
+Response O R op = Layer.elimW {1} O (\_ -> Type)
+  Bit Bit (\_ -> Unit) (\o -> R o) op
+
+-- Only Ask/Get/Put are known here. Lift delegates to any outer signature.
+-- The answer takes the current state. Lift resumes with that same state.
+interpret : (%0 O : Type) -> (%0 R : O -> Type) -> Bit ->
+  (%0 X : Type) -> Clause O R X -> Clause (Layer O) (Response O R) (Bit -> X)
+interpret O R env X outer op =
+  Layer.elim O (\o -> %1 (%1 Response O R o -> Bit -> X) -> Bit -> X)
+    (\k s -> k env s)
+    (\k s -> k s s)
+    (\b k s -> Bit.elim (\_ -> X) (k Star Off) (k Star On) b)
+    (\o k s -> outer o (\u -> k u s)) op
+
+handle : (%0 O : Type) -> (%0 R : O -> Type) -> (%0 A : Type) ->
+  Bit -> Bit -> %1 Eff (Layer O) (Response O R) A -> Eff O R (Pair {0} {0} A Bit)
+handle O R A env initial m X outer k =
+  run (Layer O) (Response O R) A m (Bit -> X)
+    (interpret O R env X outer) (\a s -> k (Pair.Mk {0} {0} a s)) initial
+
+-- Check forwarding both on its own and when the client continues.
+delegate : (%0 O : Type) -> (%0 R : O -> Type) ->
+  (%0 o : O) -> (%0 env : Bit) -> (%0 s : Bit) ->
+  (%0 X : Type) -> (%0 h : Clause O R X) -> (%0 k : %1 Pair {0} {0} (R o) Bit -> X) ->
+  Id {0} X (run O R (Pair {0} {0} (R o) Bit)
+    (handle O R (R o) env s (perform (Layer O) (Response O R) (Lift o))) X h k)
+    (h o (\r -> k (Pair.Mk {0} {0} r s)))
+delegate O R o env s X h k = Id.Refl {0}
+
+resumeOuter : (%0 O : Type) -> (%0 R : O -> Type) -> (%0 A : Type) ->
+  (%0 o : O) -> (%0 f : %1 R o -> Eff (Layer O) (Response O R) A) ->
+  (%0 env : Bit) -> (%0 s : Bit) ->
+  (%0 X : Type) -> (%0 h : Clause O R X) -> (%0 k : %1 Pair {0} {0} A Bit -> X) ->
+  Id {0} X (run O R (Pair {0} {0} A Bit)
+    (handle O R A env s (bind (Layer O) (Response O R) (R o) A
+      (perform (Layer O) (Response O R) (Lift o)) f)) X h k)
+    (h o (\r -> run O R (Pair {0} {0} A Bit) (handle O R A env s (f r)) X h k))
+resumeOuter O R A o f env s X h k = Id.Refl {0}
+
+-- Instantiate the outer signature with logging. The two log handlers
+-- share the same client and local state handler.
+Ack : Log -> Type
+Ack op = Unit
+
+Op : Type
+Op = Layer Log
+
+Reply : Op -> Type
+Reply op = Response Log Ack op
+
+readEnv : Eff Op Reply Bit
+readEnv = perform Op Reply Ask
+
+get : Eff Op Reply Bit
+get = perform Op Reply Get
+
+put : %1 Bit -> Eff Op Reply Unit
+put b = perform Op Reply (Put b)
+
+tell : %1 Bit -> Eff Op Reply Unit
+tell b = perform Op Reply (Lift (Record b))
+
+record : (%0 A : Type) -> Clause Log Ack (Trace A)
+record A op k = Log.elim (\_ -> Trace A) (\b -> Emit b (k Star)) op
+
+collect : (%0 A : Type) -> %1 Eff Log Ack A -> Trace A
+collect A m = run Log Ack A m (Trace A) (record A) (\x -> Return x)
+
+ignore : (%0 A : Type) -> Clause Log Ack A
+ignore A op k = Log.elim (\_ -> A) (\b -> Bit.elim (\_ -> A) (k Star) (k Star) b) op
+
+silent : (%0 A : Type) -> %1 Eff Log Ack A -> A
+silent A m = run Log Ack A m A (ignore A) (\x -> x)
+
+thenDo : (%0 A : Type) -> %1 Eff Op Reply Unit -> %1 Eff Op Reply A -> Eff Op Reply A
+thenDo A m n = bind Op Reply Unit A m
+  (\u -> Unit.elim {1} (\_ -> Eff Op Reply A) n u)
+
+-- Keep an arbitrary live H through all six requests.
+client : (%0 H : Type) -> %1 H -> Eff Op Reply H
+client H owner = bind Op Reply Bit H get (\old ->
+  thenDo H (tell old)
+    (bind Op Reply Bit H readEnv (\new ->
+      thenDo H (put new)
+        (bind Op Reply Bit H get (\now ->
+          thenDo H (tell now) (pure Op Reply H owner))))))
+
+-- Test the local clauses separately. Even an interpreter returning the
+-- correct acknowledgement can store the wrong bit.
+readLaw : (%0 env : Bit) -> (%0 s : Bit) ->
+  Id {0} (Pair {0} {0} Bit Bit)
+    (silent (Pair {0} {0} Bit Bit) (handle Log Ack Bit env s readEnv))
+    (Pair.Mk {0} {0} env s)
+readLaw env s = Id.Refl {0}
+
+getLaw : (%0 env : Bit) -> (%0 s : Bit) ->
+  Id {0} (Pair {0} {0} Bit Bit)
+    (silent (Pair {0} {0} Bit Bit) (handle Log Ack Bit env s get))
+    (Pair.Mk {0} {0} s s)
+getLaw env s = Id.Refl {0}
+
+putLaw : (%0 O : Type) -> (%0 R : O -> Type) ->
+  (%0 env : Bit) -> (%0 s : Bit) -> (%0 X : Type) ->
+  (%0 h : Clause O R X) -> (%0 k : %1 Unit -> Bit -> X) -> (%1 b : Bit) ->
+  Id {0} X (interpret O R env X h (Put b) k s) (k Star b)
+putLaw O R env s X h k b = Bit.elim (\v -> Id {0} X
+  (interpret O R env X h (Put v) k s) (k Star v))
+  (Id.Refl {0}) (Id.Refl {0}) b
+
+loggerLaw : (%0 b : Bit) ->
+  Id {0} (Trace Unit) (collect Unit (perform Log Ack (Record b))) (Emit b (Return Star))
+loggerLaw b = Id.Refl {0}
+
+forwardLaw : (%0 b : Bit) ->
+  Id {0} (Trace (Pair {0} {0} Unit Bit))
+    (collect (Pair {0} {0} Unit Bit) (handle Log Ack Unit On Off (tell b)))
+    (Emit b (Return (Pair.Mk {0} {0} Star Off)))
+forwardLaw b = Id.Refl {0}

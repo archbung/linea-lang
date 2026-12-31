@@ -1,0 +1,13 @@
+-- The local handler knows only Ask, Get and Put. Lift carries an outer request.
+data Layer (%0 O : Type) : Type where
+  Ask : Layer O
+  Get : Layer O
+  Put : %1 Bit -> Layer O
+  Lift : %1 O -> Layer O
+
+data Log : Type where
+  Record : %1 Bit -> Log
+
+data Trace (%0 A : Type) : Type where
+  Return : %1 A -> Trace A
+  Emit : %1 Bit -> %1 Trace A -> Trace A

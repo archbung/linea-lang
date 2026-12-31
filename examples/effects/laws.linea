@@ -1,0 +1,12 @@
+-- Append after client.linea. See docs/effects.md for the checking budget.
+exchange : (%0 H : Type) -> (%0 owner : H) ->
+  Id {0} (Trace (Pair {0} {0} H Bit))
+    (collect (Pair {0} {0} H Bit) (handle Log Ack H On Off (client H owner)))
+    (Emit Off (Emit On (Return (Pair.Mk {0} {0} owner On))))
+exchange H owner = Id.Refl {0}
+
+quiet : (%0 H : Type) -> (%0 owner : H) ->
+  Id {0} (Pair {0} {0} H Bit)
+    (silent (Pair {0} {0} H Bit) (handle Log Ack H On Off (client H owner)))
+    (Pair.Mk {0} {0} owner On)
+quiet H owner = Id.Refl {0}

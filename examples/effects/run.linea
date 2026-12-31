@@ -1,0 +1,7 @@
+-- Change the two inputs, then change just the outer handler.
+result : Type
+result = Pair {0} {0} Bit Bit
+
+#run collect result (handle Log Ack Bit On Off (client Bit Off))
+#run collect result (handle Log Ack Bit Off On (client Bit Off))
+#run silent result (handle Log Ack Bit On Off (client Bit Off))
