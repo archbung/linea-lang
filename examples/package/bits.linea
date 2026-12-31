@@ -1,0 +1,10 @@
+-- Exclusive or alone cannot detect swapped arguments.
+choose : %1 Bit -> %1 Bit -> Bit
+choose b x = case b of
+  Off -> x
+  On -> Bit.elim (\_ -> Bit) On Off x
+
+keep : %1 Bit -> %1 Bit -> Bit
+keep b x = case b of
+  Off -> x
+  On -> x

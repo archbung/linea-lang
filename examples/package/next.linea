@@ -1,0 +1,5 @@
+next : %1 Nat -> Nat
+next x = Succ x
+
+answer : Nat
+answer = next Zero

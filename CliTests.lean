@@ -269,6 +269,8 @@ def main : IO Unit := do
      "Pair{0}{0}.Mk Bit Bit On Off\nOn\nOff\n") "" "surface"
   modules
   consoleTests
+  let packages ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_package.py"] }
+  unless (← packages.wait) = 0 do throw (IO.userError "standalone process tests failed")
   surfaceFailures
   diagnosticPair "f : Nat\nf = Succ On" "f : Nat\nf = Succ Zero" fun path =>
     s!"{path}:2:10: error[type] expected Nat, found Bit\n  | f = Succ On\n  |          ^^\n" ++
