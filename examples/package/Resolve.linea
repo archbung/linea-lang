@@ -1,0 +1,18 @@
+module Compiler.Resolve where
+  import Prelude.Foundation as B
+  import Compiler.Scope as S
+  import Compiler.Lookup as L
+  import Compiler.Events as E
+
+  -- The tail of the event stream becomes a function of the next scope.
+  -- A Leave passes the previous scope to that function.
+  resolve : E.Events -> E.Answers
+  resolve events =
+    E.Events.elimW (\_ -> S.Scope -> E.Answers)
+      (\scope -> S.Scope.elimW (\_ -> E.Answers) E.Complete
+        (\_ _ _ _ _ -> E.Invalid) scope)
+      (\key ident _ next scope -> next (S.Bound key B.Off ident scope))
+      (\key site _ next scope -> E.Answer (L.lookup scope key site) (next scope))
+      (\_ next scope -> S.Scope.elimW (\_ -> (S.Scope -> E.Answers) -> E.Answers)
+        (\_ -> E.Invalid) (\_ _ _ outer _ resume -> resume outer) scope next)
+      events S.End

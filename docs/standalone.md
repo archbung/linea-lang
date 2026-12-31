@@ -141,9 +141,64 @@ and module alias resolution fall outside the comparison. The parser is
 shared. Agreement on these cases leaves general resolution correctness
 open.
 
+## Construct scopes in Linea
+
+The [event worker](../examples/package/Resolve.linea) starts with an
+empty scope. Give it a single traversal of the same shadowing example.
+
+```sh
+python3 -I -B scripts/package.py --events examples/package/Resolve.linea -o "$out/resolve"
+"$out/resolve" enter 0 0 enter 0 1 use 0 2 leave use 0 3 leave
+"$out/resolve" enter 0 0 enter 0 1 use 0 2 use 0 3 leave leave
+```
+
+Expect `Uses 1 2 Uses 0 3 Complete` on the first run. Moving the first
+`leave` past the second use gives `Uses 1 2 Uses 1 3 Complete`.
+Both declarations have key 0. The second use can see declaration 1
+only while the inner lambda is open.
+
+The launcher encodes up to 16 [events](../examples/package/Events.linea).
+Every numeric field is one ASCII digit from 0 through 7.
+
+| Event | Action in Linea |
+| --- | --- |
+| `enter KEY ID` | Push a term binding on the current scope. |
+| `use KEY SITE` | Run [lookup](../examples/package/Lookup.linea) and record the result in order. |
+| `leave` | Restore the outer scope or stop with `Invalid` on an empty scope. |
+
+A fold over the events builds a function from the current scope to
+the remaining answers. At the end, an empty scope gives `Complete`.
+Unclosed bindings give `Invalid`. An invalid stream can have earlier
+answers, for example `enter 0 0 use 0 1` gives `Uses 0 1 Invalid`.
+Accept a comparison only with a final `Complete`. Both markers are
+ordinary Linea results with exit status 0. Malformed event syntax
+fails at the launcher. Even well-formed inputs can exhaust fuel.
+Four copies of `enter 7 7`, four of `use 7 7` and four leaves reach
+that limit on this evaluator.
+
+To compare both workers with the frontend, use the earlier lookup
+binary and test adapter. Omit the source path to run the full suite.
+
+```sh
+python3 -I -B scripts/test_lexical.py --events "$out/resolve" "$out/lookup" examples/package/shadow.linea
+```
+
+The host still parses the source and numbers spellings and positions.
+It emits an enter and leave around each named lambda body. Anonymous
+binders advance the position without emitting either event. Only the
+older lookup comparison sends visible rows. The event stream comes
+from a separate traversal of the same syntax. The tests check every
+stream and compare all answers in a file with the same checked Core
+indices or located miss. Production resolution is unchanged.
+
+`--events` selects `resolve : Events -> Answers`. The build record
+includes `Scope.linea`, `Lookup.linea` and `Events.linea` from the
+checkout. A mutation that resumes with the inner scope on exit
+type-checks but fails the builder’s shadowing sample.
+
 ## What can fail?
 
-Without `--lookup`, a surface file contains signed definitions against the ordinary prelude.
+Without either worker flag, a surface file contains signed definitions against the ordinary prelude.
 Use a named definition and put the call in its body. Module files,
 new data declarations and `#run` requests are outside this input format.
 The checked entry type must have exactly the Core shape of `Nat` or
@@ -153,8 +208,8 @@ returns a nonzero status and publishes no executable.
 
 The [launcher](../Linea/Deploy/Runtime.lean) accepts no arguments
 for Nat, exactly two case-sensitive words (`Off` or `On`) for a Bit
-function, or the bounded lookup form above. For example, `"$out/keep" On` fails with status 2.
-On success it prints one bit, numeral or lookup answer and exits with status 0.
+function, or one of the worker forms above. For example, `"$out/keep" On` fails with status 2.
+On success it prints one bit, numeral, lookup answer or event result and exits with status 0.
 Handled failures write a diagnostic to stderr and leave stdout empty.
 
 | Status | Meaning |
@@ -174,7 +229,7 @@ Handled failures write a diagnostic to stderr and leave stdout empty.
    the same object. The verifier rereads the snapshot and compares the
    linked data structurally with the checked table, slots and erasure.
    It parses the printed Core record back and compares term and type.
-3. For every Bit or Nat input and four sample lookup calls, the verifier
+3. For every Bit or Nat input and four sample calls per worker, the verifier
    rechecks the application in Core with a limit of 512
    and compares its erasure to the call assembled by the launcher.
    It computes the answer separately by [source evaluation](../Linea/Core/Evaluate.lean).
@@ -184,7 +239,7 @@ Handled failures write a diagnostic to stderr and leave stdout empty.
 4. Each launch constructs a fresh call and invokes
    [Runtime.run](../Linea/Core/Observe.lean) with an empty store and the
    [strict strategy](runtime.md). It decodes only exact constructor
-   tags, complete grade-one numerals and fully applied lookup results.
+   tags, complete grade-one numerals and fully applied lookup and event results.
 
 [Lean tests](../CoreTests/Deploy.lean) change the code, slots and table
 and exercise malformed results and exhaustion. [Process tests](../scripts/test_package.py)

@@ -55,6 +55,11 @@ def fromFile (lib : Source) (args : List String) (bytes : ByteArray) :
     | _ => throw (message "expected surface FILE NAME or core FILE")
   return ⟨lib.env,← (classify lib.env checked.type).mapError message,checked⟩
 
+private def lookupTags (env : Environment d) : Except String (Lookup d) := do
+  return ⟨← slot env "Nat.Zero", ← slot env "Nat.Succ",
+    ← slot env "Bit.Off", ← slot env "Bit.On", ← slot env "Scope.End",
+    ← slot env "Scope.Bound", ← slot env "Result.Missing", ← slot env "Result.Uses"⟩
+
 private def lookupEntry (env : Environment d) (type : Term d) : Except String (Entry d) := do
   let scope := Term.var (← slot env "Scope")
   let nat := Term.var (← slot env "Nat")
@@ -62,22 +67,34 @@ private def lookupEntry (env : Environment d) (type : Term d) : Except String (E
   let expected := Term.pi .many scope (.pi .many nat.weaken
     (.pi .many nat.weaken.weaken result.weaken.weaken.weaken))
   unless type == expected do throw "expected lookup : Scope -> Nat -> Nat -> Result"
-  return .lookup ⟨← slot env "Nat.Zero", ← slot env "Nat.Succ",
-    ← slot env "Bit.Off", ← slot env "Bit.On", ← slot env "Scope.End",
-    ← slot env "Scope.Bound", ← slot env "Result.Missing", ← slot env "Result.Uses"⟩
+  return .lookup (← lookupTags env)
+
+private def eventsEntry (env : Environment d) (type : Term d) : Except String (Entry d) := do
+  let events := Term.var (← slot env "Events")
+  let answers := Term.var (← slot env "Answers")
+  unless type == .pi .many events answers.weaken do
+    throw "expected resolve : Events -> Answers"
+  return .events ⟨← lookupTags env, ← slot env "Events.Done", ← slot env "Events.Enter",
+    ← slot env "Events.Use", ← slot env "Events.Leave", ← slot env "Answers.Complete",
+    ← slot env "Answers.Invalid", ← slot env "Answers.Answer"⟩
 
 /-- Check imports before opening the closed modules. Keep the ordinary
 prelude and launcher independent of the worker's data declarations. -/
-private def worker (lib : Source) (schema input : ByteArray) :
+private def worker (lib : Source) (deps : List Modules.Input) (input : ByteArray)
+    (extra : List String) (name : String)
+    (classifyEntry : {n : Nat} → Environment n → Term n → Except String (Entry n)) :
     Except ByteArray ((d : Nat) × Selection d) := do
-  let inputs := Linea.Library.sources ++ [⟨"Scope.linea",schema⟩,⟨"input",input⟩]
+  let inputs := Linea.Library.sources ++ deps ++ [⟨"input",input⟩]
   let (_,s) ← (Modules.bootstrap inputs).mapError fun e =>
     e.error.render e.input.path e.input.bytes
-  unless s.families == lib.families ++ ["Scope","Result"] do
-    throw (message "unexpected lookup declarations")
-  let some c := s.definitions.lookup "lookup" | throw (message "missing lookup definition")
-  let entry ← (lookupEntry s.env c.type).mapError message
+  unless s.families == lib.families ++ ["Scope","Result"] ++ extra do
+    throw (message s!"unexpected {name} declarations")
+  let some c := s.definitions.lookup name | throw (message s!"missing {name} definition")
+  let entry ← (classifyEntry s.env c.type).mapError message
   return ⟨s.size,s.env,entry,c⟩
+
+private def dependency (name : String) : IO Modules.Input := do
+  return ⟨name,← IO.FS.readBinFile name⟩
 
 def load (args : List String) : IO (Except ByteArray ((d : Nat) × Selection d)) := do
   let some path := (args[1]? : Option String)
@@ -85,7 +102,10 @@ def load (args : List String) : IO (Except ByteArray ((d : Nat) × Selection d))
   let .ok lib := Linea.Library.preludeFile | return .error (message "failed to check the prelude")
   let bytes ← IO.FS.readBinFile path
   if let ["lookup",_] := args then
-    return worker lib (← IO.FS.readBinFile "Scope.linea") bytes
+    return worker lib [← dependency "Scope.linea"] bytes [] "lookup" lookupEntry
+  if let ["events",_] := args then
+    return worker lib [← dependency "Scope.linea", ← dependency "Lookup.linea",
+      ← dependency "Events.linea"] bytes ["Events","Answers"] "resolve" eventsEntry
   return (fromFile lib args bytes).map fun s => ⟨lib.size,s⟩
 
 def report (msg : ByteArray) : IO UInt32 := do
@@ -109,6 +129,9 @@ private def validateCall (s : Selection d) (v : Image d) (args : List String)
   let some result := Checker.evaluate 4096 c.valid
     | throw "inconclusive: source evaluation fuel exhausted"
   match s.entry with
+  | .events tags =>
+    let some answer := tags.decode result.value | throw "unexpected event result"
+    return answer
   | .lookup tags =>
     let some answer := tags.decode result.value | throw "unexpected lookup result"
     return answer
@@ -131,24 +154,34 @@ private def lookupSamples : List (List String × String × String) :=
    (["2","7","2","term","5","2","term","4"], "(Bound two Off five (Bound two Off four End)) two seven",
     "Uses 5 7")]
 
-private def validateWorker (s : Selection d) (v : Image d) :
+private def eventSamples : List (List String × String × String) :=
+  [([], "Done", "Complete"),
+   (["use","2","7"], "(Use two seven Done)", "Missing 7 Complete"),
+   (["leave"], "(Leave Done)", "Invalid"),
+   (["enter","2","4","enter","2","5","use","2","6","leave","use","2","7","leave"],
+    "(Enter two four (Enter two five (Use two six (Leave (Use two seven (Leave Done))))))",
+    "Uses 5 6 Uses 4 7 Complete")]
+
+private def validateWorker (s : Selection d) (v : Image d) (name result : String)
+    (samples : List (List String × String × String)) :
     Except String (List (List String × String)) := do
-  let src : Source := ⟨d,s.env,s.checked.valid.admitted,[],[("lookup",s.checked)],[]⟩
+  let src : Source := ⟨d,s.env,s.checked.valid.admitted,[],[(name,s.checked)],[]⟩
   let fixtures := "two : Nat\ntwo = Succ (Succ Zero)\nthree : Nat\nthree = Succ two\n" ++
     "four : Nat\nfour = Succ three\nfive : Nat\nfive = Succ four\n" ++
     "six : Nat\nsix = Succ five\nseven : Nat\nseven = Succ six\n"
-  lookupSamples.mapM fun (args,expr,want) => do
-    let input := fixtures ++ "answer : Result\nanswer = lookup " ++ expr ++ "\n"
-    let defs ← (src.checkBytes input.toUTF8).mapError fun _ => "invalid lookup control"
-    let some c := defs.lookup "answer" | throw "missing lookup control"
+  samples.mapM fun (args,expr,want) => do
+    let input := fixtures ++ s!"answer : {result}\nanswer = {name} " ++ expr ++ "\n"
+    let defs ← (src.checkBytes input.toUTF8).mapError fun _ => s!"invalid {name} control"
+    let some c := defs.lookup "answer" | throw s!"missing {name} control"
     let got ← validateCall s v args c.term c.type
-    unless got == want do throw s!"lookup {args} returned {got}, expected {want}"
+    unless got == want do throw s!"{name} {args} returned {got}, expected {want}"
     return (args,got)
 
 def validate (s : Selection d) (v : Image d) : Except String (List (List String × String)) := do
   unless matchesImage s v do throw "emitted image differs from checked entry"
   match s.entry with
-  | .lookup .. => validateWorker s v
+  | .lookup .. => validateWorker s v "lookup" "Result" lookupSamples
+  | .events .. => validateWorker s v "resolve" "Answers" eventSamples
   | .nat .. => return [([],← validateCall s v [] s.checked.term s.checked.type)]
   | .bits .. =>
     let mut answers := []

@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DRIVER = [sys.executable, "-I", "-B", ROOT / "scripts/package.py"]
 BITS = ROOT / "examples/package/bits.linea"
 LOOKUP = ROOT / "examples/package/Lookup.linea"
+RESOLVE = LOOKUP.with_name("Resolve.linea")
 CASES = list(itertools.product(("Off", "On"), repeat=2))
 
 
@@ -38,7 +39,11 @@ def build(directory, name, source, *entry):
                    cwd=directory, check=True, timeout=120)
     assert (record / "input").read_bytes() == source.read_bytes()
     assert (record / "Payload.lean.txt").read_text().startswith("import Linea.Deploy.Runtime\n")
-    if "--lookup" in entry:
+    if "--events" in entry:
+        for dep in ("Scope.linea", "Lookup.linea", "Events.linea"):
+            assert (record / dep).read_bytes() == LOOKUP.with_name(dep).read_bytes()
+        assert "Events.elimW" in (record / "entry.core").read_text()
+    elif "--lookup" in entry:
         assert (record / "Scope.linea").read_bytes() == LOOKUP.with_name("Scope.linea").read_bytes()
         assert "Scope.elimW" in (record / "entry.core").read_text()
     else:
@@ -94,6 +99,30 @@ def check_lookup(clean):
     print(f"lookup passed {len(cases)} comparisons, {len(bad)} rejections and the key-zero mutation")
 
 
+def check_events(clean):
+    worker = clean / "resolve"
+    cases = [
+        ("", "Complete"),
+        ("leave", "Invalid"),
+        ("enter 0 0", "Invalid"),
+        ("enter 0 0 use 0 1", "Uses 0 1 Invalid"),
+        ("leave enter 0 0", "Invalid"),
+        ("enter 0 0 use 0 1 leave use 0 2", "Uses 0 1 Missing 2 Complete"),
+        ("enter 1 3 enter 2 4 use 1 5 leave use 2 6 leave", "Uses 3 5 Missing 6 Complete"),
+        ("enter 7 7 use 7 7 leave", "Uses 7 7 Complete"),
+        ("enter 0 0 leave " * 8, "Complete"),
+    ]
+    for stream, expected in cases:
+        expect([worker, *stream.split()], 0, (expected + "\n").encode(), b"", cwd=clean, env={})
+    bad = ["enter", "enter 0", "use", "use 2", "use 0 0 0", "exit", "Leave", "enter 0 0 " * 17,
+           "enter 8 1", "enter 1 +0", "use ０ 0", "use 0 01", "leave use 0 8"]
+    for stream in bad:
+        expect([worker, *stream.split()], 2, b"",
+               b"expected up to 16 events (enter KEY ID, use KEY SITE, leave), digits 0 to 7\n",
+               cwd=clean, env={})
+    print(f"scope events passed {len(cases)} direct cases and {len(bad)} syntax rejections")
+
+
 def test(clean):
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
@@ -102,6 +131,9 @@ def test(clean):
         shutil.copy2(build(directory, "one", ROOT / "examples/package/next.linea", "answer"), clean)
         shutil.copy2(build(directory, "three", ROOT / "examples/add.core"), clean)
         shutil.copy2(build(directory, "lookup", LOOKUP, "--lookup"), clean)
+        shutil.copy2(build(directory, "resolve", RESOLVE, "--events"), clean)
+        stale = RESOLVE.read_text().replace("resume outer", "resume scope")
+        reject(directory, stale, ["--events"], b"returned Uses 5 6 Uses 5 7 Invalid")
         source = LOOKUP.read_text()
         reject(directory, source.replace("S.Uses ident site", "S.Uses site ident"),
                ["--lookup"], b"returned Uses 7 4, expected Uses 4 7")
@@ -126,7 +158,9 @@ def test(clean):
 
     # Both the packaging scratch space and the records are gone.
     check_lookup(clean)
-    subprocess.run([sys.executable, "-I", "-B", ROOT / "scripts/test_lexical.py", clean / "lookup"],
+    check_events(clean)
+    subprocess.run([sys.executable, "-I", "-B", ROOT / "scripts/test_lexical.py",
+                    "--events", clean / "resolve", clean / "lookup"],
                    cwd=clean, check=True, timeout=180)
     for name, table in [("choose", ["Off", "On", "On", "Off"]),
                         ("keep", ["Off", "On", "Off", "On"])]:
