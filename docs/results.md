@@ -255,6 +255,21 @@ two log traces and a silent run, and distinguish a false logger
 from a lost update. They also exercise wrong replies and linear
 misuse. The [console](console.md) separately handles external actions.
 
+### What does the IO interpreter require?
+
+**Linea proofs.** For any small carrier R and reusable roll consuming
+one Step R, [finishLaw, readLaw and writeLaw](../IO.linea) identify
+the rolled step for pure and for a read or write followed by a bind.
+Given `ObserveRoll`, an equality for every step, `observeReturn`,
+`observeRead` and `observeWrite` recover the step with its original
+payload and the interpreted continuation on the actual reply.
+These equations give no inhabitant of `ObserveRoll`, general progress
+theorem, outside authority or guarantee against host replay.
+
+**Tests.** [The two-byte client](effects.md#interpret-two-reads-and-two-writes)
+uses a script. A well-typed mutation writes in input order and still
+returns Success. The ordered history distinguishes it.
+
 ### Which console traces are possible?
 
 For the [console runner](console.md), consider a checked closed start

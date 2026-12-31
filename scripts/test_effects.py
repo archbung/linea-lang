@@ -80,3 +80,43 @@ lost = change(CLIENT, "(k Star On) b", "(k Star Off) b")
 check(lost[:lost.index("putLaw :")] + RUN,
       [trace("Off", "Off", "Off"), trace("On", "Off", "Off"), pair("Off")])
 check(lost, diagnostic="conflicting evidence")
+
+# The script is a model for the Eff algebra, with no access to host I/O.
+IO_EXAMPLES = Path("examples/resumptions")
+console = Path("Console.linea").read_text()
+types = console[console.index("data Duo "):console.index("data Call ")]
+io_client = "".join((types, (IO_EXAMPLES / "operations.linea").read_text(),
+                     (IO_EXAMPLES / "trace.linea").read_text(), LIBRARY,
+                     Path("IO.linea").read_text(), (IO_EXAMPLES / "reverse.linea").read_text(),
+                     (IO_EXAMPLES / "script.linea").read_text()))
+
+
+def history(reads, writes, outcome):
+    result = f"Halt {outcome}"
+    for byte in reversed(writes):
+        ends = {"A": "Off On", "B": "On Off"}[byte]
+        result = f"Sent (B (N (D Off On) (D Off Off)) (N (D Off Off) (D {ends}))) ({result})"
+    for _ in range(reads):
+        result = f"Asked ({result})"
+    return result
+
+
+def histories(two):
+    return [
+        history(2, two, "Success"), history(2, two[::-1], "Success"),
+        history(1, "", "Ended"), history(2, "", "Ended"),
+        history(1, "", "ReadFailed"), history(2, "", "ReadFailed"),
+        history(2, two[0], "Uncertain"), history(2, two[0], "WriteFailed"),
+        history(2, two, "Uncertain"), history(2, two, "WriteFailed"),
+    ]
+
+
+check(io_client, histories("BA"), proofs=[
+    "finishLaw", "readLaw", "writeLaw", "observeReturn", "observeRead", "observeWrite",
+])
+check(change(io_client, "sendBoth a b) reply", "sendBoth b a) reply"), histories("AB"))
+check(change(io_client, "roll (Write b k)", r"roll (Write b (\r -> k Unknown))"),
+      diagnostic="linear binder 'r' is unused")
+check(change(io_client, r"law (Read (\a -> interpretIO R roll (f a)))",
+             r"law (Read (\a -> interpretIO R roll (f End)))"),
+      diagnostic="error[type]")

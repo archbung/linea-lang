@@ -1,0 +1,30 @@
+-- Two read replies and two acknowledgements. Any extra request is visible
+-- in History and receives Failed or Unknown.
+Script : Type
+Script = Answer -> Answer -> Ack -> Ack -> History
+
+record : %1 Step Script -> Script
+record step = Step.elim Script (\_ -> Script)
+  (\o a b x y -> Halt o)
+  (\k a b x y -> Asked (k a b Failed x y))
+  (\byte k a b x y -> Sent byte (k x a b y Unknown)) step
+
+byteA : Byte
+byteA = B (N (D Off On) (D Off Off)) (N (D Off Off) (D Off On))
+
+byteB : Byte
+byteB = B (N (D Off On) (D Off Off)) (N (D Off Off) (D On Off))
+
+test : Script
+test = interpretIO Script record reverseTwo
+
+#run test (Got byteA) (Got byteB) Ok Ok
+#run test (Got byteB) (Got byteA) Ok Ok
+#run test End (Got byteA) Ok Ok
+#run test (Got byteA) End Ok Ok
+#run test Failed (Got byteA) Ok Ok
+#run test (Got byteA) Failed Ok Ok
+#run test (Got byteA) (Got byteB) Unknown Ok
+#run test (Got byteA) (Got byteB) Refused Ok
+#run test (Got byteA) (Got byteB) Ok Unknown
+#run test (Got byteA) (Got byteB) Ok Refused

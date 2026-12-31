@@ -1,0 +1,26 @@
+-- An unknown result stops the client. The second write is only on Ok.
+finish : %1 Outcome -> IO Outcome
+finish o = pure ConsoleOp Reply Outcome o
+
+report : %1 Ack -> IO Outcome
+report ack = finish (Ack.elim (\_ -> Outcome) Success WriteFailed Uncertain ack)
+
+send : %1 Byte -> %1 (%1 Ack -> IO Outcome) -> IO Outcome
+send b k = bind ConsoleOp Reply Ack Outcome (write b) k
+
+sendBoth : Byte -> %1 Byte -> IO Outcome
+sendBoth a b = send b (\ack ->
+  Ack.elim {1} (\_ -> IO Outcome)
+    (send a report) (finish WriteFailed) (finish Uncertain) ack)
+
+second : Byte -> %1 Answer -> IO Outcome
+second a reply = Answer.elim {1} (\_ -> IO Outcome)
+  (finish Ended) (finish ReadFailed) (\b -> sendBoth a b) reply
+
+first : %1 Answer -> IO Outcome
+first reply = Answer.elim {1} (\_ -> IO Outcome)
+  (finish Ended) (finish ReadFailed)
+  (\a -> bind ConsoleOp Reply Answer Outcome read (second a)) reply
+
+reverseTwo : IO Outcome
+reverseTwo = bind ConsoleOp Reply Answer Outcome read first

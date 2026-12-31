@@ -134,7 +134,39 @@ the library and both runnable examples. The longer proofs reach
 that limit at `exchange`, so [the test](../CliTests.lean) loads them
 at 512 without changing the CLI default.
 
-All requests here are ordinary Linea values. To read or write real
-bytes use the [console protocol](console.md). Its driver needs a
-state after each reply. This library supplies no general conversion
-from a suspended computation to that state.
+## Interpret two reads and two writes
+
+[IO.linea](../IO.linea) specializes Eff to two
+[requests](../examples/resumptions/operations.linea). Input returns
+Answer. Output carries a Byte and returns Ack. The
+[client](../examples/resumptions/reverse.linea) reads two bytes
+and writes them in reverse order, stopping on any unsuccessful reply.
+Run these commands from the root after building surface.
+
+```sh
+sed -n '/^data Duo /,/^data Call /{ /^data Call /!p; }' Console.linea > .lake/build/reverse.linea
+cat examples/resumptions/operations.linea examples/resumptions/trace.linea \
+  Effects.linea IO.linea examples/resumptions/reverse.linea \
+  examples/resumptions/script.linea >> .lake/build/reverse.linea
+.lake/build/bin/surface --universes --prelude .lake/build/reverse.linea
+```
+
+The [script](../examples/resumptions/script.linea) supplies two
+answers and two acknowledgements. Additional requests appear in the
+trace and receive Failed or Unknown. The first two runs produce
+two Asked nodes, two Sent nodes and Halt Success. Input AB gives BA
+and input BA gives AB. EOF or failure on either read gives no Sent.
+An unknown acknowledgement gives Halt Uncertain with one or two
+attempts depending on which write received it.
+
+The carrier R of `interpretIO` must be small. It takes a reusable
+function `roll : %1 Step R -> R`. Each call passes exactly one step,
+including the actual linear callback. For a native resumption the
+consumer also needs `observe : %1 R -> Step R`. The
+[conditional equations](results.md#what-does-the-io-interpreter-require)
+assume that observing a rolled step gives that step back.
+
+The test carrier maps replies to a history. It supplies no native
+observation. Live execution of arbitrary Eff entries still requires
+the native Core resumption, a checked entry and the link to the
+provider. For live bytes today use the [console protocol](console.md).
