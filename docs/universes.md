@@ -43,7 +43,7 @@ at each call cannot repair this declaration. Restore the maximum to fix it.
   or runtime argument. There is no quantification over levels inside a type.
 - `Type` abbreviates `Type 0`. Write `Type u`, `Type (suc u)` and
   `Type (max u v)`. A universe at level u belongs to its successor.
-  Equalities hold for all natural assignments. For example, `max u 0`
+  An unconditional equality holds for every natural assignment. For example, `max u 0`
   equals `u`. A type in `Type u` cannot be used directly as a type in
   `Type (suc u)`.
 - Pass one braced expression per parameter, in order. The tuple matters.
@@ -78,6 +78,13 @@ vectors together. The two uses of `identity` in `both` can share a
 definition when their levels coincide. Each linear input is still spent
 once. The final three results are `Nat`, a singleton vector containing
 `Bit`, and `On`.
+
+The same client uses `repack` to change just the second field of a pair.
+Its input and output levels are `max u v` and `max u r`. In a layout
+where `v` already equals `max u v`, the checker can use `v` for that
+first maximum. Other layouts still need their own justification. Try
+changing `{max u r}` in the eliminator to `{u}`. The scheme must also
+work when `r` exceeds `u`, so the checker rejects the change.
 
 The second command checks [a standalone producer](../examples/successor.linea).
 The package hides its seed type and supplies a reusable step and close

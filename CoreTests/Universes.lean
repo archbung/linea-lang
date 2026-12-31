@@ -21,8 +21,47 @@ def rejects (text : String) (category : Category) (line : Nat) :=
 
 #guard answers (UniverseLibrary.checkBytes libraryClient.toUTF8) ==
   ["On","Pair{0}{0}.Mk Bit Bit On Off","Pair{0}{1}.Mk Bit Type On Bit",
-   "Pair{0}{0}.Mk Bit Bit Off On","Pair{1}{0}.Mk Type Bit Bit On","Nat",
+   "Pair{0}{0}.Mk Bit Bit Off On","Pair{1}{0}.Mk Type Bit Bit On",
+   "Pair{0}{0}.Mk Bit Bit On Off","Pair{0}{0}.Mk Bit Bit On Off",
+   "Pair{1}{1}.Mk Type Parcel Nat (Hide Bit On)","Nat",
    "Vec{1}.Cons Type Zero Bit (Vec{1}.Nil Type)","On"]
+
+-- A helper returning the eliminator result and a separate pair builder.
+#guard answers (UniverseLibrary.checkBytes "split {u v w : Level} : (%0 A : Type u) -> (%0 S : Type v) -> (%0 R : Type w) ->
+  %w (%1 A -> %1 S -> R) -> %1 Pair {u} {v} A S -> R
+split A S R k p = Pair.elim {u} {v} {w} A S (\\_ -> R) (\\a t -> k a t) p
+
+assemble {u v r : Level} : (%0 A : Type u) -> (%0 S : Type v) -> (%0 T : Type r) ->
+  %w (%1 S -> T) -> %1 A -> %1 S -> Pair {u} {r} A T
+assemble A S T seal a t = pair {u} {r} A T a (seal t)
+
+repack {u v r : Level} : (%0 A : Type u) -> (%0 S : Type v) -> (%0 T : Type r) ->
+  %w (%1 S -> T) -> %1 Pair {u} {v} A S -> Pair {u} {r} A T
+repack A S T seal p = split {u} {v} {max u r} A S (Pair {u} {r} A T)
+  (assemble {u} {v} {r} A S T seal) p
+#run repack {0} {0} {0} Bit Bit Bit (identity {0} Bit) (pair {0} {0} Bit Bit Off On)".toUTF8) ==
+  ["Pair{0}{0}.Mk Bit Bit Off On"]
+
+namespace Paths
+open Core.Scheme
+private def u : Core.Level 3 := .var 0
+private def v : Core.Level 3 := .var 1
+private def r : Core.Level 3 := .var 2
+
+#guard Equalities.equal [(v,r),(u,v)] u r
+#guard Equalities.equal [(v,u.max v)] (u.max v) v
+#guard !Equalities.equal [] (u.max v) v
+#guard !Equalities.equal [(v,r)] (u.max v) v
+#guard !Equalities.equal [(v,r)] (.succ v) r
+
+-- The bad leaf claims Type : Type. Only the first path to it is impossible.
+private def good : Plan 3 := .leaf ⟨0,fun _ => .zero,[],[]⟩
+private def bad : Plan 3 := .leaf ⟨0,fun _ => .zero,[],[⟨.univ 0,.univ 0⟩]⟩
+private def split : Plan 3 := .branch (u.max v) (u.max r) good bad
+#guard (Plan.branch v r split good).check 8 []
+#guard !(Plan.branch v r good split).check 8 []
+#guard !(Plan.branch v r bad good).check 8 []
+end Paths
 
 -- The two calls to identity in both share an entry exactly on the diagonal.
 def count (x y : Nat) : Nat := Id.run do
