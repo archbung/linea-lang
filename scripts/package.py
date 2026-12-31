@@ -1,6 +1,5 @@
 """Build a single native program with the pinned Linea runtime."""
 import argparse
-import itertools
 import os
 from pathlib import Path
 import shutil
@@ -54,20 +53,18 @@ def compile_image(tmp, request):
 
 def validate(tmp, request):
     answers = subprocess.check_output([tmp / "Verify", *request], cwd=tmp).splitlines()
-    if len(answers) == 1:
-        inputs = [()]
-    elif len(answers) == 4:
-        inputs = list(itertools.product(("Off", "On"), repeat=2))
-    else:
+    if len(answers) not in (1, 4) or (request[0] == "lookup" and len(answers) != 4):
         raise ValueError("unexpected number of checked results")
-    for args, expected in zip(inputs, answers):
+    for line in answers:
+        words, expected = line.split(b"\t")
+        args = words.decode("ascii").split()
         run = subprocess.run([tmp / "Launch", *args], cwd=tmp, env={},
                              capture_output=True, check=True)
         if run.stdout != expected + b"\n" or run.stderr:
             raise ValueError(f"standalone output disagrees for {args}")
 
 
-def package(source, entry, output, record=None):
+def package(source, entry, output, record=None, *, lookup=False):
     if output.exists() or output.is_symlink():
         raise ValueError(f"output already exists: {output}")
     if record is not None and record.resolve() == output.resolve():
@@ -77,12 +74,18 @@ def package(source, entry, output, record=None):
     with tempfile.TemporaryDirectory(dir=ROOT / ".lake") as scratch:
         tmp = Path(scratch)
         (tmp / "input").write_bytes(source.read_bytes())
-        request = ["core", "input"] if entry is None else ["surface", "input", entry]
+        files = ["input", "entry.core", "Payload.lean"]
+        if lookup:
+            shutil.copyfile(ROOT / "examples/package/Scope.linea", tmp / "Scope.linea")
+            files.append("Scope.linea")
+            request = ["lookup", "input"]
+        else:
+            request = ["core", "input"] if entry is None else ["surface", "input", entry]
         compile_image(tmp, request)
         validate(tmp, request)
         if record is not None:
             record.mkdir()
-            for name in ("input", "entry.core", "Payload.lean"):
+            for name in files:
                 shutil.copyfile(tmp / name, record / (name + ".txt" if name == "Payload.lean" else name))
         # Publish only after validation. Never replace a file created concurrently.
         with tempfile.TemporaryDirectory(dir=output.parent) as staging:
@@ -95,12 +98,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("entry", nargs="?", help="surface definition (omit for explicit Core)")
+    parser.add_argument("--lookup", action="store_true",
+                        help="package the lookup definition in a closed worker module")
     parser.add_argument("-o", "--output", type=Path, required=True)
     parser.add_argument("--record", type=Path, help="new directory for source and checked data")
     options = parser.parse_args()
+    if options.lookup and options.entry is not None:
+        parser.error("--lookup selects lookup and takes no entry name")
     try:
         build_tools()
-        package(options.source, options.entry, options.output, options.record)
+        package(options.source, options.entry, options.output, options.record, lookup=options.lookup)
     except subprocess.CalledProcessError as error:
         print(f"packaging failed (status {error.returncode})", file=sys.stderr)
         return 1

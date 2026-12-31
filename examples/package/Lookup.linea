@@ -1,0 +1,20 @@
+module Compiler.Lookup where
+  import Prelude.Foundation as B
+  import Prelude.Nat as N
+  import Compiler.Scope as S
+
+  same : N.Nat -> N.Nat -> B.Bit
+  same n =
+    N.Nat.elimW (\_ -> N.Nat -> B.Bit)
+      (\m -> N.Nat.elimW (\_ -> B.Bit) B.On (\_ _ -> B.Off) m)
+      (\_ rec m -> N.Nat.elimW (\_ -> B.Bit) B.Off (\k _ -> rec k) m) n
+
+  -- The first visible term binding wins. A type with the same key
+  -- and any earlier term with a different key leave the tail answer intact.
+  lookup : S.Scope -> N.Nat -> N.Nat -> S.Result
+  lookup scope query site =
+    S.Scope.elimW (\_ -> S.Result) (S.Missing site)
+      (\key isType ident _ rest ->
+        B.Bit.elim (\_ -> S.Result)
+          (B.Bit.elim (\_ -> S.Result) rest (S.Uses ident site) (same key query))
+          rest isType) scope

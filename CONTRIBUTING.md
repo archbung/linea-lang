@@ -121,7 +121,7 @@ payloads would preserve key order and fail this test.
 ### Standalone programs
 
 `lake exe cliTests` runs [the packaging tests](scripts/test_package.py).
-They build four native programs with the pinned toolchain and Python 3,
+They build native programs including a lookup worker with the pinned toolchain and Python 3,
 inspect dependencies with `otool` on macOS or `readelf` on Linux and run
 copies in an empty environment. See [standalone programs](docs/standalone.md)
 to inspect the build record and replay a single case.

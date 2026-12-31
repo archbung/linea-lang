@@ -54,6 +54,9 @@ private def family (f : Family d) : String :=
 
 private def entry : Entry d → String
   | .bits a b => s!"(.bits {slot a} {slot b})"
+  | .lookup t =>
+    let tags := [t.zero,t.succ,t.off,t.on,t.empty,t.bound,t.missing,t.uses]
+    "(.lookup ⟨" ++ String.intercalate ", " (tags.map slot) ++ "⟩)"
   | .nat a b => s!"(.nat {slot a} {slot b})"
 
 def image (v : Image d) : String :=

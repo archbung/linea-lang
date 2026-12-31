@@ -1,7 +1,7 @@
 # Build a standalone program
 
 Package a pure function and choose its inputs **after** copying the file.
-The executable contains the erased program, the checked prelude table,
+The executable contains the erased program, its checked declaration table,
 Linea's strict evaluator and the Lean runtime. It runs on a compatible
 host with system libraries. You can leave the source, Python, Lake,
 Lean installation and Linea checkout on the build machine.
@@ -56,9 +56,44 @@ the generated constant in `Payload.lean.txt`. Keep the toolchain and
 checkout revision with the record for replay. Only the executable is
 needed at launch.
 
+## Package an ordered lookup
+
+The [scope module](../examples/package/Scope.linea) describes an ordered
+list of bindings and the two possible answers. The [worker](../examples/package/Lookup.linea)
+compares numeric spellings and folds over that list. Build it once, then
+change the scope at launch.
+
+```sh
+python3 -I -B scripts/package.py --lookup examples/package/Lookup.linea -o "$out/lookup" --record "$out/worker"
+"$out/lookup" 2 7  2 type 6  3 term 2  2 term 4  2 term 5
+"$out/lookup" 2 7  2 type 6  3 term 2  2 term 5  2 term 4
+"$out/lookup" 2 7  2 type 6  3 term 2
+```
+
+Expect `Uses 4 7`, `Uses 5 7` and `Missing 7`. The first two arguments
+are the query and its use site. Supply zero to four triples of key,
+namespace (`term` or `type`) and declaration ID, nearest binding first.
+Each number in the request and answer is one ASCII digit from 0 through 7. These limits keep the
+input small for the experiment. A miss is a successful result, distinct
+from an ID of zero or a malformed request.
+
+The caller interns names as numbers and supplies the visibility order.
+The adapter maps `type` to `On` and `term` to `Off`, builds constructor
+applications in order and decodes the result. The Linea function chooses
+the first matching term. This exercises one operation a compiler needs.
+The compiler still does its own name resolution.
+
+`--lookup` selects `lookup : Scope -> Nat -> Nat -> Result`. The builder
+checks the prelude, the repository's `Scope.linea` and the selected
+worker in that order through [module bootstrap](../Linea/Modules/Assembly.lean).
+The build record includes `Scope.linea`. Its `entry.core` requires the
+extended table and is checked during packaging. The ordinary `core check`
+command knows only the prelude. To replay the worker on the same revision,
+pass `"$out/worker/input"` with `--lookup` and a fresh output path.
+
 ## What can fail?
 
-A surface file contains signed definitions against the ordinary prelude.
+Without `--lookup`, a surface file contains signed definitions against the ordinary prelude.
 Use a named definition and put the call in its body. Module files,
 new data declarations and `#run` requests are outside this input format.
 The checked entry type must have exactly the Core shape of `Nat` or
@@ -66,17 +101,17 @@ The checked entry type must have exactly the Core shape of `Nat` or
 conversion could relate them. It checks the entire file. A failed build
 returns a nonzero status and publishes no executable.
 
-The [launcher](../Linea/Deploy/Runtime.lean) accepts either no arguments
-or exactly two case-sensitive words, each `Off` or `On`, according to
-the entry type. For example, `"$out/keep" On` fails with status 2.
-On success it prints one bit or decimal numeral and exits with status 0.
+The [launcher](../Linea/Deploy/Runtime.lean) accepts no arguments
+for Nat, exactly two case-sensitive words (`Off` or `On`) for a Bit
+function, or the bounded lookup form above. For example, `"$out/keep" On` fails with status 2.
+On success it prints one bit, numeral or lookup answer and exits with status 0.
 Handled failures write a diagnostic to stderr and leave stdout empty.
 
 | Status | Meaning |
 | --- | --- |
-| 2 | Wrong argument count or spelling |
+| 2 | Wrong argument count, spelling or numeric range |
 | 3 | Inconclusive execution within the evaluator limit |
-| 4 | The evaluator stopped without a complete result of the required shape |
+| 4 | The evaluator stopped with a malformed result or an out-of-range lookup field |
 
 ## What gets checked?
 
@@ -89,8 +124,8 @@ Handled failures write a diagnostic to stderr and leave stdout empty.
    the same object. The verifier rereads the snapshot and compares the
    linked data structurally with the checked table, slots and erasure.
    It parses the printed Core record back and compares term and type.
-3. For each of the four possible bit calls or the single closed number,
-   the verifier rechecks the application in Core with a limit of 512
+3. For every Bit or Nat input and four sample lookup calls, the verifier
+   rechecks the application in Core with a limit of 512
    and compares its erasure to the call assembled by the launcher.
    It computes the answer separately by [source evaluation](../Linea/Core/Evaluate.lean).
    The builder runs the executable on each input and checks exit status,
@@ -99,13 +134,16 @@ Handled failures write a diagnostic to stderr and leave stdout empty.
 4. Each launch constructs a fresh call and invokes
    [Runtime.run](../Linea/Core/Observe.lean) with an empty store and the
    [strict strategy](runtime.md). It decodes only exact constructor
-   tags or a full chain of grade-one successors ending in zero.
+   tags, complete grade-one numerals and fully applied lookup results.
 
 [Lean tests](../CoreTests/Deploy.lean) change the code, slots and table
 and exercise malformed results and exhaustion. [Process tests](../scripts/test_package.py)
 run copied files with an empty environment against the answers above.
-Agreement with the source evaluator alone could miss a shared translation
-error. These tests give finite evidence. They leave source elaboration,
+The lookup tests compare 49 queries with a separate scan. Swapping the
+declaration and site in Linea still type-checks, but the builder rejects
+`Uses 7 4` for the first example. A change that ignores key zero passes
+all four build samples. Only the wider tests expose that error.
+Agreement with source evaluation alone could miss both. These tests give finite evidence. They leave source elaboration,
 the host compiler, linker, operating system and native runtime trusted.
 The layout is internal to one build. Rebuild together when Core changes.
 This experiment makes no general code generation or memory bound claim.
@@ -119,7 +157,8 @@ capturing output. Include process startup and exit. Inspect file size
 with `wc -c` and dependencies with `otool -L` on macOS or `readelf -d`
 on Linux.
 
-On one arm64 macOS 27.3.1 host with Lean 4.36.0 and Python 3.15.3,
+At [the first packaging revision](https://github.com/archbung/linea-lang/tree/880fa32a0d91246809cb0c7b14dfee56b4fb4fe7967c4ff0698be6ac50e32a2a)
+on one arm64 macOS 27.3.1 host with Lean 4.36.0 and Python 3.15.3,
 packaging including checks and linking took a median 1.98 s (1.96–2.95 s).
 The first launch after publication took 76–98 ms. The next 20 launches
 of the first copy took a median 3.02 ms (2.52–3.68 ms). The file was
