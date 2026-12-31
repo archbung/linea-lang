@@ -164,12 +164,17 @@ theorem Supplies.byAlias {spec : α → String} {args params xs}
   subst w
   exact hw
 
-/-- A live lambda prefix of the actual Core cost. Do not descend through
+/-- A live path through the actual Core cost. Do not descend through
 erased arguments, where even an impossible obligation can be discharged. -/
 inductive Under : {n m : Nat} → Cost n → Cost m → Prop where
   | here {n} (c : Cost n) : Under c c
   | step {n m} {body : Cost (n+1)} {c : Cost m} {q} :
       Under body c → Under (.bind q body) c
+  | seqLeft {n m} {l r : Cost n} {c : Cost m} : Under l c → Under (.seq l r) c
+  | seqRight {n m} {l r : Cost n} {c : Cost m} : Under r c → Under (.seq l r) c
+  | altLeft {n m} {l r : Cost n} {c : Cost m} : Under l c → Under (.alt l r) c
+  | altRight {n m} {l r : Cost n} {c : Cost m} : Under r c → Under (.alt l r) c
+  | pay {n m} {t : Cost n} {c : Cost m} {q} : q ≠ .zero → Under t c → Under (.pay q t) c
 
 theorem Under.inferred {n m : Nat} {root : Cost n} {c : Cost m} (p : Under root c)
     (live : ∃ u, root.infer = some u) : ∃ v, c.infer = some v := by
@@ -180,6 +185,24 @@ theorem Under.inferred {n m : Nat} {root : Cost n} {c : Cost m} (p : Under root 
     obtain ⟨u, hu⟩ := live
     cases e : body.infer with
     | none => simp [Cost.infer, e] at hu
+    | some v => exact ⟨v,rfl⟩
+  | @pay _ _ t _ q nz _ ih =>
+    apply ih
+    obtain ⟨u,hu⟩ := live
+    cases e : t.infer with
+    | none => simp [Cost.infer,nz,e] at hu
+    | some v => exact ⟨v,rfl⟩
+  | @seqLeft _ _ l r _ _ ih | @altLeft _ _ l r _ _ ih =>
+    apply ih
+    obtain ⟨u,hu⟩ := live
+    cases e : l.infer with
+    | none => simp [Cost.infer,e] at hu
+    | some v => exact ⟨v,rfl⟩
+  | @seqRight _ _ l r _ _ ih | @altRight _ _ l r _ _ ih =>
+    apply ih
+    obtain ⟨u,hu⟩ := live
+    cases e : r.infer with
+    | none => cases el : l.infer <;> simp [Cost.infer,e,el] at hu
     | some v => exact ⟨v,rfl⟩
 
 /-- Every live linear binder in a checked definition or linked request

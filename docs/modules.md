@@ -164,7 +164,8 @@ uses the following results, in namespace `Linea.Modules.Link`.
   `Layout.unique` rules out a collision between different fields in
   that telescope. Local positions can change across compositions.
 - `linearArgument` takes a Core-checked entry and a path through the
-  leading live binders of its usage scan. Each linear binder there
+  live usage scan, including applications and alternatives but excluding
+  erased arguments. Each linear binder there
   has inferred usage exactly one. `noDoubleSpend` excludes a sequential
   body whose two costs each use that slot once. Exclusive alternatives
   share an allowance. The argument uses Core's principal usage result
