@@ -1,3 +1,6 @@
+import CoreTests.Levels
+import CoreTests.Schemes
+import CoreTests.Universes
 import CoreTests.Modules
 import CoreTests.Implicit
 import CoreTests.Cases
@@ -27,6 +30,7 @@ import CoreTests.Data
 import CoreTests.Generate
 import CoreTests.BoundedCodes
 import CoreTests.Unrestricted
+import CoreTests.MotiveLevels
 import CoreTests.Shared
 import CoreTests.Surface
 import CoreTests.Checker

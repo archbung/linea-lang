@@ -217,6 +217,11 @@ private def modules : IO Unit := do
     "surface"
 
 def main : IO Unit := do
+  check #["--universes","examples/successor.linea"] 0
+    ("checked scheme Pair\nchecked scheme List\nadmitted Unit\nadmitted Bit\n" ++
+     "admitted Pair{0}{0}\nadmitted List{1}\nchecked Source\nchecked step\nchecked begin\n" ++
+     "checked advance\nchecked finish\nchecked xor\nchecked drain\nchecked observe\n" ++
+     "Pair{0}{0}.Mk Bit Bit On Off\nOn\nOff\n") "" "surface"
   modules
   surfaceFailures
   diagnosticPair "f : Nat\nf = Succ On" "f : Nat\nf = Succ Zero" fun path =>

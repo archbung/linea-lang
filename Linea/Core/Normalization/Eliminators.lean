@@ -121,7 +121,7 @@ def motiveAt (F : Term (d+n)) (u : Nat) (t : Subst (d+k) (d+n)) :
   | some a => .pi .zero (a.subst t) (.pi .zero (.app .zero F.weaken (.var 0)) (.univ u))
 
 theorem motiveEq (D : Family d) (s : Subst (d+D.arity) (d+n)) :
-    D.motive.subst s = motiveAt (HeadAt D s) D.universeLevel s D.index := by
+    D.motive.subst s = motiveAt (HeadAt D s) D.resultLevel s D.index := by
   unfold Family.motive HeadAt
   cases D.index <;> simp only [motiveAt,Term.subst,Term.subst_weaken] <;> rfl
 

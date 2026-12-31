@@ -1,0 +1,49 @@
+both {u v : Level} : (%0 A : Type u) -> (%0 B : Type v) ->
+  %1 A -> %1 B -> Pair {u} {v} A B
+both A B x y = pair {u} {v} A B (identity {u} A x) (identity {v} B y)
+
+small : Pair {0} {0} Bit Bit
+small = pair {0} {0} Bit Bit On Off
+
+large : Pair {0} {1} Bit Type
+large = pair {0} {1} Bit Type On Bit
+
+smallSigma : Sigma {0} {0} Bit (\_ -> Bit)
+smallSigma = Sigma.Pack {0} {0} On Off
+
+largeSigma : Sigma {1} {0} Type (\A -> A)
+largeSigma = Sigma.Pack {1} {0} Bit On
+
+smallId : Id {0} Bit On On
+smallId = Id.Refl {0}
+
+largeId : Id {1} Type Bit Bit
+largeId = Id.Refl {1}
+
+smallList : List {0} Bit
+smallList = List.Cons {0} On (List.Nil {0})
+
+largeList : List {1} Type
+largeList = List.Cons {1} Bit (List.Nil {1})
+
+smallVec : Vec {0} Bit (Succ Zero)
+smallVec = singleton {0} Bit On
+
+largeVec : Vec {1} Type (Succ Zero)
+largeVec = singleton {1} Type Bit
+
+chooseType : %1 Bit -> Type
+chooseType b = Bit.elim {1} (\_ -> Type) Bit Nat b
+
+-- Equal data and result levels share the original head.
+allBits : Bit
+allBits = fold {0} {0} Bit Bit On (\x acc -> Bit.elim (\_ -> Bit) acc acc x) smallList
+
+#run identity {0} Bit On
+#run small
+#run large
+#run both {0} {0} Bit Bit Off On
+#run both {1} {0} Type Bit Bit On
+#run chooseType On
+#run largeVec
+#run allBits

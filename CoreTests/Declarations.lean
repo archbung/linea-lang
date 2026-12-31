@@ -30,7 +30,7 @@ def program : Program 7 := ⟨ds, by decide +kernel⟩
 #guard !(Library.load [unit, chain true])
 #guard !(Library.load [unit, { chain false with elim := ⟨9, 6⟩ }])
 #guard !(Library.load [unit, { chain false with elim := ⟨90, 5⟩ }])
-#guard !(Library.admit [unit, { chain false with scrut := .zero }])
+#guard !(Library.admit [unit, { chain false with primary := .zero }])
 #guard !(Library.admit [unit, { chain false with
   params := .snoc .nil (.var 3) }])
 #guard (chain false).methodGrade == .many
@@ -63,7 +63,7 @@ private theorem findChainRule : Dispatch.find ds 6 = some (chain false).rule :=
 #guard (Dispatch.find [unit] 6).isNone
 #guard ((Dispatch.find ds 2).map fun r => (r.owner.key.name, r.key.name, r.scrut)) ==
   some (20, 33, .one)
-#guard ((Dispatch.find [{unit with scrut := .zero}] 2).map Rule.scrut) == some .zero
+#guard ((Dispatch.find [{unit with primary := .zero}] 2).map Rule.scrut) == some .zero
 
 -- The field universe matters even at grade zero.
 def box (u : Nat) : Family 3 :=

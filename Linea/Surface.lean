@@ -25,6 +25,7 @@ private def extend (ctx : Scope n) (name : Option String) (a : Term n) : Scope (
     else (ctx x).map fun ((t,b),slots) => ((t.weaken, b.weaken),slots)
 
 private def initial (env : Environment d) : Scope d := fun x => do
+  if let some i := env.sorts.lookup x then return ((.univ i,.univ (env.universeSucc i)),[])
   let key ← env.names.lookup x
   let level ← env.library.resolve key
   let i := Slot.decl (n := 0) level
@@ -144,7 +145,7 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     (goal : Option Expr := none) (equationBinders := 0) :
     Except Error (Arguments.Expansion (d+n)) := do
   match e with
-  | .sort _ => return ⟨.univ 0, .univ 1,e⟩
+  | .sort _ => return ⟨.univ 0, .univ (env.universeSucc 0),e⟩
   | .omitted site => throw (failure .scope site "'_' cannot be used as an expression")
   | .braced site .. => throw (failure .typing site "expected a direct call with a hidden binder")
   | .caseHead scrut labels =>
@@ -180,7 +181,7 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     let i ← sortLevel domain.site env ta
     let ⟨b,tb,rest⟩ ← elaborate env (n := n+1) (extend ctx x a) body none [] [] signature
     let j ← sortLevel body.site env (n := n+1) tb
-    return ⟨.pi q a b, .univ (max i j), .pi site x q src rest hidden⟩
+    return ⟨.pi q a b, .univ (env.universeMax i j), .pi site x q src rest hidden⟩
   | .lam tok written annotation body =>
     let x := tok.text
     let (grade, domainHint, bodyExpected) ← match pendingDomains, expected with
@@ -330,7 +331,7 @@ namespace DataDecl
 
 -- Size the table before elaboration. Generation and admission independently
 -- check the actual slots, including eligibility for the last one.
-private def width (decl : DataDecl) : Nat :=
+def width (decl : DataDecl) : Nat :=
   3 + decl.ctors.length + match decl.ctors with
     | [(_, .pi ..)] => 0
     | [_] => 1
@@ -471,14 +472,14 @@ private def fieldProblem {n : Nat} (Γ : Context (d+n)) (self t : Term (d+n)) (i
     else (src.site,"invalid constructor result")
 termination_by structural src
 
-private def family (env : Environment d) (decl : DataDecl) (start : Nat) :
+private def family (env : Environment d) (decl : DataDecl) (start height : Nat) :
     Except Error (Family d) := do
   let p ← parameters env decl
   let ix ← decl.index.mapM (fun e => domain env p.ctx e)
   let elim := start + 1 + decl.ctors.length
   let f : Family d := {
     key := ← key decl.name.site start, arity := p.count, params := p.params,
-    index := ix, universeLevel := 0, ctors := [], elim := ← key decl.name.site elim }
+    index := ix, universeLevel := height, ctors := [], elim := ← key decl.name.site elim }
   let ctx : Scope (d+p.count) := fun x =>
     if x == decl.name.text then
       some ((f.key.term, f.familyType.rename fun i => Slot.decl (n := p.count) i.rev),[])
@@ -502,12 +503,18 @@ private def family (env : Environment d) (decl : DataDecl) (start : Nat) :
     | throw (failure .declaration decl.name.site "cannot allocate eliminators")
   return result
 
-private def add (env : Environment d) (decl : DataDecl) (start : Nat)
-    (owners : List String) : Except Error (Environment d) := do
+def add (env : Environment d) (decl : DataDecl) (start : Nat)
+    (owners : List String) (height := 0) (answers : List (String × ElimMode) := [])
+    (qualifiedOnly := false) : Except Error (Environment d) := do
   let name := decl.name.text
   if (env.names.lookup name).isSome || env.ambiguous.contains name then
     throw (failure .declaration decl.name.site "duplicate family or constructor name")
-  let f ← family env decl start
+  let base ← family env decl start height
+  let mut extra := []
+  for ((_,mode),i) in answers.zipIdx do
+    let k ← key (d := d) decl.name.site (start + decl.width + i)
+    extra := (k,mode) :: extra
+  let f := {base with additional := base.additional ++ extra.reverse}
   let mut names := (name,start) :: env.names
   let mut ambiguous := env.ambiguous
   let mut visibility := env.visibility
@@ -517,12 +524,14 @@ private def add (env : Environment d) (decl : DataDecl) (start : Nat)
     let x := tok.text
     if x == name || owners.contains x then throw (failure .declaration tok.site s!"constructor '{x}' conflicts with family")
     names := (name ++ "." ++ x,c.key.name) :: names
-    if ambiguous.contains x then continue
+    if qualifiedOnly || ambiguous.contains x then continue
     if (names.lookup x).isSome then
       names := names.filter fun p => p.1 != x
       ambiguous := x :: ambiguous
     else names := (x,c.key.name) :: names
-  for r in f.rules do
+  for ((alias,_),k) in answers.zip extra.reverse do
+    names := (alias,k.1.name) :: names
+  for r in base.rules do
     let suffix := match r.scrut with
       | .one => ".elim"
       | .many => ".elimW"
@@ -532,6 +541,26 @@ private def add (env : Environment d) (decl : DataDecl) (start : Nat)
   return {env with library := env.library ++ [f], names, ambiguous, unavailable, visibility}
 
 end DataDecl
+
+/-- Elaborate annotated templates without asserting that numeric labels
+are concrete levels. Scheme checking supplies the evidence separately. -/
+def propose (env : Environment d) (defs : List Equation) :
+    Except Error (List (Scheme.Definition d)) := do
+  let mut ctx := initial env
+  let mut entries := []
+  for decl in defs do
+    if let some issue := decl.signature.hiddenConflict then throw (.invalid issue)
+    let ⟨a,ta,_⟩ ← elaborate env (n := 0) ctx decl.signature none [] [] true
+    let _ ← sortLevel decl.signature.site env (n := 0) ta
+    let ⟨t,_,_⟩ ← elaborate env (n := 0) ctx decl.body (some a) [] (live := true)
+      (goal := some decl.signature) (equationBinders := decl.binderCount)
+    entries := Scheme.Definition.mk t a :: entries
+    let some name := decl.name.binding | continue
+    if (ctx name).isSome || env.ambiguous.contains name then
+      throw (failure .scope decl.name.site s!"duplicate name '{name}'")
+    let prev := ctx
+    ctx := fun x => if x == name then some ((t,a),decl.signature.visibility) else prev x
+  return entries.reverse
 
 /-- Elaborate declarations in order, admit the complete table, then check
 all definitions. No partially populated table escapes on failure. -/

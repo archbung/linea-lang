@@ -15,9 +15,9 @@ def generate (manyName erasedName : Nat) : Option (Family d) :=
     let w : Key d := ⟨manyName, i+1, h⟩
     if D.singleton then
       if e : i + 2 < d then
-        some {D with scrut := .one, additional := [(w,.many),(⟨erasedName,i+2,e⟩,.zero)]}
+        some {D with primary := .one, additional := [(w,.many),(⟨erasedName,i+2,e⟩,.zero)]}
       else none
-    else some {D with scrut := .one, additional := [(w,.many)]}
+    else some {D with primary := .one, additional := [(w,.many)]}
   else none
 
 /-- Exact order and eligibility, independent of names, arity and index. -/
