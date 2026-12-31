@@ -1,4 +1,5 @@
 import Linea.Modules
+import Linea.UniverseLibrary
 
 open Linea.Surface
 
@@ -29,7 +30,12 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln "usage: surface --modules [--trace] FILE ..."
       return 2
     return ← modules verbose paths
+  let universeMode := decide (args.head? = some "--universes")
   let some (preludeMode,path) := (match args with
+      | ["--universes","--prelude",path] => some (true,path)
+      | ["--universes","--prelude"] => none
+      | ["--universes",path] => some (false,path)
+      | ["--universes"] => none
       | ["--prelude",path] => some (true,path)
       | ["--prelude"] => none
       | [path] => some (false,path)
@@ -40,7 +46,13 @@ def main (args : List String) : IO UInt32 := do
   let source ← try IO.FS.readBinFile path catch _ =>
     IO.eprintln s!"cannot read {path}"
     return 2
-  let result := if preludeMode then Linea.Library.checkBytes source else loadBytes source
+  let result ← if universeMode then do
+      match (if preludeMode then Linea.UniverseLibrary.checkBytes source else Universes.load source) with
+      | .ok checked =>
+        for u in checked.schemes do IO.println s!"checked scheme {u.name}"
+        pure (.ok checked.source)
+      | .error err => pure (.error err)
+    else pure (if preludeMode then Linea.Library.checkBytes source else loadBytes source)
   match result with
   | .ok result =>
     unless preludeMode do

@@ -1,0 +1,178 @@
+import Linea.Surface
+
+/-! Resolve level arguments in the declaration telescope. A specialization
+request carries a declaration position and the complete ordered tuple. -/
+namespace Linea.Surface.Universes
+open Core Core.Scheme
+local instance : BEq String := ⟨fun a b => decide (a = b)⟩
+
+abbrev Row := List Token
+inductive Kind where
+  | family | equation | run
+  deriving DecidableEq
+
+structure Decl where
+  id : Nat
+  name : Token
+  vars : List String
+  kind : Kind
+  rows : List Row
+
+def binder (ts : Row) : Except Error (List String × Row) := do
+  let ⟨"{",site⟩::rest := ts | return ([],ts)
+  let (names,tail) := rest.span fun t => surfaceName t.text
+  let ⟨":",_⟩::⟨"Level",_⟩::⟨"}",_⟩::tail := tail
+    | throw (failure .grammar site "expected a declaration binder such as {u v : Level}")
+  if names.isEmpty then throw (failure .grammar site "empty level binder")
+  let mut vars := []
+  for t in names do
+    if ["_","max","suc","Level"].contains t.text || vars.contains t.text then
+      throw (failure .scope t.site "invalid or repeated level parameter")
+    vars := t.text :: vars
+  return (vars.reverse,tail)
+
+/-- Data precedes signed equations. Requests come last. -/
+def declarations (input : ByteArray) (prior : List Decl := []) : Except Error (List Decl) := do
+  let blocks ← (UniverseSyntax.blocks input).mapError Error.invalid
+  let mut rest := blocks
+  let mut ds := prior.reverse
+  for _ in blocks do
+    let (head::body)::tail := rest | break
+    let t::ts := head | throw (failure .grammar default "empty declaration")
+    let id := ds.length
+    rest := tail
+    if t.text == "#run" then
+      ds := ⟨id,t,[],.run,[ts ++ body.flatten]⟩ :: ds
+      continue
+    let data := t.text == "data"
+    if ds.any fun d => d.kind == .run || (data && d.kind != .family) then
+      throw (failure .declaration t.site "expected data, then equations, then run commands")
+    let name::args := (if data then ts else head ++ body.flatten)
+      | throw (failure .grammar t.site "missing family name")
+    if !surfaceName name.text || name.text == "_" || ds.any (fun d => d.name.text == name.text) then
+      throw (failure .scope name.site "invalid or repeated declaration name")
+    let (vars,row) ← binder args
+    if data then
+      ds := ⟨id,name,vars,.family,row::body⟩ :: ds
+    else
+      let eq::more := tail | throw (failure .grammar name.site "missing equation")
+      let x::rhs := eq.flatten | throw (failure .grammar name.site "empty equation")
+      unless x.text == name.text do throw (failure .grammar x.site s!"expected equation for '{name.text}'")
+      rest := more
+      ds := ⟨id,name,vars,.equation,[row,rhs]⟩ :: ds
+  return ds.reverse
+
+variable {p : Nat}
+abbrev Vars (p : Nat) := List (String × Level p)
+
+private def decimal (s : String) : Option Nat := do
+  let bytes := s.toUTF8.data.toList
+  if bytes.isEmpty then none else
+    let mut n := 0
+    for c in bytes do
+      if c.toNat < 48 || c.toNat > 57 then return ← none
+      n := min 1025 (10*n + (c.toNat-48))
+    return n
+
+def level (vars : Vars p) (site : Span) : Nat → Row → Except Error (Level p × Row)
+  | 0,_ | _,[] => throw (failure .grammar site "missing level expression")
+  | n+1,t::ts => do
+    if t.text == "(" then
+      let (u,⟨")",_⟩::rest) ← level vars t.site n ts
+        | throw (failure .grammar t.site "expected ')' after level")
+      return (u,rest)
+    if t.text == "suc" then
+      let (u,rest) ← level vars t.site n ts
+      return (.succ u,rest)
+    if t.text == "max" then
+      let (u,rest) ← level vars t.site n ts
+      let (v,rest) ← level vars t.site n rest
+      return (.max u v,rest)
+    if let some u := vars.lookup t.text then return (u,ts)
+    if let some i := decimal t.text then
+      if i > 1024 then throw (.exhausted t.site)
+      return (Nat.repeat Level.succ i .zero,ts)
+    throw (failure .scope t.site s!"unknown level '{t.text}'")
+
+def argument (vars : Vars p) (site : Span) (ts : Row) : Except Error (Level p × Row) := do
+  let ⟨"{",_⟩::rest := ts | throw (failure .grammar site "missing explicit level argument")
+  let (u,⟨"}",_⟩::tail) ← level vars site rest.length rest
+    | throw (failure .grammar site "expected '}' after level")
+  return (u,tail)
+
+def gradeOf : String → Option Grade
+  | "elim" => some .one
+  | "elimW" => some .many
+  | "elim0" => some .zero
+  | _ => none
+
+inductive Part (p : Nat) where
+  | token (t : Token)
+  | sort (t : Token) (u : Level p)
+  | ref (t : Token) (request : Request p) (suffix : Row) (answer : Option (Grade × Level p))
+
+structure Block (p : Nat) where
+  decl : Decl
+  key : Request p
+  rows : List (List (Part p))
+
+def readRow (ds : List Decl) (vars : Vars p) (ts : Row) : Except Error (List (Part p)) := do
+  let mut rest := ts
+  let mut out := []
+  for _ in ts do
+    let t::tail := rest | break
+    rest := tail
+    if t.text == "Type" then
+      let explicit := (tail.dropWhile fun x => x.text == "(").head?.any fun x =>
+        (decimal x.text).isSome || (vars.lookup x.text).isSome || ["suc","max"].contains x.text
+      if explicit then
+        let (u,more) ← level vars t.site tail.length tail
+        rest := more
+        out := Part.sort t u :: out
+      else out := Part.sort t .zero :: out
+      continue
+    let some d := ds.find? (fun d => d.kind != .run && d.name.text == t.text)
+      | do out := Part.token t :: out; continue
+    let mut suffix := []
+    if let dot::field::more := tail then
+      if dot.text == "." && d.kind == .family then
+        suffix := [dot,field]
+        rest := more
+    let mut us := []
+    for _ in d.vars do
+      let (u,more) ← argument vars t.site rest
+      rest := more
+      us := u :: us
+    let mut answer := none
+    if let some q := suffix[1]?.bind (fun tok => gradeOf tok.text) then
+      if rest.head?.any (fun tok => tok.text == "{") then
+        let (u,more) ← argument vars t.site rest
+        rest := more
+        answer := some (q,u)
+    out := Part.ref t ⟨d.id,us.reverse⟩ suffix answer :: out
+  return out.reverse
+
+def roots (ds : List Decl) (d : Decl) : List (Request d.vars.length) :=
+  let req : Request d.vars.length := ⟨d.id,(List.finRange d.vars.length).map Level.var⟩
+  req :: (ds.filterMap fun x =>
+    if x.id < d.id && x.kind == .family && x.vars.isEmpty then some ⟨x.id,[]⟩ else none)
+
+/-- Dependencies point strictly backwards, except references to a
+family in its own constructors. Process each declaration once. -/
+def expand (ds : List Decl) (seeds : List (Request p)) : Except Error (List (Block p)) := do
+  let mut pending := seeds
+  let mut blocks := []
+  for d in ds.reverse do
+    let needed := (pending.filter fun x => x.origin == d.id).eraseDups
+    for key in needed do
+      let visible := ds.take (if d.kind == .family then d.id+1 else d.id)
+      let rows ← d.rows.mapM (readRow visible (d.vars.zip key.levels))
+      for part in rows.flatten do
+        if let .ref t r _ _ := part then
+          if r.origin > d.id || (r.origin == d.id && (d.kind != .family || r != key)) then
+            throw (failure .scope t.site "expected an earlier declaration or this family at its declared levels")
+          if r.origin < d.id then pending := r :: pending
+      blocks := Block.mk d key rows :: blocks
+  return blocks
+
+end Linea.Surface.Universes

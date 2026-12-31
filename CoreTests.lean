@@ -1,5 +1,6 @@
 import CoreTests.Levels
 import CoreTests.Schemes
+import CoreTests.Universes
 import CoreTests.Modules
 import CoreTests.Implicit
 import CoreTests.Cases

@@ -1,0 +1,103 @@
+import Linea.UniverseLibrary
+
+/-! Check actual scheme files, including a stale but well-typed transition.
+Negative controls must reach the intended diagnostic. -/
+namespace Linea.UniverseTests
+open Surface Surface.Universes
+local instance : BEq String := ⟨fun a b => decide (a = b)⟩
+
+def libraryClient : String := include_str "../examples/universes.linea"
+def transfer : String := include_str "../examples/successor.linea"
+
+def answers (x : Except Error CheckedFile) : List String :=
+  match x with
+  | .ok f => f.source.results
+  | .error _ => []
+
+def rejects (text : String) (category : Category) (line : Nat) :=
+  match Universes.load text.toUTF8 with
+  | .error (.invalid d) => decide (d.category = category) && d.site.line == line
+  | _ => false
+
+#guard answers (UniverseLibrary.checkBytes libraryClient.toUTF8) ==
+  ["On","Pair{0}{0}.Mk Bit Bit On Off","Pair{0}{1}.Mk Bit Type On Bit",
+   "Pair{0}{0}.Mk Bit Bit Off On","Pair{1}{0}.Mk Type Bit Bit On","Nat",
+   "Vec{1}.Cons Type Zero Bit (Vec{1}.Nil Type)","On"]
+
+-- The two calls to identity in both share an entry exactly on the diagonal.
+def count (x y : Nat) : Nat := Id.run do
+  let .ok f := UniverseLibrary.checkBytes libraryClient.toUTF8 | return 0
+  let some u := f.schemes.find? (fun s => s.name == "both") | return 0
+  return (u.plan.emit (fun i => if i.val == 0 then x else y)).defs.length
+#guard count 11 11 == 3 && count 11 13 == 4
+
+-- The same prelude with no budget for unknown equalities is inconclusive.
+#guard match Universes.load UniverseLibrary.source.toUTF8 (splitLimit := 0) with
+  | .error (.exhausted _) => true
+  | _ => false
+
+-- Early definitions keep their original scope despite a later declaration
+-- that uses one of their local binder names.
+#guard answers (UniverseLibrary.checkBytes "x : Bit
+x = identity {0} Bit Off
+#run x".toUTF8) == ["Off"]
+
+#guard answers (Universes.load transfer.toUTF8) == ["Pair{0}{0}.Mk Bit Bit On Off","On","Off"]
+
+local instance : BEq UInt8 := ⟨fun a b => decide (a.toNat = b.toNat)⟩
+
+private def change (before after : List UInt8) : List UInt8 → List UInt8
+  | [] => []
+  | b :: bs =>
+    if before.isPrefixOf (b :: bs) then after ++ (b :: bs).drop before.length
+    else b :: change before after bs
+
+def edit (before after : String) :=
+  ByteArray.mk (change before.toUTF8.data.toList after.toUTF8.data.toList transfer.toUTF8.data.toList).toArray
+
+#guard answers (Universes.load (edit "On Off)" "On On)")) == ["Pair{0}{0}.Mk Bit Bit On On","On","Off"]
+
+-- The package still quantifies over small answers. Change only the requested answer.
+#guard match Universes.load (edit "advance src (Pair {0} {0} Bit Bit)"
+    "advance src (Pair {0} {1} Bit Source)") with
+  | .error (.invalid d) => decide (d.category = .typing) && d.site.line == 46 && d.message == "expected Type, found Type 1"
+  | _ => false
+
+#guard rejects "bad {u v : Level} : %1 Type u -> Type v
+bad A = A" .typing 1
+#guard rejects "bad {u v : Level} : %1 Type u -> Type v
+bad A = A
+#run bad {1} {1} Type" .typing 1
+#guard rejects "escape {u : Level} : Type u
+escape = Type u" .typing 1
+#guard rejects "late {u : Level} : %1 Type (max u 4) -> Type 4
+late A = A" .typing 1
+#guard rejects "lift {u : Level} : %1 Type u -> Type (suc u)
+lift A = A" .typing 1
+#guard rejects "bad {u : Level} : %1 Type u -> %1 Type u -> Type u
+bad A B = A" .usage 1
+#guard rejects "data Two {u : Level} (%0 A : Type u) : Type u where
+  Mk : %1 A -> %1 A -> Two {u} A
+dup {u : Level} : (%0 A : Type u) -> %1 A -> Two {u} A
+dup A x = Two.Mk {u} x x" .usage 3
+#guard rejects "data Bad {u v : Level} (%0 A : Type u) (%0 B : Type v) : Type u where
+  Mk : %1 A -> %0 B -> Bad {u} {v} A B" .declaration 1
+#guard rejects "data Bad {u : Level} : Type u where
+  Up : %1 Bad {suc u} -> Bad {u}" .scope 2
+#guard rejects "id {u u : Level} : %1 Type u -> Type u
+id A = A" .scope 1
+#guard rejects "id {u : Level} : %1 Type u -> Type u
+id A = A
+#run id {w} Type" .scope 3
+#guard rejects "id {u : Level} : %1 Type u -> Type u
+id A = A
+#run id Type" .grammar 3
+#guard rejects "id {u : Level} : %1 Type u -> Type u
+id A = A
+bad {u v : Level} : %1 Type u -> Type u
+bad A = id {v} A" .typing 3
+
+#guard answers (Universes.load "id {u : Level} : %1 Type u -> Type (max u 0)
+id A = A
+#run id {suc 0} Type".toUTF8) == ["Type"]
+end Linea.UniverseTests

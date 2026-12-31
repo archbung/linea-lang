@@ -2,6 +2,8 @@
 
 [All guides](README.md)
 
+For a library with explicit levels, see [the quantified prelude](universes.md#use-the-library).
+
 [Prelude.linea](../Prelude.linea) declares Empty, Unit, Bit, Nat, Sigma,
 Id, Ur, List, Vec, Fin and Tree. Check the file itself with
 `lake exe surface Prelude.linea`. To use it, write signed definitions in

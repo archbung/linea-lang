@@ -54,6 +54,15 @@ hold even for noninjective maps on universe labels.
 
 The proof starts at resolved requests and symbolic layouts. It does not
 certify that a source translator chose the intended layout or body.
+In the [source allocator](../Linea/Surface/Bindings.lean), `classes_correct`
+preserves the values of level expressions in the chosen branch.
+`same_owner` proves that a match preserves declaration identity and the
+whole evaluated tuple. `ground` proves the converse too for closed requests.
+Each [accepted scheme](../Linea/Surface/Universes.lean) carries the
+all-assignment proof for its plan. The correspondence between these plans
+and elaborating a concrete client is covered by
+[example tests](../CoreTests/Universes.lean).
+
 The [tests](../CoreTests/Schemes.lean) swap two reusable arguments and
 observe a different answer although both versions check. Symbolic
 definition inference requires visible function types and compares types

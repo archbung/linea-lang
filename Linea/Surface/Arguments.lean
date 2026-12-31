@@ -18,6 +18,8 @@ structure Environment (d : Nat) where
   unavailable : List String := []
   /-- Constructor labels by external key. A visible slot has no label. -/
   visibility : List (Nat × List (Option String)) := []
+  /-- Internal names for explicit universe annotations in a template. -/
+  sorts : List (String × Nat) := []
 
 def normal (site : Span) (env : Environment d) (a : Term (d+n)) : Except Error (Term (d+n)) := do
   let some r := Checker.search env.library a env.fuel | throw (.exhausted site)

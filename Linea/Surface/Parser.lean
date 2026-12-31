@@ -87,14 +87,14 @@ def identifier (s : String) : Bool :=
 -- surface grammar reserves these two words.
 def surfaceName (s : String) := identifier s && s != "case" && s != "of"
 
-private def lex (line : Nat) (s : List Char) (levels : Bool) : Except Diagnostic (List Token) :=
+private def lex (line : Nat) (s : List Char) (levels : Bool) (numbers := false) : Except Diagnostic (List Token) :=
   scan s 1 "" []
 where
   flush (col : Nat) (word : String) (ts : List Token) : Except Diagnostic (List Token) := do
     if word.isEmpty then return ts
     let chars := bytes word
     let site := Span.mk line (col - chars.length) chars.length
-    unless (!levels && word == "#run") || (grade word).isSome || (levels && chars.all Char.isDigit) ||
+    unless (!levels && word == "#run") || (grade word).isSome || ((levels || numbers) && chars.all Char.isDigit) ||
         (chars.head?.any letter && chars.all fun c => letter c || c.isDigit) do
       let shown := String.ofList (chars.map fun c => if c.toNat < 32 || c.toNat == 127 then '?' else c)
       throw (problem site s!"invalid token '{shown}'")
@@ -261,11 +261,11 @@ private abbrev Line := List Token
 private abbrev Block := List Line
 
 -- Keep physical positions on every token when flattening a logical line.
-private def lines (source : ByteArray) (levels := false) : Except Diagnostic (List Line) := do
+private def lines (source : ByteArray) (levels := false) (numbers := false) : Except Diagnostic (List Line) := do
   let mut result := []
   for (cs,i) in ((← stripComments source).splitOn '\n').zipIdx do
     if cs.all Char.isWhitespace then continue
-    result := (← lex (i+1) cs levels) :: result
+    result := (← lex (i+1) cs levels numbers) :: result
   return result.reverse
 
 /-- Explicit Core shares comments and token locations, and accepts decimal levels. -/
@@ -371,9 +371,9 @@ private def definition (sigLine eqLine : Line) : Except Diagnostic Equation := d
   let binders ← equationBinders signature xs
   return ⟨⟨x, signature, binders.foldr (fun z b => .lam z none none b) (← equationBody body)⟩, binders.length⟩
 
-private def groups (source : ByteArray) : Except Diagnostic (List Block) := do
+private def groups (source : ByteArray) (numbers := false) : Except Diagnostic (List Block) := do
   let mut blocks := []
-  for ts in ← lines source do
+  for ts in ← lines source false numbers do
     if (start ts).column > 1 then
       let g :: gs := blocks | throw (problem (start ts) "unexpected indentation")
       blocks := (ts :: g) :: gs
@@ -496,6 +496,18 @@ def parseProgram (source : ByteArray) : Except Diagnostic (List DataDecl × List
 def parseSource (source : ByteArray) : Except Diagnostic Program := do
   let (decls,defs,runs) ← parseProgram source
   return ⟨decls,defs.map Equation.toDefinition,runs⟩
+
+namespace UniverseSyntax
+
+/-- Keep decimal level arguments and the original source spans. -/
+def blocks (input : ByteArray) : Except Diagnostic (List (List (List Token))) :=
+  groups input true
+
+def family (ts : List Token) (rest : List (List Token)) : Except Diagnostic DataDecl := do
+  let (decl, _) ← (header.run ts).mapError (locate ts)
+  return {decl with ctors := ← constructors rest}
+
+end UniverseSyntax
 
 namespace ModuleSyntax
 

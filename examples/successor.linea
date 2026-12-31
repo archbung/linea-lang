@@ -1,0 +1,51 @@
+data Unit : Type where
+  Star : Unit
+
+data Bit : Type where
+  Off : Bit
+  On : Bit
+
+data Pair {u v : Level} (%0 A : Type u) (%0 B : Type v) : Type (max u v) where
+  Mk : %1 A -> %1 B -> Pair {u} {v} A B
+
+data List {u : Level} (%0 A : Type u) : Type u where
+  Nil : List {u} A
+  Cons : %1 A -> %1 List {u} A -> List {u} A
+
+-- A package with a small answer. The seed type is hidden from its caller.
+Source : Type 1
+Source = (%0 R : Type) -> %1 ((%0 S : Type) -> %w (%1 S -> Pair {0} {0} Bit S) ->
+  %w (%1 S -> Unit) -> %1 S -> R) -> R
+
+step : %1 Bit -> Pair {0} {0} Bit Bit
+step b = Bit.elim (\_ -> Pair {0} {0} Bit Bit)
+  (Pair.Mk {0} {0} Off On) (Pair.Mk {0} {0} On Off) b
+
+begin : Source
+begin R k = k Bit step (\b -> Bit.elim (\_ -> Unit) Star Star b) On
+
+advance : %1 Source -> (%0 R : Type) -> %1 (%1 Bit -> %1 Source -> R) -> R
+advance src R k = src R (\S next close seed ->
+  Pair.elim {0} {0} Bit S (\_ -> R)
+    (\x t -> k x (\A resume -> resume S next close t)) (next seed))
+
+finish : %1 Source -> Bit
+finish src = src Bit (\S next close seed ->
+  Pair.elim {0} {0} Bit S (\_ -> Bit)
+    (\x t -> Unit.elim (\_ -> Bit) x (close t)) (next seed))
+
+xor : %1 Bit -> %1 Bit -> Bit
+xor x y = Bit.elim (\_ -> Bit) y (Bit.elim (\_ -> Bit) On Off y) x
+
+-- One owner in Type 1, a fold with its result in Type 0.
+drain : %1 List {1} Source -> Bit
+drain xs = List.elim {1} {0} Source (\_ -> Bit) Off
+  (\p tail rec -> xor (finish p) rec) xs
+
+observe : %1 Source -> Pair {0} {0} Bit Bit
+observe src = advance src (Pair {0} {0} Bit Bit)
+  (\x rest -> Pair.Mk {0} {0} x (drain (List.Cons {1} rest (List.Nil {1}))))
+
+#run observe begin
+#run drain (List.Cons {1} begin (List.Nil {1}))
+#run drain (List.Nil {1})
