@@ -64,7 +64,7 @@ is an error. Labels outside the handler pass through automatically.
 - A computation is a single call, a `do` block or `handle name with`
   followed by clauses. A call invokes a named computation, performs an
   operation or returns a value with `pure`. Bind intermediate results
-  with `x <- call`. Only a Unit result may be discarded implicitly.
+  with `x <- call` and use each binding once, including results of `pure`. Only a Unit result may be discarded implicitly.
   The last call determines the result type.
 - Values include earlier bindings, `On`, `Off`, `Star`, `Zero` and
   applications of `flip`, `ignore` (consume a Bit for Unit) and `succ`.

@@ -78,3 +78,22 @@ test = handle loop with
 
 #run test
 """, ["Succ (Succ Zero)"])
+
+
+for call in ("pure On", "source"):
+    start = f"source = pure On\nmain = do\n  x <- {call}\n"
+    check(start + "  pure Off\n", error="error[usage]")
+    check(start + "  pure (ignore x)\n  pure x\n", error="error[usage]")
+
+forwarding = """effect Channel where
+  pass : Bit -> Bit
+
+send = pass On
+relay = handle send with
+  pass b k -> forward
+main = handle relay with
+  pass b k -> k b
+#run main
+"""
+check(forwarding, ["On"])
+check(forwarding.replace("pass On", "pass Off"), ["Off"])

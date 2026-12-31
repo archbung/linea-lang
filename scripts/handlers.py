@@ -280,7 +280,7 @@ class Program:
                 hs = "".join(" " + self.handler(d, label) for label in sorted(c.ty.row))
                 rest = f"prog{c.term} X{hs} {k}"
             else:
-                rest = f"{k} {c.term}"
+                rest = f"deliver {c.ty.result} X {c.term} {k}"
         return f"{signature}\nprog{d.name} X{args} done = {rest}"
 
     def linea(self):
@@ -295,7 +295,10 @@ class Program:
             families.append(f"Reply{label} : Sig{label} -> Type\nReply{label} op = "
                             f"Sig{label}.elimW {{1}} (\\_ -> Type) {' '.join(replies)} op")
         library = (ROOT / "Effects.linea").read_text()
-        helpers = r"""flipBit : %1 Bit -> Bit
+        helpers = r"""deliver : (%0 A : Type) -> (%0 X : Type) -> %1 A -> %1 (%1 A -> X) -> X
+deliver A X a k = k a
+
+flipBit : %1 Bit -> Bit
 flipBit b = Bit.elim (\_ -> Bit) On Off b
 
 ignoreBit : %1 Bit -> Unit
