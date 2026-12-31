@@ -2,7 +2,7 @@ import Linea.Library
 import Linea.Explicit
 import Linea.Deploy.Emit
 
-/-! Build-time only. Select a closed entry in the embedded prelude.
+/-! Build-time only. Select a closed entry in an admitted table.
 The validation executable imports both this module and the generated
 constant. Only the constant and runtime go into the delivered program. -/
 namespace Linea.Deploy.Build
@@ -12,8 +12,8 @@ local instance : BEq String := ⟨fun a b => decide (a = b)⟩
 variable {d : Nat}
 
 private def slot (env : Environment d) (name : String) : Except String (Fin d) := do
-  let some key := env.names.lookup name | throw s!"missing prelude name {name}"
-  let some level := env.library.resolve key | throw s!"unknown prelude key for {name}"
+  let some key := env.names.lookup name | throw s!"missing declaration {name}"
+  let some level := env.library.resolve key | throw s!"unknown declaration key for {name}"
   return Slot.decl (n := 0) level
 
 private def classify (env : Environment d) (type : Term d) : Except String (Entry d) := do
@@ -55,11 +55,37 @@ def fromFile (lib : Source) (args : List String) (bytes : ByteArray) :
     | _ => throw (message "expected surface FILE NAME or core FILE")
   return ⟨lib.env,← (classify lib.env checked.type).mapError message,checked⟩
 
+private def lookupEntry (env : Environment d) (type : Term d) : Except String (Entry d) := do
+  let scope := Term.var (← slot env "Scope")
+  let nat := Term.var (← slot env "Nat")
+  let result := Term.var (← slot env "Result")
+  let expected := Term.pi .many scope (.pi .many nat.weaken
+    (.pi .many nat.weaken.weaken result.weaken.weaken.weaken))
+  unless type == expected do throw "expected lookup : Scope -> Nat -> Nat -> Result"
+  return .lookup ⟨← slot env "Nat.Zero", ← slot env "Nat.Succ",
+    ← slot env "Bit.Off", ← slot env "Bit.On", ← slot env "Scope.End",
+    ← slot env "Scope.Bound", ← slot env "Result.Missing", ← slot env "Result.Uses"⟩
+
+/-- Check imports before opening the closed modules. Keep the ordinary
+prelude and launcher independent of the worker's data declarations. -/
+private def worker (lib : Source) (schema input : ByteArray) :
+    Except ByteArray ((d : Nat) × Selection d) := do
+  let inputs := Linea.Library.sources ++ [⟨"Scope.linea",schema⟩,⟨"input",input⟩]
+  let (_,s) ← (Modules.bootstrap inputs).mapError fun e =>
+    e.error.render e.input.path e.input.bytes
+  unless s.families == lib.families ++ ["Scope","Result"] do
+    throw (message "unexpected lookup declarations")
+  let some c := s.definitions.lookup "lookup" | throw (message "missing lookup definition")
+  let entry ← (lookupEntry s.env c.type).mapError message
+  return ⟨s.size,s.env,entry,c⟩
+
 def load (args : List String) : IO (Except ByteArray ((d : Nat) × Selection d)) := do
   let some path := (args[1]? : Option String)
     | return .error (message "expected surface FILE NAME or core FILE")
   let .ok lib := Linea.Library.preludeFile | return .error (message "failed to check the prelude")
   let bytes ← IO.FS.readBinFile path
+  if let ["lookup",_] := args then
+    return worker lib (← IO.FS.readBinFile "Scope.linea") bytes
   return (fromFile lib args bytes).map fun s => ⟨lib.size,s⟩
 
 def report (msg : ByteArray) : IO UInt32 := do
@@ -83,6 +109,9 @@ private def validateCall (s : Selection d) (v : Image d) (args : List String)
   let some result := Checker.evaluate 4096 c.valid
     | throw "inconclusive: source evaluation fuel exhausted"
   match s.entry with
+  | .lookup tags =>
+    let some answer := tags.decode result.value | throw "unexpected lookup result"
+    return answer
   | .nat zero succ =>
     let some n := Checker.readNat zero succ result.value | throw "expected a numeral"
     return toString n
@@ -91,10 +120,36 @@ private def validateCall (s : Selection d) (v : Image d) (args : List String)
     if result.value == .var on then return "On"
     throw "expected a bit"
 
-def validate (s : Selection d) (v : Image d) : Except String (List String) := do
+/-- Write constructor trees directly, independently of the argv decoder.
+A helper call would introduce a beta step before structural comparison. The literal
+answers also catch source changes that preserve types and erasure agreement. -/
+private def lookupSamples : List (List String × String × String) :=
+  [(["0","0"], "End Zero Zero", "Missing 0"),
+   (["2","7","2","type","6","3","term","2"], "(Bound two On six (Bound three Off two End)) two seven", "Missing 7"),
+   (["2","7","2","type","6","3","term","2","2","term","4","2","term","5"],
+    "(Bound two On six (Bound three Off two (Bound two Off four (Bound two Off five End)))) two seven", "Uses 4 7"),
+   (["2","7","2","term","5","2","term","4"], "(Bound two Off five (Bound two Off four End)) two seven",
+    "Uses 5 7")]
+
+private def validateWorker (s : Selection d) (v : Image d) :
+    Except String (List (List String × String)) := do
+  let src : Source := ⟨d,s.env,s.checked.valid.admitted,[],[("lookup",s.checked)],[]⟩
+  let fixtures := "two : Nat\ntwo = Succ (Succ Zero)\nthree : Nat\nthree = Succ two\n" ++
+    "four : Nat\nfour = Succ three\nfive : Nat\nfive = Succ four\n" ++
+    "six : Nat\nsix = Succ five\nseven : Nat\nseven = Succ six\n"
+  lookupSamples.mapM fun (args,expr,want) => do
+    let input := fixtures ++ "answer : Result\nanswer = lookup " ++ expr ++ "\n"
+    let defs ← (src.checkBytes input.toUTF8).mapError fun _ => "invalid lookup control"
+    let some c := defs.lookup "answer" | throw "missing lookup control"
+    let got ← validateCall s v args c.term c.type
+    unless got == want do throw s!"lookup {args} returned {got}, expected {want}"
+    return (args,got)
+
+def validate (s : Selection d) (v : Image d) : Except String (List (List String × String)) := do
   unless matchesImage s v do throw "emitted image differs from checked entry"
   match s.entry with
-  | .nat .. => return [← validateCall s v [] s.checked.term s.checked.type]
+  | .lookup .. => validateWorker s v
+  | .nat .. => return [([],← validateCall s v [] s.checked.term s.checked.type)]
   | .bits .. =>
     let mut answers := []
     for b in ["Off","On"] do
@@ -102,7 +157,8 @@ def validate (s : Selection d) (v : Image d) : Except String (List String) := do
         let selector := Term.var (← slot s.env ("Bit." ++ b))
         let payload := Term.var (← slot s.env ("Bit." ++ x))
         let t := Term.app .one (.app .one s.checked.term selector) payload
-        answers := (← validateCall s v [b,x] t (.var (← slot s.env "Bit"))) :: answers
+        let got ← validateCall s v [b,x] t (.var (← slot s.env "Bit"))
+        answers := ([b,x], got) :: answers
     return answers.reverse
 
 /-- Import the elaborated constant, reread the same source snapshot and
@@ -122,7 +178,8 @@ def verify (v : Image d) (args : List String) : IO UInt32 := do
           IO.eprintln "checked Core record changed on readback"
           return 1
         IO.FS.writeFile "entry.core" text
-        for answer in answers do IO.println answer
+        for (words, answer) in answers do
+          IO.println (String.intercalate " " words ++ "\t" ++ answer)
         return 0
     IO.eprintln "emitted scope differs from checked entry"
     return 1

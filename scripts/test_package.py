@@ -9,6 +9,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 DRIVER = [sys.executable, "-I", "-B", ROOT / "scripts/package.py"]
 BITS = ROOT / "examples/package/bits.linea"
+LOOKUP = ROOT / "examples/package/Lookup.linea"
 CASES = list(itertools.product(("Off", "On"), repeat=2))
 
 
@@ -37,8 +38,12 @@ def build(directory, name, source, *entry):
                    cwd=directory, check=True, timeout=120)
     assert (record / "input").read_bytes() == source.read_bytes()
     assert (record / "Payload.lean.txt").read_text().startswith("import Linea.Deploy.Runtime\n")
-    expect([ROOT / ".lake/build/bin/core", "check", record / "entry.core"],
-           0, b"accepted\n", b"", cwd=directory)
+    if "--lookup" in entry:
+        assert (record / "Scope.linea").read_bytes() == LOOKUP.with_name("Scope.linea").read_bytes()
+        assert "Scope.elimW" in (record / "entry.core").read_text()
+    else:
+        expect([ROOT / ".lake/build/bin/core", "check", record / "entry.core"],
+               0, b"accepted\n", b"", cwd=directory)
     dependencies(binary)
     return binary
 
@@ -53,6 +58,41 @@ def reject(directory, source, entry, reason):
         raise AssertionError(run)
 
 
+def check_lookup(clean):
+    # Independently scan left to right. The worker instead folds the tail first.
+    alphabet = [(0, "term", 0), (0, "term", 1), (0, "type", 2), (1, "term", 2)]
+    cases = [(query, 3, rows) for n in range(3)
+             for rows in itertools.product(alphabet, repeat=n) for query in (0, 1)]
+    skip = [(2, "type", 6), (3, "term", 2)]
+    hits = [(2, "term", 4), (2, "term", 5)]
+    cases += [(2, 7, skip + hits), (2, 7, skip + hits[::-1]), (2, 4, skip + hits),
+              (2, 7, skip), (7, 7, [(7, "type", 7)] * 3 + [(7, "term", 7)]),
+              (7, 0, [(7, "term", 0)] * 4), (7, 7, [(7, "type", 7)] * 4)]
+    for query, site, rows in cases:
+        args = [str(query), str(site)] + [str(field) for row in rows for field in row]
+        chosen = next((i for k, kind, i in rows if k == query and kind == "term"), None)
+        answer = f"Missing {site}" if chosen is None else f"Uses {chosen} {site}"
+        expect([clean / "lookup", *args], 0, (answer + "\n").encode(), b"", cwd=clean, env={})
+
+    bad = [[], ["1"], ["1", "2", "3"], ["1", "2", "3", "term"],
+           ["1", "2", "3", "Term", "4"], ["0", "0"] + ["0", "term", "0"] * 5]
+    for pos in (0, 1, 2, 4):
+        for word in ("", "-1", "00", "+1", "8", "10", "１", "0 "):
+            args = ["1", "2", "3", "term", "4"]
+            args[pos] = word
+            bad.append(args)
+    for args in bad:
+        expect([clean / "lookup", *args], 2, b"",
+               b"expected QUERY SITE and up to four KEY (term|type) ID triples, digits 0 to 7\n",
+               cwd=clean, env={})
+
+    # A well-typed worker that ignores key zero passes the four build
+    # samples. The same launch must follow the embedded code in each file.
+    args = ["0", "3", "0", "term", "1"]
+    expect([clean / "lookup", *args], 0, b"Uses 1 3\n", b"", cwd=clean, env={})
+    expect([clean / "skip-zero", *args], 0, b"Missing 3\n", b"", cwd=clean, env={})
+
+
 def test(clean):
     with tempfile.TemporaryDirectory() as tmp:
         directory = Path(tmp)
@@ -60,6 +100,15 @@ def test(clean):
             shutil.copy2(build(directory, name, BITS, name), clean)
         shutil.copy2(build(directory, "one", ROOT / "examples/package/next.linea", "answer"), clean)
         shutil.copy2(build(directory, "three", ROOT / "examples/add.core"), clean)
+        shutil.copy2(build(directory, "lookup", LOOKUP, "--lookup"), clean)
+        source = LOOKUP.read_text()
+        reject(directory, source.replace("S.Uses ident site", "S.Uses site ident"),
+               ["--lookup"], b"returned Uses 7 4, expected Uses 4 7")
+        reject(directory, source.replace("lookup", "other"), ["--lookup"], b"missing lookup")
+        mutant = directory / "SkipZero.linea"
+        mutant.write_text(source.replace("(same key query)",
+                          r"(B.Bit.elim (\_ -> B.Bit) (same key query) B.Off (same key N.Zero))"))
+        shutil.copy2(build(directory, "skip-zero", mutant, "--lookup"), clean)
         reject(directory, "bad : %1 Bit -> %1 Bit -> Bit\nbad b x = x\n", ["bad"], b"usage")
         reject(directory, "f : Bit -> Bit -> Bit\nf b x = x\n", ["f"], b"unsupported entry type")
         reject(directory, "x : Nat\nx = Zero\n#run x\n", ["x"], b"error[")
@@ -74,7 +123,7 @@ def test(clean):
         assert run.returncode == 1 and b"already exists" in run.stderr
         assert existing.read_bytes() == before
 
-    # Both the packaging scratch space and the records are gone.
+    # Both the packaging scratch space and the records are gone.\n    check_lookup(clean)
     for name, table in [("choose", ["Off", "On", "On", "Off"]),
                         ("keep", ["Off", "On", "Off", "On"])]:
         for args, answer in zip(CASES, table):

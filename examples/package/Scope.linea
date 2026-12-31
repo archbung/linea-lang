@@ -1,0 +1,11 @@
+module Compiler.Scope where
+  import Prelude.Foundation as B
+  import Prelude.Nat as N
+
+  data Scope : Type where
+    End : Scope
+    Bound : %1 N.Nat -> %1 B.Bit -> %1 N.Nat -> %1 Scope -> Scope
+
+  data Result : Type where
+    Missing : %1 N.Nat -> Result
+    Uses : %1 N.Nat -> %1 N.Nat -> Result
