@@ -23,7 +23,7 @@ def Fields.grow {k} : Fields d b k → Fields e b k
 def Constructor.grow (c : Constructor d b k) : Constructor e b k :=
   ⟨c.key.grow h,c.fields.grow h⟩
 
-def growSlot (s : Key d × Grade) := (s.1.grow h,s.2)
+def growSlot (s : Key d × ElimMode) := (s.1.grow h,s.2)
 
 def Family.grow : Family d → Family e
   | ⟨a,k,p,none,u,cs,r,l,more⟩ =>

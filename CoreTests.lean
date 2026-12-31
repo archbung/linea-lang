@@ -27,6 +27,7 @@ import CoreTests.Data
 import CoreTests.Generate
 import CoreTests.BoundedCodes
 import CoreTests.Unrestricted
+import CoreTests.MotiveLevels
 import CoreTests.Shared
 import CoreTests.Surface
 import CoreTests.Checker

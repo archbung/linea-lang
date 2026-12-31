@@ -705,7 +705,7 @@ def table : Library 51 :=
   [emptyF,unitF,bitF,natF,sigmaF,idF,urF,listF,vecF,finF,treeF]
 
 section
-deriving instance DecidableEq for Key, Parameters, Index, Fields, Constructor, Family
+deriving instance DecidableEq for Key, Parameters, Index, Fields, Constructor, ElimMode, Family
 def matchesSource : Bool := Id.run do
   let .ok src := Linea.Library.preludeFile | return false
   if h : src.size = 51 then

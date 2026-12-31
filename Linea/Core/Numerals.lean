@@ -9,8 +9,8 @@ structure NatShape (d : Nat) where
   typeKey : Key d
   zero : Key d
   succ : Key d
-  elim : Key d × Grade
-  additional : List (Key d × Grade) := []
+  elim : Key d × ElimMode
+  additional : List (Key d × ElimMode) := []
   universeLevel : Nat := 0
 
 namespace NatShape

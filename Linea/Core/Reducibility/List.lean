@@ -13,8 +13,8 @@ structure ListShape (d : Nat) where
   typeKey : Key d
   nilKey : Key d
   consKey : Key d
-  primary : Key d × Grade
-  additional : List (Key d × Grade) := []
+  primary : Key d × ElimMode
+  additional : List (Key d × ElimMode) := []
 
 namespace ListShape
 variable {d n : Nat} {ds : Library d} (L : ListShape d)
@@ -31,7 +31,7 @@ def family : Family d where
   universeLevel := 0
   ctors := [L.nilCtor,L.consCtor]
   elim := L.primary.1
-  scrut := L.primary.2
+  primary := L.primary.2
   additional := L.additional
 
 def nil (A : Term (d+n)) := Term.app .zero L.nilKey.term A
