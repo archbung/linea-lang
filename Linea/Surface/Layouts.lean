@@ -146,29 +146,12 @@ structure Program where
 
 -- Check the original lexical name against the local telescope before
 -- letting specialization distinguish global instances with suffixes.
-private def lexical (locals : List String) : Expr → Except Error Unit
-  | .name t => do
+private def lexical (names : ScopedNames) : Except Error Unit := do
+  for (t,locals) in names do
     let cs := t.text.toUTF8.data.toList.map fun b => Char.ofNat b.toNat
     let (before,rest) := cs.span fun c => c != '@' && c != '{' && c != '.'
     if !rest.isEmpty && locals.contains (String.ofList before) then
       throw (failure .scope t.site "a local variable shadows this declaration")
-  | .pi _ x _ a b _ => do
-    lexical locals a
-    lexical (x.toList ++ locals) b
-  | .lam x _ a b => do
-    if let some ty := a then lexical locals ty
-    lexical (x.text::locals) b
-  | .app t x => do lexical locals t; lexical locals x
-  | .caseHead x _ | .braced _ _ x => lexical locals x
-  | .sort _ | .omitted _ => pure ()
-
-private def lexicalData (d : DataDecl) : Except Error Unit := do
-  let mut locals := []
-  for (x,t) in d.params do
-    lexical locals t
-    locals := x.text :: locals
-  if let some i := d.index then lexical locals i
-  for (_,ty) in d.ctors do lexical locals ty
 
 def Allocation.program (a : Allocation p) : Except Error Program := do
   let mut result : Program := {}
@@ -182,16 +165,16 @@ def Allocation.program (a : Allocation p) : Except Error Program := do
         | throw (failure .grammar u.site "expected Type and a level before 'where'")
       let header := ⟨"data",t.site⟩ :: name :: (last :: {u with text := "Type"} :: before).reverse
       let d ← (UniverseSyntax.family header rest).mapError Error.invalid
-      lexicalData d
+      lexical (scopedDataNames d)
       result := {result with data := result.data ++ [⟨d,a.label b.height,a.extra b,!b.key.levels.isEmpty⟩]}
     | .equation,[sig,rhs] =>
       let eq ← (ModuleSyntax.equation (name::sig) (name::rhs)).mapError Error.invalid
-      lexical [] eq.signature
-      lexical [] eq.body
+      lexical (scopedNames [] eq.signature)
+      lexical (scopedNames [] eq.body)
       result := {result with defs := result.defs ++ [eq]}
     | .run,[ts] =>
       let e ← (ModuleSyntax.term ts).mapError Error.invalid
-      lexical [] e
+      lexical (scopedNames [] e)
       result := {result with runs := result.runs ++ [e]}
     | _,_ => throw (failure .grammar t.site "incomplete declaration")
   return result
