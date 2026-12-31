@@ -53,7 +53,7 @@ def compile_image(tmp, request):
 
 def validate(tmp, request):
     answers = subprocess.check_output([tmp / "Verify", *request], cwd=tmp).splitlines()
-    if len(answers) not in (1, 4) or (request[0] == "lookup" and len(answers) != 4):
+    if len(answers) not in (1, 4) or (request[0] in ("lookup", "events") and len(answers) != 4):
         raise ValueError("unexpected number of checked results")
     for line in answers:
         words, expected = line.split(b"\t")
@@ -64,7 +64,7 @@ def validate(tmp, request):
             raise ValueError(f"standalone output disagrees for {args}")
 
 
-def package(source, entry, output, record=None, *, lookup=False):
+def package(source, entry, output, record=None, *, worker=None):
     if output.exists() or output.is_symlink():
         raise ValueError(f"output already exists: {output}")
     if record is not None and record.resolve() == output.resolve():
@@ -75,10 +75,14 @@ def package(source, entry, output, record=None, *, lookup=False):
         tmp = Path(scratch)
         (tmp / "input").write_bytes(source.read_bytes())
         files = ["input", "entry.core", "Payload.lean"]
-        if lookup:
-            shutil.copyfile(ROOT / "examples/package/Scope.linea", tmp / "Scope.linea")
-            files.append("Scope.linea")
-            request = ["lookup", "input"]
+        if worker:
+            deps = ["Scope.linea"]
+            if worker == "events":
+                deps += ["Lookup.linea", "Events.linea"]
+            for name in deps:
+                shutil.copyfile(ROOT / "examples/package" / name, tmp / name)
+            files.extend(deps)
+            request = [worker, "input"]
         else:
             request = ["core", "input"] if entry is None else ["surface", "input", entry]
         compile_image(tmp, request)
@@ -98,16 +102,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("entry", nargs="?", help="surface definition (omit for explicit Core)")
-    parser.add_argument("--lookup", action="store_true",
-                        help="package the lookup definition in a closed worker module")
+    workers = parser.add_mutually_exclusive_group()
+    workers.add_argument("--events", dest="worker", action="store_const", const="events",
+                         help="package resolve for lexical scope events")
+    workers.add_argument("--lookup", dest="worker", action="store_const", const="lookup",
+                         help="package the lookup definition in a closed worker module")
     parser.add_argument("-o", "--output", type=Path, required=True)
     parser.add_argument("--record", type=Path, help="new directory for source and checked data")
     options = parser.parse_args()
-    if options.lookup and options.entry is not None:
-        parser.error("--lookup selects lookup and takes no entry name")
+    if options.worker and options.entry is not None:
+        parser.error(f"--{options.worker} takes no entry name")
     try:
         build_tools()
-        package(options.source, options.entry, options.output, options.record, lookup=options.lookup)
+        package(options.source, options.entry, options.output, options.record, worker=options.worker)
     except subprocess.CalledProcessError as error:
         print(f"packaging failed (status {error.returncode})", file=sys.stderr)
         return 1

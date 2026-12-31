@@ -127,6 +127,8 @@ copies in an empty environment. See [standalone programs](docs/standalone.md)
 to inspect the build record and replay a single case. The suite also
 [compares local bindings](docs/standalone.md#compare-lookup-with-the-frontend)
 with the copied lookup worker and checks the expected source positions.
+It also sends [scope events](docs/standalone.md#construct-scopes-in-linea)
+to a second worker and compares the whole sequence of answers.
 
 ### Axiom and import audit
 

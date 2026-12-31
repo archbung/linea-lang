@@ -19,10 +19,22 @@ structure Lookup (d : Nat) where
   uses : Fin d
   deriving DecidableEq
 
+structure Events (d : Nat) where
+  lookup : Lookup d
+  done : Fin d
+  enter : Fin d
+  use : Fin d
+  leave : Fin d
+  complete : Fin d
+  invalid : Fin d
+  answer : Fin d
+  deriving DecidableEq
+
 inductive Entry (d : Nat) where
   | bits (off on : Fin d)
   | nat (zero succ : Fin d)
   | lookup (tags : Lookup d)
+  | events (tags : Events d)
   deriving DecidableEq
 
 structure Image (d : Nat) where
@@ -72,6 +84,34 @@ def decode (t : Lookup d) (value : Term d) : Option String := do
 
 end Lookup
 
+namespace Events
+
+/-- Decode syntax only. Even an unmatched Leave goes to Linea. -/
+private def stream (t : Events d) : Nat → List String → Option (Term d)
+  | _, [] => some (.var t.done)
+  | k+1, "leave" :: rest => do
+    return .app .one (.var t.leave) (← t.stream k rest)
+  | k+1, word :: key :: pos :: rest => do
+    let tag ← match word with
+      | "enter" => some t.enter
+      | "use" => some t.use
+      | _ => none
+    let head := Term.app .one (.var tag) (← t.lookup.number key)
+    return .app .one (.app .one head (← t.lookup.number pos)) (← t.stream k rest)
+  | _, _ => none
+
+def decode (t : Events d) : Term d → Option String
+  | .var tag => do
+    if tag = t.complete then return "Complete"
+    if tag = t.invalid then return "Invalid"
+    none
+  | .app .one (.app .one (.var tag) result) rest => do
+    guard (tag = t.answer)
+    return (← t.lookup.decode result) ++ " " ++ (← t.decode rest)
+  | _ => none
+
+end Events
+
 private def bit (off on : Fin d) : String → Option (Term d)
   | "Off" => some (.var off)
   | "On" => some (.var on)
@@ -79,6 +119,7 @@ private def bit (off on : Fin d) : String → Option (Term d)
 
 def Image.call (image : Image d) (args : List String) : Option (Term d) := do
   match image.entry, args with
+  | .events tags, _ => return .app .many image.code (← tags.stream 16 args)
   | .lookup tags, _ => tags.call image.code args
   | .nat .., [] => return image.code
   | .bits off on, [b,x] =>
@@ -93,6 +134,7 @@ def Entry.decode (entry : Entry d) (value : Term d) : Option String := do
     if tag = on then return "On"
     none
   | .lookup tags => tags.decode value
+  | .events tags => tags.decode value
   | .nat zero succ => return toString (← Checker.readNat zero succ value)
 
 inductive Failure where
@@ -114,6 +156,7 @@ def launch (image : Image d) (args : List String) : IO UInt32 := do
     IO.eprintln (match image.entry with
       | .bits .. => "expected two arguments, each Off or On"
       | .nat .. => "expected no arguments"
+      | .events .. => "expected up to 16 events (enter KEY ID, use KEY SITE, leave), digits 0 to 7"
       | .lookup .. => "expected QUERY SITE and up to four KEY (term|type) ID triples, digits 0 to 7")
     return 2
   | .error .exhausted => IO.eprintln "inconclusive: evaluator fuel exhausted"; return 3

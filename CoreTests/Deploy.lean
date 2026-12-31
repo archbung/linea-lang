@@ -42,4 +42,16 @@ private def num := Checker.numeral tags.zero tags.succ
   | .error .exhausted => true
   | _ => false
 
+private def events : Events 8 := ⟨tags,0,1,2,3,4,5,6⟩
+
+private def answer (result rest : Term 8) : Term 8 :=
+  .app .one (.app .one (.var events.answer) result) rest
+
+#guard events.decode (answer (uses (num 1) (num 2)) (.var events.complete)) == some "Uses 1 2 Complete"
+#guard events.decode (answer (uses (num 1) (num 2)) (.var events.leave)) == none
+#guard events.decode (answer (uses (num 1) (num 8)) (.var events.complete)) == none
+#guard events.decode (.app .one (.var events.answer) (num 2)) == none
+#guard events.decode (.app .many (.app .one (.var events.answer) (uses (num 1) (num 2)))
+  (.var events.complete)) == none
+
 end Tests.Deploy

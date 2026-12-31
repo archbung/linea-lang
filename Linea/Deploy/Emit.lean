@@ -52,11 +52,16 @@ private def family (f : Family d) : String :=
   s!"⟨{key f.key}, {f.arity}, {params f.params}, {option term f.index}, " ++
     s!"{f.universeLevel}, {ctors}, {key f.elim}, {mode f.primary}, {extra}⟩"
 
+private def lookupSlots (t : Lookup d) :=
+  "⟨" ++ String.intercalate ", "
+    ([t.zero,t.succ,t.off,t.on,t.empty,t.bound,t.missing,t.uses].map slot) ++ "⟩"
+
 private def entry : Entry d → String
   | .bits a b => s!"(.bits {slot a} {slot b})"
-  | .lookup t =>
-    let tags := [t.zero,t.succ,t.off,t.on,t.empty,t.bound,t.missing,t.uses]
-    "(.lookup ⟨" ++ String.intercalate ", " (tags.map slot) ++ "⟩)"
+  | .lookup t => "(.lookup " ++ lookupSlots t ++ ")"
+  | .events t =>
+    let tags := [t.done,t.enter,t.use,t.leave,t.complete,t.invalid,t.answer]
+    "(.events ⟨" ++ lookupSlots t.lookup ++ ", " ++ String.intercalate ", " (tags.map slot) ++ "⟩)"
   | .nat a b => s!"(.nat {slot a} {slot b})"
 
 def image (v : Image d) : String :=

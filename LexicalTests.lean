@@ -1,8 +1,8 @@
 import Linea.Library
 
-/-! Test adapter for the packaged lookup worker. Collect all visible
-binders from syntax before asking the ordinary frontend to check a file.
-The worker receives only the request column of each comparison. -/
+/-! Compare two workers to one frontend check. The lookup worker receives
+visible bindings at each use. The event worker receives one traversal
+of the syntax. Both inputs are assembled before checking. -/
 open Linea Core Surface
 local instance : BEq String := ⟨fun a b => decide (a = b)⟩
 
@@ -43,6 +43,22 @@ private def collect (scope : List (Nat × String)) (state : Inputs) (e : Expr) :
     return ⟨names,state.requests ++ [⟨tok,site,args⟩]⟩
   | _ => throw "unsupported body"
 
+-- Only the token position advances from one sibling to the next. No
+-- scope, resolved indices or checked terms are inputs to this traversal.
+private def events (names : List String) (pos : Nat) (e : Expr) :
+    Except String (Nat × List String) := do
+  match e with
+  | .app f x =>
+    let (next,left) ← events names pos f
+    let (stop,right) ← events names next x
+    return (stop,left ++ right)
+  | .lam tok none none body =>
+    let (stop,inner) ← events names (pos+1) body
+    let some name := tok.binding | return (stop,inner)
+    return (stop,s!"enter {names.idxOf name} {pos}" :: inner ++ ["leave"])
+  | .name tok => return (pos+1,[s!"use {names.idxOf tok.text} {pos}"])
+  | _ => throw "unsupported body"
+
 -- Walk checked Core in parallel with the parsed body to reject changes
 -- of shape. Core counts *all* slots from the inside, even anonymous
 -- binders. Recover an outermost-first binder ID without comparing names.
@@ -66,6 +82,8 @@ def compareFile (lib : Source) (bytes : ByteArray) : Except String (List String)
   if eq.name.binding.isNone then throw "unnamed definition"
   if eq.signature.visibility.any Option.isSome then throw "hidden binder"
   let inputs ← collect [] {} eq.body
+  let (count,stream) ← events inputs.spellings 0 eq.body
+  unless count == inputs.spellings.length do throw "event count mismatch"
   let answers ← match lib.checkBytes bytes with
     | .ok [(_,checked)] => do
       let (stop,uses) ← observe [] 0 eq.body checked.term
@@ -78,10 +96,13 @@ def compareFile (lib : Source) (bytes : ByteArray) : Except String (List String)
       pure [(r.site,s!"Missing {r.site}")]
     | _ => throw "inconclusive check"
   unless answers.length == inputs.requests.length do throw "use count mismatch"
-  (inputs.requests.zip answers).mapM fun (r,(site,answer)) => do
+  let rows ← (inputs.requests.zip answers).mapM fun (r,(site,answer)) => do
     unless r.site == site do throw "use site mismatch"
     let p := r.use.site
     return s!"{p.line}:{p.column}:{p.width}\t" ++ String.intercalate " " r.args ++ "\t" ++ answer
+
+  let expected := String.intercalate " " (answers.map Prod.snd ++ ["Complete"])
+  return ("events\t" ++ String.intercalate " " stream ++ "\t" ++ expected) :: rows
 
 end LexicalTests
 

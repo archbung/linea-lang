@@ -1,0 +1,14 @@
+module Compiler.Events where
+  import Prelude.Nat as N
+  import Compiler.Scope as S
+
+  data Events : Type where
+    Done : Events
+    Enter : %1 N.Nat -> %1 N.Nat -> %1 Events -> Events
+    Use : %1 N.Nat -> %1 N.Nat -> %1 Events -> Events
+    Leave : %1 Events -> Events
+
+  data Answers : Type where
+    Complete : Answers
+    Invalid : Answers
+    Answer : %1 S.Result -> %1 Answers -> Answers

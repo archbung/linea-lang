@@ -1,8 +1,8 @@
 """Compare a packaged lookup worker with local references in checked source."""
+import argparse
 import itertools
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,22 +16,36 @@ def launch(worker, args, expected):
         raise AssertionError((args, expected, run))
 
 
-def compare(worker, paths, expected=None):
+def compare(worker, paths, expected=None, events=None):
     run = subprocess.run([ADAPTER, *paths], capture_output=True, text=True, timeout=120)
     if run.returncode or run.stderr:
         raise AssertionError(run.stderr or run)
     rows = [[] for _ in paths]
+    streams = {}
     for line in run.stdout.splitlines():
         index, span, request, answer = line.split("\t")
-        rows[int(index)].append((span, request, answer))
+        i = int(index)
+        if span == "events":
+            if i in streams:
+                raise AssertionError("duplicate event stream")
+            streams[i] = request, answer
+        else:
+            rows[i].append((span, request, answer))
     for i, uses in enumerate(rows):
         if not uses or (expected is not None and uses != expected[i]):
             raise AssertionError((paths[i].read_text(), uses, expected and expected[i]))
+        request, answer = streams[i]
+        if answer != " ".join([row[2] for row in uses] + ["Complete"]):
+            raise AssertionError((request, answer, uses))
+        if events:
+            if expected is None:
+                print(f"{paths[i]}  {request}  =>  {answer}")
+            launch(events, request, answer)
         for span, request, answer in uses:
             if expected is None:
                 print(f"{paths[i]}:{span}  {request}  =>  {answer}")
             launch(worker, request, answer)
-    return rows
+    return rows, streams
 
 
 def projections():
@@ -72,14 +86,37 @@ def controls():
     ] + [("2:23:1", "1 7 1 term 1 0 term 0", "Uses 1 7")]
 
 
-def test(worker, directory):
+def expected_events():
+    # Hand-written traversals for controls(), including both sibling cases.
+    yield "enter 0 0 enter 0 1 use 0 2 leave use 0 3 leave"
+    yield "enter 0 0 enter 0 1 use 0 2 leave leave"
+    for _ in range(3):
+        yield "enter 0 0 use 0 1 leave"
+    yield "enter 0 0 use 1 1 leave"
+    yield "enter 0 0 enter 1 1 use 0 2 enter 1 3 use 1 4 leave use 1 5 leave leave"
+    yield "enter 0 0 enter 1 1 use 0 2 use 0 3 use 0 4 use 0 5 use 0 6 use 1 7 leave leave"
+    for n in range(1, 5):
+        for slots in itertools.product(("x", "y", "_"), repeat=n):
+            enter = [f"enter {slots.index(x)} {i}" for i, x in enumerate(slots) if x != "_"]
+            for use in ("x", "y", "z"):
+                key = (slots + (use,)).index(use)
+                yield " ".join(enter + [f"use {key} {n}"] + ["leave"] * len(enter))
+
+
+def test(worker, directory, events=None):
     paths, expected = [], []
     for i, (src, rows) in enumerate(itertools.chain(controls(), projections())):
         path = directory / f"{i}.linea"
         path.write_text(src + "\n", encoding="utf-8")
         paths.append(path)
         expected.append(rows)
-    actual = compare(worker, paths, expected)
+    actual, streams = compare(worker, paths, expected, events)
+    requests = list(expected_events())
+    if len(requests) != len(paths) or len(streams) != len(paths):
+        raise AssertionError("event count mismatch")
+    for i, request in enumerate(requests):
+        if streams[i][0] != request:
+            raise AssertionError((i, streams[i], request))
     total = sum(map(len, actual))
 
     # Reversing just the two visible rows in the first call changes the
@@ -93,6 +130,12 @@ def test(worker, directory):
     launch(worker, " ".join(words), "Uses 1 1")
     if good != "Uses 1 2":
         raise AssertionError(good)
+
+    if events:
+        # Move a Leave across the argument. Only its binding should change.
+        launch(events, "enter 0 0 enter 0 1 use 0 2 use 0 3 leave leave",
+               "Uses 1 2 Uses 1 3 Complete")
+        print(f"scope events passed {len(paths)} streams, {total} uses and the delayed leave")
 
     bad = [
         ("f : Bit -> Bit\nf x = Bit.Nope", "qualified name"),
@@ -120,11 +163,15 @@ def test(worker, directory):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        sys.exit("usage: test_lexical.py WORKER [FILE ...]")
-    binary = Path(sys.argv[1]).resolve()
-    if sys.argv[2:]:
-        compare(binary, [Path(p) for p in sys.argv[2:]])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--events", type=Path)
+    parser.add_argument("worker", type=Path)
+    parser.add_argument("files", nargs="*", type=Path)
+    opts = parser.parse_args()
+    binary = opts.worker.resolve()
+    resolver = opts.events.resolve() if opts.events else None
+    if opts.files:
+        compare(binary, opts.files, events=resolver)
     else:
         with tempfile.TemporaryDirectory() as tmp:
-            test(binary, Path(tmp))
+            test(binary, Path(tmp), resolver)
