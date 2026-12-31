@@ -35,7 +35,7 @@ lake exe surface --prelude examples/fold-nat.linea
 - [Use the standard library](docs/standard-library.md) to mirror a tree with a proof or sort records without losing ties.
 - [Read a proof by cases](examples/choice.linea) or [try it yourself](docs/standard-library.md#prove-two-linear-programs-equal).
 - [Run a console program](docs/console.md) with a script or binary standard streams.
-- [Build a standalone executable](docs/standalone.md) for a pure calculation or a function of two bits.
+- [Build a standalone executable](docs/standalone.md) for a calculation, a function of two bits or ordered name lookup.
 - [Explore key results](docs/results.md) and [their implementation](docs/README.md#implementation-and-proofs).
 - [Contribute](CONTRIBUTING.md) by reproducing a bug, adding a test or checking a proof.
 
