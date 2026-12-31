@@ -26,6 +26,19 @@ Those comparisons leave open whether every source program expands as intended.
 
 ## Checking
 
+### Can a fold return at a different universe level?
+
+Yes. Each [Core eliminator](declarations.md) has its own result level.
+For an admitted library, [Library.modes](../Linea/Core/Admission.lean)
+ensures uniqueness by scrutiny grade and resolved level within a family.
+The [computability proof](../Linea/Core/Normalization/Eliminators.lean)
+uses `motiveEq` and `motiveResult` at the selected level while keeping
+membership in the original family. [GraphAction.realize](../Linea/Core/Semantics/Elimination.lean)
+still requires sortedness and smallness of the original constructor
+fields. Neither argument requires an order between the two levels.
+The [tests](../CoreTests/MotiveLevels.lean) exercise admitted libraries,
+usage rejection, actual results and erased recursive dispatch.
+
 ### How little allowance is enough?
 
 For a use expression with any valid budget, inference finds one that
