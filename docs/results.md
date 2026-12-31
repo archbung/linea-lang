@@ -7,6 +7,12 @@ Start with a question about [checking](#checking), [evaluation](#evaluation),
 Search each linked file for the last part of the name. For example,
 look for `theorem complete` inside `namespace Source` for `Source.complete`.
 
+The [static module example](modules.md) checks clients before selecting a
+provider. [Regression tests](../CoreTests/Modules.lean) distinguish shared
+imports from fresh results and reject an opaque observation. These are
+tests of [source linking](../Linea/Modules.lean) over the fixed prelude.
+The proofs below start with the generated Core terms.
+
 ## Where the guarantees begin
 
 The **Lean proofs** below concern Core terms whose variable references

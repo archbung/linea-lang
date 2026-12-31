@@ -1,0 +1,12 @@
+module Bits : Store where
+  Key : %0 Nat -> Type
+  Key _ = Bit
+
+  get : (%0 n : Nat) -> %1 Bit -> Key n
+  get _ r = r
+
+  flip : %1 Bit -> Bit
+  flip b = Bit.elim (\_ -> Bit) On Off b
+
+  put : (%0 n : Nat) -> %1 Bit -> %1 Key n -> Bit
+  put _ w k = Bit.elim (\_ -> Bit) k (flip k) w

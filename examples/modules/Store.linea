@@ -1,0 +1,7 @@
+signature Store where
+  Key : %0 Nat -> Type
+  get : (%0 n : Nat) -> %1 Bit -> Key n
+  put : (%0 n : Nat) -> %1 Bit -> %1 Key n -> Bit
+
+  index : %1 Nat -> Nat
+  index n = n

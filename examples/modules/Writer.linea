@@ -1,0 +1,3 @@
+module Writer (S : Store) where
+  write : (%0 n : Nat) -> %1 Bit -> %1 S.Key (S.index n) -> Bit
+  write n w key = S.put n w key

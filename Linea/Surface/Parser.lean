@@ -82,7 +82,7 @@ def identifier (s : String) : Bool :=
 
 -- Explicit Core shares the lexical identifier test above. Only the
 -- surface grammar reserves these two words.
-private def surfaceName (s : String) := identifier s && s != "case" && s != "of"
+def surfaceName (s : String) := identifier s && s != "case" && s != "of"
 
 private def lex (line : Nat) (s : List Char) (levels : Bool) : Except Diagnostic (List Token) :=
   scan s 1 "" []
@@ -494,4 +494,23 @@ def parseSource (source : ByteArray) : Except Diagnostic Program := do
   let (decls,defs,runs) ← parseProgram source
   return ⟨decls,defs.map Equation.toDefinition,runs⟩
 
+namespace ModuleSyntax
+
+/-- One header followed by a layout block. Keep original coordinates. -/
+def rows (source : ByteArray) : Except Diagnostic (List Token × List (List Token)) := do
+  let head :: body ← lines source | throw (problem ⟨1,1,1⟩ "expected a module header")
+  let indent := (start (body.headD [])).column
+  let mut blocks := []
+  for row in body do
+    if (start row).column < indent then throw (problem (start row) "misaligned module item")
+    if (start row).column == indent then blocks := [row] :: blocks
+    else
+      let g :: gs := blocks | throw (problem (start row) "missing module item")
+      blocks := (row :: g) :: gs
+  return (head, blocks.reverse.map fun b => b.reverse.flatten)
+
+def term (ts : List Token) := complete ts
+def equation (sigLine eqLine : List Token) := definition sigLine eqLine
+
+end ModuleSyntax
 end Linea.Surface

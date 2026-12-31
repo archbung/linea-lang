@@ -577,4 +577,11 @@ def Source.client (s : Source) (input : ByteArray) : Except Error Source := do
   let (defs,runs) ← checkProgram s.env s.definitions defs runs
   return {s with definitions := defs, runs}
 
+/-- Check an elaborated block against earlier checked definitions, retaining
+the common admitted table. No run expression is evaluated here. -/
+def Source.checkBlock (s : Source) (defs : List Equation) (runs : List Expr) :
+    Except Error Source := do
+  let (entries,values) ← checkProgram s.env s.definitions defs runs
+  return {s with definitions := s.definitions ++ entries, runs := values}
+
 end Linea.Surface
