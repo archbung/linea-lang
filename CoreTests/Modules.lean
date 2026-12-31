@@ -273,4 +273,35 @@ private def hidden (expr : String) :=
     PackKey : %1 S.Key Zero -> Packed"] .scope
 
 
+-- An unavailable generated suffix must not resolve to a private family
+-- in an unrelated unit whose name includes the public family's name.
+private def suffixCollision := ["module A where
+  data X : Type where
+    MkX : %1 Bit -> X","module Main where
+  import A
+  reveal : Type
+  reveal = A.X.elim0"]
+
+#guard rejects suffixCollision .scope
+#guard rejects (suffixCollision ++ ["signature Hidden where","module A.X : Hidden where
+  data elim0 : Type where
+    Secret : elim0"]) .scope
+#guard rejects ["module A where
+  data Pair : Type where"] .scope
+#guard rejects [tokenUnit "A","signature S where
+  import A as Bit"] .scope
+
+private def helperCollision := ["module A where
+  data X : Type where
+    MkX : %1 Bit -> X","signature Hidden where",
+  "module data.A.X : Hidden where
+    elim0 : Bit
+    elim0 = On","module Main where
+    import A
+    import data.A.X as S
+    #run A.X.elim0"]
+
+#guard rejects helperCollision .scope
+#guard rejects helperCollision.reverse .scope
+
 end Linea.Modules.Tests

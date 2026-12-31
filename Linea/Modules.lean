@@ -155,8 +155,11 @@ private def call (name : String) (site : Span) (args : List Expr) :=
 
 -- Use generated names even for constructors. Otherwise the shared
 -- admission table would make a sealed constructor visible by short name.
-private def familyKey (owner name : String) := "@data." ++ owner ++ "." ++ name
-private def ctorKey (owner family name : String) := "@ctor." ++ owner ++ "." ++ family ++ "." ++ name
+-- The owner may itself contain dots. A source component can never
+-- consume the marker before the family or the exported name.
+private def memberKey (owner : String) := "@term." ++ owner ++ ".@"
+private def familyKey (owner name : String) := "@data." ++ owner ++ ".@" ++ name
+private def ctorKey (owner family name : String) := "@ctor." ++ owner ++ ".@" ++ family ++ ".@" ++ name
 
 private def members (owner : String) (d : DataDecl) : Names := Id.run do
   let family := d.name.text
@@ -230,7 +233,7 @@ private def fieldNames (inst : Instance) (site : Span) : Names :=
   let args := vars (abstractFields inst site)
   let abstractNames := (inst.spec.fields.map (·.1.text)).zip args
   let derived := inst.spec.defs.map fun e =>
-    (e.name.text,call ("@" ++ inst.spec.name.text ++ "." ++ e.name.text) site args)
+    (e.name.text,call (memberKey inst.spec.name.text ++ e.name.text) site args)
   abstractNames ++ derived
 
 private structure Template where
@@ -271,7 +274,7 @@ private def connect (s : Source) (ctx : Context) (file : File) : Except Error Sc
       | throw (problem imp.target s!"unknown module '{imp.target.text}'")
     let supplied ← Link.supply (·.spec.name.text) scope.supplies imp.target imp.args m.file.params
     let sources := m.deps ++ supplied.val
-    let key := "@" ++ m.file.name.text ++ "."
+    let key := memberKey m.file.name.text
     let path := file.name.text ++ "." ++ imp.alias.text
     let inputs := String.join (supplied.val.map fun inst => " " ++ inst.origin.render)
     let mut report := path ++ " -> " ++ m.file.name.text ++ inputs
@@ -310,7 +313,7 @@ private def definitions (s : Source) (file : File) (ps : Telescope) (scope : Nam
   let mut equations := []
   let mut names := scope
   for e in file.defs do
-    let key := "@" ++ file.name.text ++ "." ++ e.name.text
+    let key := memberKey file.name.text ++ e.name.text
     -- A type definition such as Key n = S.Key n computes a type as
     -- its result. Its body is live when checked in isolation. Allow
     -- access to the family there, while clients still pass it erased
@@ -331,10 +334,11 @@ private def bitEquation (site : Span) (value : Expr) : Equation :=
 
 -- A function over the signature checks formation even with no provider.
 -- Applying that same function checks every witness at its dependent type.
-private def checkKey (spec : File) := "@" ++ spec.name.text ++ ".@accept"
+private def checkKey (spec : File) := memberKey spec.name.text ++ "@accept"
 
 private def checkSpec (s : Source) (file : File) : Except Error Source := do
   let mut seen := []
+  for imp in file.imports do ensureFresh s [] imp.alias
   for (x,ty) in file.fields do
     ensureFresh s seen x
     if file.defs.any (·.name.site.line < x.site.line) then
@@ -375,8 +379,7 @@ private def checkModule (s : Source) (ctx : Context) (file : File) :
     throw (problem file.name "ambiguous generated module parameter")
   for d in file.decls do
     for tok in d.name :: d.ctors.map Prod.fst do
-      if s.env.names.lookup tok.text |>.isSome then
-        throw (problem tok s!"data name conflicts with prelude '{tok.text}'")
+      ensureFresh s [] tok
   let (defs,locals) ← definitions s file ps names []
   let result ← file.ascribed.mapM (signatureOf ctx)
   let mut checks := defs
