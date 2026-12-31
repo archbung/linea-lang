@@ -91,6 +91,7 @@ def check_lookup(clean):
     args = ["0", "3", "0", "term", "1"]
     expect([clean / "lookup", *args], 0, b"Uses 1 3\n", b"", cwd=clean, env={})
     expect([clean / "skip-zero", *args], 0, b"Missing 3\n", b"", cwd=clean, env={})
+    print(f"lookup passed {len(cases)} comparisons, {len(bad)} rejections and the key-zero mutation")
 
 
 def test(clean):
@@ -123,7 +124,8 @@ def test(clean):
         assert run.returncode == 1 and b"already exists" in run.stderr
         assert existing.read_bytes() == before
 
-    # Both the packaging scratch space and the records are gone.\n    check_lookup(clean)
+    # Both the packaging scratch space and the records are gone.
+    check_lookup(clean)
     for name, table in [("choose", ["Off", "On", "On", "Off"]),
                         ("keep", ["Off", "On", "Off", "On"])]:
         for args, answer in zip(CASES, table):
