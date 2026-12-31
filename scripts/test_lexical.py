@@ -95,6 +95,10 @@ def test(worker, directory):
         raise AssertionError(good)
 
     bad = [
+        ("f : Bit -> Bit\nf x = Bit.Nope", "qualified name"),
+        ("f : Bit -> Bit\nf x = Bit.On", "qualified name"),
+        ("_ : Bit -> Bit\n_ x = miss", "unnamed definition"),
+        ("_ : Bit -> Bit\n_ x = x", "unnamed definition"),
         ("f : Bit -> Bit\nf x = On", "nonlocal variable"),
         ("f : Bit -> Bit\nf x = (\\(y : Bit) -> y) x", "unsupported body"),
         ("f : Bit -> Bit\nf x = x\n#run f On", "expected one signed equation"),

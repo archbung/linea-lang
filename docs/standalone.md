@@ -131,12 +131,12 @@ a final use of `x`, `y` or `z`. Reversing the two rows of the first
 request above returns `Uses 0 2`. Changing only its site to 1 returns
 `Uses 1 1`. Comparing just the result type or the binder misses errors.
 
-Each file contains one signed definition with explicit parameters.
+Each file contains one named, signed definition with explicit parameters.
 The body may contain local names, unannotated lambdas and applications
 that preserve the parsed shape. The test covers up to eight binder and
 use positions and four visible names, including shadowed declarations.
 Every local uses the term namespace, even a parameter of type `Type`.
-Global references, hidden arguments, partial checks with several uses
+Qualified names, global references, hidden arguments, partial checks with several uses
 and module alias resolution fall outside the comparison. The parser is
 shared. Agreement on these cases leaves general resolution correctness
 open.

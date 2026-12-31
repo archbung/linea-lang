@@ -225,6 +225,36 @@ leave the host compiler, argument decoding and output outside the proof.
 
 ## Programs
 
+### Which effect laws hold?
+
+**Linea proofs.** Fix any small operation type O, reply family
+`R : O -> Type`, small result types and small answer X. The
+[effects library](../Effects.linea) proves `leftUnit`, `rightUnit`
+and `associativity` as equalities in X after applying `run` to each
+side with any reusable operation clause and linear return clause.
+`operation` passes the reply to the remaining computation and
+`returned` applies the return clause. `sameFirst` lets an observed
+equality replace the first computation in a bind. `closed` checks
+`runPure` on pure values.
+
+The explicit lambda in [run](effects.md#check-the-laws) matters
+for right unit by conversion. These equations leave equality of
+the functions themselves and substitution into arbitrary contexts
+open. No law forces all handlers to have the intended behavior.
+
+In the [example](../examples/effects/client.linea), `delegate` and
+`resumeOuter` check forwarding and resumption with the current state
+for an arbitrary outer signature. [Exchange and quiet](../examples/effects/laws.linea)
+check the full six-request computation for setting On and seed Off,
+with any small linear argument. Both preserve that argument and
+end in state On. The collecting handler also records Off then On.
+[CliTests](../CliTests.lean) checks these last two proofs at fuel 512.
+
+**Tests.** The [process tests](../scripts/test_effects.py) compare
+two log traces and a silent run, and distinguish a false logger
+from a lost update. They also exercise wrong replies and linear
+misuse. The [console](console.md) separately handles external actions.
+
 ### Which console traces are possible?
 
 For the [console runner](console.md), consider a checked closed start

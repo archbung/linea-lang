@@ -33,6 +33,8 @@ private def collect (scope : List (Nat × String)) (state : Inputs) (e : Expr) :
     if scope.length ≥ 4 then throw "too many visible bindings"
     collect ((id,name) :: scope) next body
   | .name tok =>
+    -- Qualified constructors also parse as names, but can never be locals.
+    if tok.text.toUTF8.data.toList.any (fun b => b.toNat == '.'.toNat) then throw "qualified name"
     let site := state.spellings.length
     if site ≥ 8 then throw "too many tokens"
     let names := state.spellings ++ [tok.text]
@@ -61,6 +63,7 @@ termination_by structural e
 
 def compareFile (lib : Source) (bytes : ByteArray) : Except String (List String) := do
   let .ok [eq] := parseEquations bytes | throw "expected one signed equation"
+  if eq.name.binding.isNone then throw "unnamed definition"
   if eq.signature.visibility.any Option.isSome then throw "hidden binder"
   let inputs ← collect [] {} eq.body
   let answers ← match lib.checkBytes bytes with
@@ -73,7 +76,7 @@ def compareFile (lib : Source) (bytes : ByteArray) : Except String (List String)
       unless decide (d.category = .scope ∧ d.site = r.use.site ∧
           d.message = s!"unknown name '{r.use.text}'") do throw "unrelated diagnostic"
       pure [(r.site,s!"Missing {r.site}")]
-    | _ => throw "inconclusive or unnamed definition"
+    | _ => throw "inconclusive check"
   unless answers.length == inputs.requests.length do throw "use count mismatch"
   (inputs.requests.zip answers).mapM fun (r,(site,answer)) => do
     unless r.site == site do throw "use site mismatch"
