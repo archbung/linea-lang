@@ -5,8 +5,9 @@
 A [family](../Linea/Core/Family.lean) specifies a [universe](glossary.md#universe), erased uniform
 parameters, an optional erased [index](glossary.md#index) and constructors with graded fields.
 The generator supplies the family type, constructor types and a dependent
-[eliminator](glossary.md#eliminator) for each selected mode. Each [motive](glossary.md#motive) returns at the family
-level. Unit with one linear eliminator needs three slots.
+[eliminator](glossary.md#eliminator) for each selected mode. Each [motive](glossary.md#motive)
+returns at the selected result level, which defaults to the family level.
+Unit with one linear eliminator needs three slots.
 
 ```lean
 import Linea.Core
@@ -27,7 +28,7 @@ Annotations use [scoped terms](../Linea/Core/Scope.lean) with the whole
 table allocated and the indicated number of locals. Use `Key.term` to
 refer to a declaration underneath binders.
 
-To request every permitted mode, supply the first eliminator key and
+To request every permitted grade at the family level, supply the first eliminator key and
 call [`Family.generate`](../Linea/Core/Generate.lean) with the external
 names for the unrestricted and erased heads. It replaces the input's
 mode selection. Reserve two consecutive eliminator slots, or three for
