@@ -1,6 +1,7 @@
 import Linea.Console
 import Linea.Explicit
 import Linea.Library
+import Linea.UniverseLibrary
 
 /-! Run from the package root. Read one more line than expected to detect trailing output. -/
 local instance : BEq String := ⟨fun a b => decide (a = b)⟩
@@ -261,6 +262,27 @@ private def consoleTests : IO Unit := do
   let child ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_console.py"] }
   unless (← child.wait) = 0 do throw (IO.userError "console process tests failed")
 
+open Linea.Surface in
+private def effectTests : IO Unit := do
+  let child ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_effects.py"] }
+  unless (← child.wait) = 0 do throw (IO.userError "effect examples failed")
+  -- The six-request equations need more reduction steps than the CLI allows.
+  -- Use the same loader and quantified prelude, changing only the test budget.
+  let mut input := ByteArray.empty
+  for file in ["examples/effects/signature.linea", "Effects.linea",
+      "examples/effects/client.linea", "examples/effects/laws.linea"] do
+    input := input ++ (← IO.FS.readBinFile file)
+  let .ok prior := Universes.declarations Linea.UniverseLibrary.source.toUTF8
+    | throw (IO.userError "invalid universe prelude")
+  match Universes.load input (prior := prior) (fuel := 512) with
+  | .error err =>
+    (← IO.getStderr).write (err.render "effects" input "universe checking budget")
+    throw (IO.userError "failed to check effect equations")
+  | .ok checked =>
+    let names := checked.source.definitions.map Prod.fst
+    unless names.contains "exchange" && names.contains "quiet" do
+      throw (IO.userError "missing effect equations")
+
 def main : IO Unit := do
   check #["--universes","examples/successor.linea"] 0
     ("checked scheme Pair\nchecked scheme List\nadmitted Unit\nadmitted Bit\n" ++
@@ -271,6 +293,7 @@ def main : IO Unit := do
   consoleTests
   let packages ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_package.py"] }
   unless (← packages.wait) = 0 do throw (IO.userError "standalone process tests failed")
+  effectTests
   surfaceFailures
   diagnosticPair "f : Nat\nf = Succ On" "f : Nat\nf = Succ Zero" fun path =>
     s!"{path}:2:10: error[type] expected Nat, found Bit\n  | f = Succ On\n  |          ^^\n" ++

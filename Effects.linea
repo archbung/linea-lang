@@ -1,0 +1,89 @@
+-- Use with surface --universes --prelude. Place client data before this file.
+-- O describes requests. R o is the reply expected by that request.
+data Empty : Type where
+
+data Unit : Type where
+  Star : Unit
+
+-- A clause consumes its request and its resumption once per invocation.
+Clause : (%0 O : Type) -> (%0 R : O -> Type) -> (%0 X : Type) -> Type
+Clause O R X = (%1 o : O) -> %1 (%1 R o -> X) -> X
+
+-- The handler can answer many requests. The return path can hold a linear value.
+Eff : (%0 O : Type) -> (%0 R : O -> Type) -> (%0 A : Type) -> Type 1
+Eff O R A = (%0 X : Type) -> Clause O R X -> %1 (%1 A -> X) -> X
+
+pure : (%0 O : Type) -> (%0 R : O -> Type) -> (%0 A : Type) ->
+  %1 A -> Eff O R A
+pure O R A a X h k = k a
+
+bind : (%0 O : Type) -> (%0 R : O -> Type) ->
+  (%0 A : Type) -> (%0 B : Type) ->
+  %1 Eff O R A -> %1 (%1 A -> Eff O R B) -> Eff O R B
+bind O R A B m f X h k = m X h (\a -> f a X h k)
+
+perform : (%0 O : Type) -> (%0 R : O -> Type) ->
+  (%1 o : O) -> Eff O R (R o)
+perform O R o X h k = h o k
+
+-- Pass a lambda to both sides of each observation, even for an unknown k.
+run : (%0 O : Type) -> (%0 R : O -> Type) -> (%0 A : Type) ->
+  %1 Eff O R A -> (%0 X : Type) -> Clause O R X -> %1 (%1 A -> X) -> X
+run O R A m X h k = m X h (\a -> k a)
+
+-- Compare results of run for every small X, reusable h and linear k.
+leftUnit : (%0 O : Type) -> (%0 R : O -> Type) ->
+  (%0 A : Type) -> (%0 B : Type) -> (%0 a : A) -> (%0 f : %1 A -> Eff O R B) ->
+  (%0 X : Type) -> (%0 h : Clause O R X) -> (%0 k : %1 B -> X) ->
+  Id {0} X (run O R B (bind O R A B (pure O R A a) f) X h k)
+    (run O R B (f a) X h k)
+leftUnit O R A B a f X h k = Id.Refl {0}
+
+rightUnit : (%0 O : Type) -> (%0 R : O -> Type) ->
+  (%0 A : Type) -> (%0 m : Eff O R A) ->
+  (%0 X : Type) -> (%0 h : Clause O R X) -> (%0 k : %1 A -> X) ->
+  Id {0} X (run O R A (bind O R A A m (pure O R A)) X h k)
+    (run O R A m X h k)
+rightUnit O R A m X h k = Id.Refl {0}
+
+associativity : (%0 O : Type) -> (%0 R : O -> Type) ->
+  (%0 A : Type) -> (%0 B : Type) -> (%0 C : Type) ->
+  (%0 m : Eff O R A) -> (%0 f : %1 A -> Eff O R B) -> (%0 g : %1 B -> Eff O R C) ->
+  (%0 X : Type) -> (%0 h : Clause O R X) -> (%0 k : %1 C -> X) ->
+  Id {0} X (run O R C (bind O R B C (bind O R A B m f) g) X h k)
+    (run O R C (bind O R A C m (\a -> bind O R B C (f a) g)) X h k)
+associativity O R A B C m f g X h k = Id.Refl {0}
+
+-- Substituting an observed computation on the left of bind.
+sameFirst : (%0 O : Type) -> (%0 R : O -> Type) ->
+  (%0 A : Type) -> (%0 B : Type) -> (%0 m : Eff O R A) -> (%0 n : Eff O R A) ->
+  %1 ((%0 X : Type) -> (%0 h : Clause O R X) -> (%0 k : %1 A -> X) ->
+    Id {0} X (run O R A m X h k) (run O R A n X h k)) ->
+  (%0 f : %1 A -> Eff O R B) -> (%0 X : Type) -> (%0 h : Clause O R X) ->
+  (%0 k : %1 B -> X) ->
+  Id {0} X (run O R B (bind O R A B m f) X h k)
+    (run O R B (bind O R A B n f) X h k)
+sameFirst O R A B m n eq f X h k = eq X h (\a -> run O R B (f a) X h k)
+
+operation : (%0 O : Type) -> (%0 R : O -> Type) -> (%0 o : O) ->
+  (%0 B : Type) -> (%0 f : %1 R o -> Eff O R B) ->
+  (%0 X : Type) -> (%0 h : Clause O R X) -> (%0 k : %1 B -> X) ->
+  Id {0} X (run O R B (bind O R (R o) B (perform O R o) f) X h k)
+    (h o (\r -> run O R B (f r) X h k))
+operation O R o B f X h k = Id.Refl {0}
+
+returned : (%0 O : Type) -> (%0 R : O -> Type) -> (%0 A : Type) ->
+  (%0 a : A) -> (%0 X : Type) -> (%0 h : Clause O R X) -> (%0 k : %1 A -> X) ->
+  Id {0} X (run O R A (pure O R A a) X h k) (k a)
+returned O R A a X h k = Id.Refl {0}
+
+-- No operation can be issued at the empty signature.
+noRequest : (%0 X : Type) -> Clause Empty (\_ -> Unit) X
+noRequest X o = Empty.elim (\_ -> %1 (%1 Unit -> X) -> X) o
+
+runPure : (%0 A : Type) -> %1 Eff Empty (\_ -> Unit) A -> A
+runPure A m = run Empty (\_ -> Unit) A m A (noRequest A) (\a -> a)
+
+closed : (%0 A : Type) -> (%0 a : A) ->
+  Id {0} A (runPure A (pure Empty (\_ -> Unit) A a)) a
+closed A a = Id.Refl {0}

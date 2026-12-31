@@ -1,0 +1,13 @@
+-- Append to Effects.linea. A single request Star asks for a bit.
+Answer : Unit -> Type
+Answer op = Bit
+
+ask : Eff Unit Answer Bit
+ask = perform Unit Answer Star
+
+give : Bit -> Clause Unit Answer Bit
+give b op k = Unit.elim (\_ -> Bit) (k b) op
+
+#run run Unit Answer Bit ask Bit (give On) (\x -> x)
+#run run Unit Answer Bit ask Bit (give Off) (\x -> x)
+#run runPure Bit (pure Empty (\_ -> Unit) Bit On)
