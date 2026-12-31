@@ -1,0 +1,135 @@
+"""Fresh-process console checks. Run from the checkout after lake build."""
+
+import os
+from pathlib import Path
+import select
+import subprocess
+import tempfile
+
+EXE = ".lake/build/bin/console"
+ROOT = Path("examples/console")
+ECHO, COPY, LOCAL = (ROOT / (name + ".linea") for name in ("echo", "copy", "handlers"))
+
+
+def check(path, *events, data=b"", mode="script", code=0, out=b"", err=b"", contains=None):
+    cmd = [EXE, mode, path, *events]
+    with tempfile.TemporaryFile() as sentinel:
+        sentinel.write(b"must remain unread")
+        sentinel.seek(0)
+        kwargs = {"input": data} if mode == "run" and not contains else {"stdin": sentinel}
+        r = subprocess.run(cmd, capture_output=True, timeout=120, **kwargs)
+        if sentinel.tell() != 0:
+            raise AssertionError(f"unexpected stdin read by {cmd}")
+    match = contains in r.stderr if contains else r.stderr == err
+    if r.returncode != code or r.stdout != out or not match:
+        raise AssertionError((cmd, r.returncode, r.stdout, r.stderr, code, out, err, contains))
+
+
+def interactive():
+    # Do not close stdin until the first output byte becomes visible.
+    with subprocess.Popen([EXE, "run", COPY], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
+        try:
+            p.stdin.write(b"\xff")
+            p.stdin.flush()
+            if not select.select([p.stdout], [], [], 20)[0] or os.read(p.stdout.fileno(), 1) != b"\xff":
+                raise AssertionError("output delayed or changed")
+            result = p.communicate(timeout=20)
+            if result != (b"", b"") or p.returncode != 0:
+                raise AssertionError((p.returncode, result))
+        finally:
+            if p.poll() is None:
+                p.kill()
+
+
+for client in (ECHO, COPY, LOCAL, ROOT / "sum.linea"):
+    check(client, mode="check")
+    check(client, "read:end", err=b"Ended\n")
+    check(client, "read:failed", err=b"ReadFailed\n")
+    check(client, "read:41", "write:41:refused", err=b"WriteFailed\n")
+    check(client, "read:41", "write:41:unknown", err=b"Uncertain\n")
+    for buf in (b"", b"\x00", b"A", b"\xff", b"AB\x00\xff"):
+        expected = buf if client == COPY else buf[:1]
+        check(client, data=buf, mode="run", out=expected)
+        events = [e for b in expected for e in (f"read:{b:02x}", f"write:{b:02x}:ok")]
+        if client == COPY or not buf:
+            events.append("read:end")
+        check(client, *events, err=b"Ended\n" if events[-1] == "read:end" else b"Success\n")
+
+check(ECHO, code=2, err=b"missing read reply\n")
+check(ECHO, "read:41", code=2, err=b"missing write reply for byte 65\n")
+for script in ("write:41:ok", "read:41 write:42:ok", "read:41 write:41:ok write:41:ok",
+               "read:end read:end", "read:41 read:41"):
+    check(ECHO, *script.split(), code=2, err=b"wrong request, byte or extra event\n")
+check(ECHO, "read:100", code=2, contains=b"expected read:HH")
+interactive()
+
+ZERO = "B (N (D Off Off) (D Off Off)) (N (D Off Off) (D Off Off))"
+A = "B (N (D Off On) (D Off Off)) (N (D Off Off) (D Off On))"
+writes = r"""
+data Plan : Type where
+  First : Plan
+  Second : Plan
+  Stop : %1 Outcome -> Plan
+
+start : Plan
+start = First
+
+go : %1 Plan -> %1 Ack -> Plan
+go p a = Ack.elim (\_ -> Plan) p p p a
+
+advance : %1 Plan -> Step Plan
+advance p = Plan.elim (\_ -> Step Plan)
+  (Write (ONE) (go Second))
+  (Write (TWO) (go (Stop Success)))
+  (\o -> Done o) p
+"""
+with tempfile.TemporaryDirectory() as directory:
+    path = Path(directory) / "client.linea"
+
+    def put(s):
+        path.write_text(s, encoding="utf-8")
+        return path
+
+    for fst, snd, buf in ((A, ZERO, b"A\x00"), (ZERO, A, b"\x00A"), (A, A, b"AA")):
+        put(writes.replace("ONE", fst).replace("TWO", snd))
+        check(path, mode="run", out=buf)
+        check(path, *(f"write:{b:02x}:ok" for b in buf), err=b"Success\n")
+
+    client = LOCAL.read_text()
+    put(client.replace("(sensor On) c", "(sensor Off) c"))
+    check(path, mode="run", data=b"A", out=b"")
+    check(path, "read:41", err=b"Success\n")
+    put(client.replace("(Have b) decision", f"(Have ({ZERO})) decision"))
+    check(path, mode="run", data=b"A", out=b"\x00")
+    check(path, "read:41", "write:00:ok", err=b"Success\n")
+    put("data Padding : Type where\n  Pad : Padding\n\n" + client)
+    check(path, mode="run", data=b"A", out=b"A")
+
+    def reject(src, reason):
+        check(put(src), mode="run", code=1, contains=reason)
+
+    reject(client + "\n#run decision\n", b"cannot contain #run")
+    reject("start : Bit\nstart = On\n", b"missing advance")
+    reject(client.replace("advance : %1", "advance : %w"), b"expected advance")
+    reject(client + "\nbad : Bit\nbad = absent\n", b"absent")
+    reject(client.replace(r"(\b -> b) op", r"(\b -> Bit.elim (\_ -> Bit) On Off b) op"),
+           b"loggerLaw")
+    reject(client.replace("run H h On Off", "run H h On On"), b"switchLaw")
+    reject(client.replace("Both h (Both x y)", "Both h (Both x x)"), b"usage")
+    reject(client.replace("Value b", "ResetDone", 1), b"error[type]")
+    reject(client + "\ncopyOwner : (%0 H : Type) -> %1 H -> Call Sensor Reply (Pair H (Pair H (Reply Sample)))\n"
+           "copyOwner H h = Ask Sample (\\r -> Both h (Both h r))\n", b"usage")
+    for body in ("On", r"Bit.elim (\_ -> Bit) (k On) (k Off) (k On)"):
+        reject(client + "\nbad : %1 (%1 Bit -> Bit) -> Bit\nbad k = " + body + "\n", b"usage")
+    reject("""data Fake : Type where
+  Done : %1 Outcome -> Fake
+start : Bit
+start = On
+advance : %1 Bit -> Fake
+advance b = Bit.elim (\\_ -> Fake) (Fake.Done Success) (Fake.Done Ended) b
+""", b"expected advance")
+
+# More than one pass over the byte alphabet, including binary pipe boundaries.
+long_input = bytes(range(256)) * 2
+check(COPY, mode="run", data=long_input, out=long_input)

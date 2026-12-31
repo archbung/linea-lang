@@ -1,4 +1,6 @@
 import CoreTests.Modules
+import Linea.Console
+import Linea.Console.Examples
 import CoreTests.Implicit
 import CoreTests.Cases
 import CoreTests.Run

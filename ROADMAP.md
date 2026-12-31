@@ -12,6 +12,9 @@ The [Core checker](docs/checking.md) decides typing and usage for open
 terms over admitted declarations. You can [evaluate closed Core terms](docs/explicit-core.md)
 and [inspect the Lean proofs](docs/README.md#implementation-and-proofs).
 
+The [console runner](docs/console.md) can drive a checked client until EOF.
+Programs can define operations and pass handlers explicitly.
+
 ## Can one file take a program from definition to execution?
 
 The [finite handler](examples/server.linea) uses [`#run`](docs/surface.md#run-a-closed-expression)
@@ -39,4 +42,4 @@ request while accounting for each response it has promised.
 
 A server can keep answering other clients forever while one client waits.
 These are open design questions. Linea has no built-in server runtime,
-coinductive declarations, effect handlers or temporal proof system.
+coinductive declarations, implicit effect handlers or temporal proof system.

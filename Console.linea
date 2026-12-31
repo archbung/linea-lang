@@ -1,0 +1,75 @@
+data Bit : Type where
+  Off : Bit
+  On : Bit
+
+data Duo : Type where
+  D : %1 Bit -> %1 Bit -> Duo
+
+data Nibble : Type where
+  N : %1 Duo -> %1 Duo -> Nibble
+
+data Byte : Type where
+  B : %1 Nibble -> %1 Nibble -> Byte
+
+data Answer : Type where
+  End : Answer
+  Failed : Answer
+  Got : %w Byte -> Answer
+
+data Ack : Type where
+  Ok : Ack
+  Refused : Ack
+  Unknown : Ack
+
+data Outcome : Type where
+  Success : Outcome
+  Ended : Outcome
+  ReadFailed : Outcome
+  WriteFailed : Outcome
+  Uncertain : Outcome
+
+data Step (%0 S : Type) : Type where
+  Done : %1 Outcome -> Step S
+  Read : %1 (%1 Answer -> S) -> Step S
+  Write : %1 Byte -> %1 (%1 Ack -> S) -> Step S
+
+data Call (%0 O : Type) (%0 R : %0 O -> Type) (%0 A : Type) : Type where
+  Ask : (%1 o : O) -> %1 (%1 R o -> A) -> Call O R A
+
+data Sum (%0 A : Type) (%0 B : Type) : Type where
+  Left : %1 A -> Sum A B
+  Right : %1 B -> Sum A B
+
+data Pair (%0 A : Type) (%0 B : Type) : Type where
+  Both : %1 A -> %1 B -> Pair A B
+
+data Unit : Type where
+  Star : Unit
+
+data List (%0 A : Type) : Type where
+  Nil : List A
+  Cons : %1 A -> %1 List A -> List A
+
+data Id (%0 A : Type) (%0 x : A) : %0 A -> Type where
+  Refl : Id A x x
+
+-- Supply a typed reply, or give the clause control over a linear continuation.
+answerCall : (%0 O : Type) -> (%0 R : %0 O -> Type) -> (%0 A : Type) ->
+  %1 ((%1 o : O) -> R o) -> %1 Call O R A -> A
+answerCall O R A respond c = Call.elim O R A (\_ -> A)
+  (\o k -> k (respond o)) c
+
+handleCall : (%0 O : Type) -> (%0 R : %0 O -> Type) -> (%0 A : Type) ->
+  %1 ((%1 o : O) -> %1 (%1 R o -> A) -> A) -> %1 Call O R A -> A
+handleCall O R A clause c = Call.elim O R A (\_ -> A) clause c
+
+-- Install the rest of an interpreter inside the selected resumption.
+mapCall : (%0 O : Type) -> (%0 R : %0 O -> Type) -> (%0 A : Type) -> (%0 X : Type) ->
+  %1 (%1 A -> X) -> %1 Call O R A -> Call O R X
+mapCall O R A X rest c = Call.elim O R A (\_ -> Call O R X)
+  (\o k -> Ask o (\r -> rest (k r))) c
+
+-- Handle the left signature and forward the right to the enclosing interpreter.
+routeCall : (%0 L : Type) -> (%0 R : Type) -> (%0 A : Type) ->
+  (%1 L -> A) -> (%1 R -> A) -> %1 Sum L R -> A
+routeCall L R A here outer c = Sum.elim L R (\_ -> A) here outer c

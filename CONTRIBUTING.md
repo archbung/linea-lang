@@ -99,7 +99,12 @@ The demo prints `shared: true` and `missing: false`. Run
 ordering, scope extension, all 27 grade combinations, typed branch and field
 examples, partial application, erasure and a three-method group.
 [CLI tests](CliTests.lean) check both output streams and exit codes.
-They print seven expanded calls from the four clients. On these closed
+The [console tests](scripts/test_console.py) also require Python 3.9+
+and POSIX pipes. They launch fresh processes and check exact bytes,
+including output while stdin is still open. Injected provider tests
+in Lean check attempts, acknowledgements and failures.
+
+The explicit Core tests print seven expanded calls from the four clients. On these closed
 inputs they compare strict erased results and weak constructor heads
 with the source and check that both logs are empty. Replay the tied
 sort after running `lake exe cliTests` with
@@ -117,7 +122,7 @@ payloads would preserve key order and fail this test.
 The [audit](Audit.lean) checks the compiled library, tests and executables
 for dependencies on axioms outside `propext` and `Quot.sound`.
 It also verifies all five term constructors and checks the transitive
-imports of Core and the two production executables. Core imports only
+imports of Core and the three production executables. Core imports only
 its own modules and Lean's prelude.
 Build first so all executable modules are available.
 

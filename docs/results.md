@@ -125,6 +125,47 @@ branches is excluded because they share a budget. See [runtime](runtime.md).
 
 ## Programs
 
+### Which console traces are possible?
+
+For the [console runner](console.md), consider a checked closed start
+and transition in one admitted library with a validated protocol.
+[Program.progress](../Linea/Console/Machine.lean) says every checked
+state at the same small type yields a decodable result or request,
+and every legal reply to that request gives a checked application of
+the actual callback. The argument uses constructor inversion, including
+the callback's usage allowance, in [coverage](../Linea/Console/Progress.lean).
+[decode_encoded](../Linea/Console/Protocol.lean) recovers the stop,
+including its payload and continuation. [pack_bits and bits_pack](../Linea/Console/Codec.lean)
+prove the two byte round trips.
+
+[extend_layout](../Linea/Console/Load.lean) preserves family and
+constructor levels and field grades when growing the table and appending
+declarations. The loader also checks names against expected prefix
+levels and validates layouts and constructor types in the final admitted
+table. The source of that prefix and the mapping of operations to host
+meanings are trusted. This result assumes a table extension of the
+stated form. It does not verify parsing or name resolution.
+
+[Program.script_iff](../Linea/Console/Machine.lean) characterizes
+successful finite prefixes in both directions. The reference
+`Program.History` uses Core reductions to normal constructor forms,
+matching replies and reduction of the resumed state. The end can be
+a pending read, a pending write of a particular byte or a return.
+A wrong write can invalidate a history even when the outcome agrees.
+
+Under the one-step hypotheses in [Program.Equations](../Linea/Console/Examples.lean),
+`echo`, `empty`, `pending`, `errors` and `copyUntilEOF` derive the
+corresponding script results. Copy allows any finite byte list with
+successful acknowledgements followed by EOF. The [echo](../examples/console/echo.linea)
+and [copy](../examples/console/copy.linea) files separately check the
+transition equations by Linea conversion. There is no Lean proof
+connecting those source files to the hypotheses. [Handler laws](../examples/console/handlers.linea)
+are also Linea proofs. [Process tests](../scripts/test_console.py)
+and [provider tests](../CliTests.lean) exercise the executable.
+Serialization, actual stream behavior, lack of replay and the mapping
+of exceptions to replies remain host responsibilities. No theorem
+asserts eventual response, bounded space or exclusive host custody.
+
 ### Choice
 
 [The Linea proof `same`](../examples/choice.linea) lets a caller use

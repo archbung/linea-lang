@@ -1,0 +1,82 @@
+data Sensor : Type where
+  Sample : Sensor
+  Reset : Sensor
+
+data Reply : %0 Sensor -> Type where
+  Value : %1 Bit -> Reply Sample
+  ResetDone : Reply Reset
+
+data Log : Type where
+  Tell : %1 Bit -> Log
+
+data Phase : Type where
+  Need : Phase
+  Have : %1 Byte -> Phase
+  Halt : %1 Outcome -> Phase
+
+sensor : %1 Bit -> (%1 o : Sensor) -> Reply o
+sensor b o = Sensor.elim (\x -> Reply x) (Value b)
+  (Bit.elim (\_ -> Reply Reset) ResetDone ResetDone b) o
+
+test : (%0 H : Type) -> %1 H ->
+  Call Sensor Reply (Call Sensor Reply (Pair H (Pair (Reply Sample) (Reply Sample))))
+test H h = Ask Sample (\x -> Ask Sample (\y -> Both h (Both x y)))
+
+run : (%0 H : Type) -> %1 H -> %1 Bit -> %1 Bit ->
+  Pair H (Pair (Reply Sample) (Reply Sample))
+run H h x y = answerCall Sensor Reply (Pair H (Pair (Reply Sample) (Reply Sample))) (sensor y)
+  (answerCall Sensor Reply (Call Sensor Reply (Pair H (Pair (Reply Sample) (Reply Sample))))
+    (sensor x) (test H h))
+
+switchLaw : (%0 H : Type) -> (%0 h : H) ->
+  Id (Pair H (Pair (Reply Sample) (Reply Sample))) (run H h On Off)
+    (Both h (Both (Value On) (Value Off)))
+switchLaw H h = Refl
+
+deepLaw : (%0 H : Type) -> (%0 h : H) ->
+  Id (Pair H (Pair (Reply Sample) (Reply Sample))) (run H h On On)
+    (Both h (Both (Value On) (Value On)))
+deepLaw H h = Refl
+
+record : %1 Log -> Bit
+record op = Log.elim (\_ -> Bit) (\b -> b) op
+
+logged : %1 Bit -> Bit
+logged b = handleCall Log (\_ -> Bit) Bit (\o k -> k (record o)) (Ask (Tell b) (\x -> x))
+
+loggerLaw : (%0 b : Bit) -> Id Bit (logged b) b
+loggerLaw b = Refl
+
+-- The local handler consults a sensor. Only logging escapes to the outer handler.
+choice : %1 Call Sensor Reply Bit -> Bit
+choice c = answerCall Sensor Reply Bit (sensor On) c
+
+route : %1 Sum (Call Sensor Reply Bit) (Call Log (\_ -> Bit) Bit) -> Bit
+route c = routeCall (Call Sensor Reply Bit) (Call Log (\_ -> Bit) Bit) Bit
+  choice (answerCall Log (\_ -> Bit) Bit record) c
+
+forwardLaw : (%0 b : Bit) -> Id Bit (route (Right (Ask (Tell b) (\x -> x)))) b
+forwardLaw b = Refl
+
+finish : %1 Reply Sample -> Bit
+finish r = Reply.elim (\_ _ -> Bit) (\b -> b) Off Sample r
+
+decision : Bit
+decision = route (Left (mapCall Sensor Reply (Reply Sample) Bit finish
+  (Ask Sample (\x -> x))))
+
+-- Change the installed sensor to Off to suppress output.
+start : Phase
+start = Need
+
+afterRead : %1 Answer -> Phase
+afterRead a = Answer.elim (\_ -> Phase)
+  (Halt Ended) (Halt ReadFailed) (\b -> Bit.elim (\_ -> Phase) (Halt Success) (Have b) decision) a
+
+afterWrite : %1 Ack -> Phase
+afterWrite r = Ack.elim (\_ -> Phase)
+  (Halt Success) (Halt WriteFailed) (Halt Uncertain) r
+
+advance : %1 Phase -> Step Phase
+advance p = Phase.elim (\_ -> Step Phase)
+  (Read afterRead) (\b -> Write b afterWrite) (\o -> Done o) p
