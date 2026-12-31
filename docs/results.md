@@ -51,9 +51,16 @@ Those comparisons leave open whether every source program expands as intended.
 symbolic check and **any** assignment. The emitted table passes Core
 admission and every emitted definition satisfies `Checker.Judgment`,
 including its usage check. The proof needs no successful concrete recheck.
-It checks both sides of a level equality test. On the unequal branch,
-the checker may use the distinction to validate two eliminators with the
-same grade. The [admission proof](../Linea/Core/Scheme.lean) checks the
+Each split records equality on one path and inequality on the other.
+The checker can use an inequality to distinguish two eliminators at
+the same grade. When checking constructor levels, it can extend a
+maximum containing one side of an equation with the other side.
+[Equalities.equal_sound](../Linea/Core/LevelFacts.lean) proves that
+a successful comparison holds for every assignment following that path.
+For example, under `v = r`, a leaf requiring `max u v ≠ max u r` has no
+such assignment. Only a proved contradiction permits ignoring a failed
+leaf. The bounded search can miss consequences of equations, including
+under successor. No rule lifts a type to a higher universe. The [admission proof](../Linea/Core/Scheme.lean) checks the
 generated rows and constructor bodies, including their original bounds.
 
 For a list of resolved requests,

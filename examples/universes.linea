@@ -1,3 +1,14 @@
+data Parcel : Type 1 where
+  Hide : (%0 X : Type) -> %1 Bit -> Parcel
+
+reveal : %1 Parcel -> Bit
+reveal s = Parcel.elim {0} (\_ -> Bit) (\X b -> b) s
+
+repack {u v r : Level} : (%0 A : Type u) -> (%0 S : Type v) -> (%0 T : Type r) ->
+  %w (%1 S -> T) -> %1 Pair {u} {v} A S -> Pair {u} {r} A T
+repack A S T seal p = Pair.elim {u} {v} {max u r} A S (\_ -> Pair {u} {r} A T)
+  (\a t -> pair {u} {r} A T a (seal t)) p
+
 both {u v : Level} : (%0 A : Type u) -> (%0 B : Type v) ->
   %1 A -> %1 B -> Pair {u} {v} A B
 both A B x y = pair {u} {v} A B (identity {u} A x) (identity {v} B y)
@@ -44,6 +55,9 @@ allBits = fold {0} {0} Bit Bit On (\x acc -> Bit.elim (\_ -> Bit) acc acc x) sma
 #run large
 #run both {0} {0} Bit Bit Off On
 #run both {1} {0} Type Bit Bit On
+#run repack {0} {0} {0} Bit Bit Bit (identity {0} Bit) small
+#run repack {0} {1} {0} Bit Parcel Bit reveal (pair {0} {1} Bit Parcel On (Hide Nat Off))
+#run repack {1} {0} {1} Type Bit Parcel (\b -> Hide Bit b) (pair {1} {0} Type Bit Nat On)
 #run chooseType On
 #run largeVec
 #run allBits

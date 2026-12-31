@@ -1,9 +1,11 @@
 import Linea.Core.Template
+import Linea.Core.LevelFacts
 import Linea.Core.Checker
 
 /-! A uniform declaration check. The slot layout is fixed within a branch.
 A pair of answer levels can share one grade if they are provably apart.
-A branch testing for coincident instances can supply the negative test. -/
+Branch equalities justify constructor levels, and disequalities
+can distinguish eliminators at one scrutiny grade. -/
 namespace Linea.Core.Scheme
 open Specialize
 variable {p n d : Nat}
@@ -51,16 +53,16 @@ def rowsOK (L : Labels p) (Γ : Context d) (i : Fin d) :=
     | some (.univ _) => true
     | _ => false
 
-def smallOK (L : Labels p) (Γ : Context d) (D : Family d) :=
+def smallOK (L : Labels p) (Γ : Context d) (D : Family d) (es : Equalities p := []) :=
   D.ctors.all fun c =>
     match Expr.infer (fun i => Expr.read L (D.params.context Γ i))
         (Expr.read L (D.constructorBody c)) with
-    | some (.univ u) => u.equal (L D.universeLevel)
+    | some (.univ u) => es.equal u (L D.universeLevel)
     | _ => false
 
-def admit (L : Labels p) (xs : Apart p) (ds : Library d) :=
+def admit (L : Labels p) (xs : Apart p) (ds : Library d) (es : Equalities p := []) :=
   ds.allocated && decide (∀ i, rowsOK L ds.types i = true) &&
-  ds.all fun D => D.annotations && D.erasedOK && smallOK L ds.types D && modes L xs D
+  ds.all fun D => D.annotations && D.erasedOK && smallOK L ds.types D es && modes L xs D
 
 private theorem inferred {L : Labels p} (ρ : Val p) {Γ : Context n} {t : Term n} {u : Level p}
     (e : Expr.infer (fun i => Expr.read L (Γ i)) (Expr.read L t) = some (.univ u)) :
@@ -70,8 +72,9 @@ private theorem inferred {L : Labels p} (ρ : Val p) {Γ : Context n} {t : Term 
       fun i => (Γ i).levels (assign L ρ) := funext fun _ => Expr.at_read _ _ _
   simpa only [ctx,Expr.at_read,Expr.atLevels] using Expr.infer_sound ρ e
 
-theorem admit_sound {L : Labels p} {xs : Apart p} {ρ : Val p} (h : Valid xs ρ)
-    {ds : Library d} (ok : admit L xs ds = true) : (table (assign L ρ) ds).admit = true := by
+theorem admitUnder {L : Labels p} {xs : Apart p} {es : Equalities p} {ρ : Val p}
+    (facts : es.Hold ρ) (h : Valid xs ρ)
+    {ds : Library d} (ok : admit L xs ds es = true) : (table (assign L ρ) ds).admit = true := by
   simp only [admit,Bool.and_eq_true,decide_eq_true_iff,List.all_eq_true] at ok
   obtain ⟨⟨alloc,sorted⟩,good⟩ := ok
   rw [Library.admit,Library.load,allocated,types _ alloc]
@@ -95,6 +98,10 @@ theorem admit_sound {L : Labels p} {xs : Apart p} {ρ : Val p} (h : Valid xs ρ)
     have e := List.all_eq_true.mp sm c hc
     split at e <;> try contradiction
     rename_i u hu
-    rw [inferred ρ hu,(Level.equal_iff _ _).mp e ρ]
+    rw [inferred ρ hu,Equalities.equal_sound facts e]
     exact decide_eq_true rfl
+
+theorem admit_sound {L : Labels p} {xs : Apart p} {ρ : Val p} (h : Valid xs ρ)
+    {ds : Library d} (ok : admit L xs ds = true) : (table (assign L ρ) ds).admit = true :=
+  admitUnder (es := []) (by intro _ m; cases m) h ok
 end Linea.Core.Scheme

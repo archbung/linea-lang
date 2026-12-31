@@ -170,17 +170,22 @@ def Layout.emit (b : Layout p) (ρ : Val p) : Instance :=
   ⟨b.size,Specialize.table f b.ds,
     b.defs.map fun e => ⟨e.term.levels f,e.type.levels f⟩⟩
 
-def Layout.check (b : Layout p) (xs : Apart p) (fuel : Nat) :=
-  admit b.labels xs b.ds && b.defs.all (Definition.check b.labels b.ds fuel)
+def Layout.check (b : Layout p) (xs : Apart p) (fuel : Nat) (es : Equalities p := []) :=
+  admit b.labels xs b.ds es && b.defs.all (Definition.check b.labels b.ds fuel)
 
-theorem Layout.sound {b : Layout p} {xs : Apart p} {ρ : Val p} {fuel : Nat}
-    (h : Valid xs ρ) (ok : b.check xs fuel = true) : (b.emit ρ).valid := by
+theorem Layout.soundUnder {b : Layout p} {xs : Apart p} {ρ : Val p} {fuel : Nat}
+    {es : Equalities p} (facts : es.Hold ρ) (h : Valid xs ρ)
+    (ok : b.check xs fuel es = true) : (b.emit ρ).valid := by
   obtain ⟨ha,defs⟩ := Bool.and_eq_true_iff.mp ok
-  have good := admit_sound h ha
+  have good := admitUnder facts h ha
   refine ⟨good,?_⟩
   intro e he
   obtain ⟨defn,mem,rfl⟩ := List.mem_map.mp he
   exact Definition.sound ρ good (List.all_eq_true.mp defs defn mem)
+
+theorem Layout.sound {b : Layout p} {xs : Apart p} {ρ : Val p} {fuel : Nat}
+    (h : Valid xs ρ) (ok : b.check xs fuel = true) : (b.emit ρ).valid :=
+  Layout.soundUnder (es := []) (by intro _ m; cases m) h ok
 
 /-- Split on equality before allocating slots. Equal arguments can share
 one block. Distinct answers may need two heads on that block. -/
@@ -193,25 +198,44 @@ def emit (ρ : Val p) : Plan p → Instance
   | .leaf b => b.emit ρ
   | .branch u v l r => if u.eval ρ = v.eval ρ then emit ρ l else emit ρ r
 
-def check (fuel : Nat) (xs : Apart p) : Plan p → Bool
-  | .leaf b => b.check xs fuel
-  | .branch u v l r => check fuel xs l && check fuel ((u,v)::xs) r
+/-- A layout can assume v = r and also max u v ≠ max u r.
+    Discharge such a leaf only with a proved contradiction. -/
+private def visit (fuel : Nat) (xs : Apart p) (es : Equalities p) : Plan p → Bool
+  | .leaf b => b.check xs fuel es || xs.any fun e => es.equal e.1 e.2
+  | .branch u v l r => visit fuel xs ((u,v)::es) l && visit fuel ((u,v)::xs) es r
 
-theorem sound {q : Plan p} {xs : Apart p} {ρ : Val p} {fuel : Nat}
-    (h : Valid xs ρ) (ok : q.check fuel xs = true) : (q.emit ρ).valid := by
-  induction q generalizing xs with
-  | leaf => exact Layout.sound h ok
+def check (fuel : Nat) (xs : Apart p) (q : Plan p) := visit fuel xs [] q
+
+private theorem visit_sound {q : Plan p} {xs : Apart p} {es : Equalities p}
+    {ρ : Val p} {fuel : Nat} (facts : es.Hold ρ)
+    (h : Valid xs ρ) (ok : visit fuel xs es q = true) : (q.emit ρ).valid := by
+  induction q generalizing xs es with
+  | leaf =>
+    rw [visit,Bool.or_eq_true] at ok
+    rcases ok with ok | bad
+    · exact Layout.soundUnder facts h ok
+    · obtain ⟨e,mem,eq⟩ := List.any_eq_true.mp bad
+      exact (h e mem (Equalities.equal_sound facts eq)).elim
   | branch u v l r i j =>
-    rw [check,Bool.and_eq_true] at ok
+    rw [visit,Bool.and_eq_true] at ok
     rw [emit]
     split
-    · exact i h ok.1
+    · rename_i same
+      apply i _ h ok.1
+      intro pair mem
+      rcases List.mem_cons.mp mem with rfl | old
+      · exact same
+      · exact facts _ old
     · rename_i diff
-      apply j _ ok.2
+      apply j facts _ ok.2
       intro pair mem
       rcases List.mem_cons.mp mem with rfl | old
       · exact diff
       · exact h _ old
+
+theorem sound {q : Plan p} {xs : Apart p} {ρ : Val p} {fuel : Nat}
+    (h : Valid xs ρ) (ok : q.check fuel xs = true) : (q.emit ρ).valid :=
+  visit_sound (es := []) (by intro _ m; cases m) h ok
 
 theorem instantiate {q : Plan p} {fuel : Nat} (ok : q.check fuel [] = true) (ρ : Val p) :
     (q.emit ρ).valid :=
