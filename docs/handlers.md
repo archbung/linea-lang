@@ -150,7 +150,9 @@ session = do
   Nest it for more answers. Pending linear captures, including a close,
   prevent reuse. For example, insert a ticket and a finally scope around
   choose in the search computation. The checker rejects the repeated
-  resumption but accepts a single reply or cancellation.
+  resumption but accepts a single reply or cancellation. Opening a fresh
+  ticket from the reply inside each branch also works. Each branch owns
+  its own close.
 
 ### What enforces this?
 
@@ -169,7 +171,9 @@ argument stays linear in either case. Linea checks the actual function
 passed to that clause. A pending close in a reusable function would capture
 a linear ticket. A clause that can abort receives a continuation taking a
 Decision. A Stop consumes the continuation once and runs the active
-releases in reverse acquisition order. A Reply continues normally.
+releases from the innermost scope outward. When tickets are opened
+before either scope begins, the nesting of `finally` determines the
+order. A Reply continues normally.
 For any remaining report, `releaseLaw` checks by reflexivity that
 releasing an opened ticket prefixes exactly its close event. The
 checker enforces usage on each path. The [process tests](../scripts/test_handlers.py)

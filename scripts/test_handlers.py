@@ -157,3 +157,41 @@ caller = do
 main = handle caller with
   choose k -> """ + answer + "\n#run main\n"
     check(source, [f"Closed Bit Off (Closed Bit On ({result}))"])
+
+
+# Scope order can differ from acquisition order.
+check("""effect Request where
+  pause : Bit
+
+session = do
+  f <- pure (open On)
+  g <- pure (open Off)
+  finally (close g) do
+    finally (close f) do
+      pause
+
+stop = handle session with
+  pause k -> abort
+finish = handle session with
+  pause k -> k On
+
+#run stop
+#run finish
+""", ["Closed Bit On (Closed Bit Off (Cancelled Bit))",
+      "Closed Bit On (Closed Bit Off (Returned Bit On))"])
+
+# A fresh ticket per reply is independent of the other branch.
+check("""effect Choice where
+  choose : Bit
+
+search = do
+  b <- choose
+  f <- pure (open b)
+  finally (close f) do
+    pure Star
+
+results = handle search with
+  choose k -> both (k On) (k Off)
+
+#run results
+""", ["Branch Unit (Closed Unit On (Returned Unit Star)) (Closed Unit Off (Returned Unit Star))"])
