@@ -134,6 +134,10 @@ g = (\\x -> x) (Type u -> Type v)
 #guard answers (UniverseLibrary.checkBytes "data F {u : Level} : Type u where
   Mk : F {max u 0}
 #run F.Mk {0}".toUTF8) == ["F{0}.Mk"]
+#guard answers (UniverseLibrary.checkBytes "data Local : Type where
+  Zero : Local
+  Succ : Local
+#run singleton {0} Bit On".toUTF8) == ["Vec{0}.Cons Bit Nat.Zero On (Vec{0}.Nil Bit)"]
 
 -- Use a constant dependent family to recover the ordinary product at
 -- both mixed level orders.
