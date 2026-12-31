@@ -1,4 +1,5 @@
 import Linea.Library
+import Linea.Modules.Link
 
 /-! Static modules over one admitted prelude. See `link` for the two checks.
 All generated binders and definition names contain '@', outside the lexer. -/
@@ -125,9 +126,12 @@ private def call (name : String) (site : Span) (args : List Expr) :=
   args.foldl Expr.app (ref name site)
 
 private structure Binder where
-  name : Token
+  key : Link.Key
+  site : Span
   type : Expr
   grade : Core.Grade
+
+private def Binder.name (p : Binder) : Token := ⟨Link.binder p.key,p.site⟩
 
 private abbrev Telescope := List Binder
 
@@ -145,7 +149,7 @@ private def isFamily : Expr → Bool
 
 -- Each occurrence of the same origin contributes just one telescope.
 private structure Instance where
-  origin : String
+  origin : Link.Origin
   spec : File
   actual : List Expr
 
@@ -153,10 +157,10 @@ private def abstractFields (inst : Instance) (site : Span) : Telescope := Id.run
   let mut scope := []
   let mut ps := []
   for (x,ty) in inst.spec.fields do
-    let name := "@@" ++ inst.origin ++ "." ++ x.text
+    let key := (inst.origin,x.text)
     let grade := if isFamily ty then Core.Grade.zero else .many
-    ps := Binder.mk ⟨name,site⟩ (resolve scope ty) grade :: ps
-    scope := (x.text,ref name site) :: scope
+    ps := Binder.mk key site (resolve scope ty) grade :: ps
+    scope := (x.text,ref (Link.binder key) site) :: scope
   return ps.reverse
 
 private def fieldNames (inst : Instance) (site : Span) : Names :=
@@ -172,11 +176,11 @@ private structure Template where
   result : Option File
 
 private structure Context where
-  specs : List (String × File) := []
-  templates : List (String × Template) := []
+  specs : List File := []
+  templates : List Template := []
 
 private def signatureOf (ctx : Context) (ty : Token) : Except Error File := do
-  let some spec := ctx.specs.lookup ty.text | throw (problem ty s!"unknown signature '{ty.text}'")
+  let some spec := Link.selectNamed (·.name.text) ctx.specs ty.text | throw (problem ty s!"unknown signature '{ty.text}'")
   return spec
 
 private def qualify (alias : Token) (xs : Names) : Names :=
@@ -187,11 +191,7 @@ private def ensureFresh (s : Source) (names : List String) (x : Token) : Except 
       s.env.ambiguous.contains x.text || (s.definitions.lookup x.text).isSome then
     throw (problem x s!"duplicate or reserved name '{x.text}'")
 
-private def addOrigins (deps more : List Instance) : List Instance := Id.run do
-  let mut out := deps
-  for i in more do
-    unless out.any (·.origin == i.origin) do out := out ++ [i]
-  return out
+private def addOrigins := Link.merge Instance.origin
 
 private structure Scope where
   deps : List Instance := []
@@ -204,32 +204,23 @@ private def connect (s : Source) (ctx : Context) (file : File) : Except Error Sc
   let mut scope : Scope := {}
   for imp in file.imports do
     ensureFresh s scope.aliases imp.alias
-    let some m := ctx.templates.lookup imp.target.text
+    let some m := Link.selectNamed (·.file.name.text) ctx.templates imp.target.text
       | throw (problem imp.target s!"unknown module '{imp.target.text}'")
-    unless imp.args.length == m.file.params.length do
-      throw (problem imp.target s!"expected {m.file.params.length} module arguments")
-    let mut supplied := []
-    for (arg,(_,ty)) in imp.args.zip m.file.params do
-      let some inst := scope.supplies.lookup arg.text
-        | throw (problem arg s!"expected an earlier sealed import '{arg.text}'")
-      unless inst.spec.name.text == ty.text do
-        throw (problem arg s!"expected signature '{ty.text}', got '{inst.spec.name.text}'")
-      supplied := inst :: supplied
-    let sources := m.deps ++ supplied.reverse
+    let supplied ← Link.supply (·.spec.name.text) scope.supplies imp.target imp.args m.file.params
+    let sources := m.deps ++ supplied.val
     let key := "@" ++ m.file.name.text ++ "."
     let path := file.name.text ++ "." ++ imp.alias.text
-    let inputs := String.join (supplied.reverse.map fun inst => " " ++ inst.origin)
+    let inputs := String.join (supplied.val.map fun inst => " " ++ inst.origin.render)
     let mut report := path ++ " -> " ++ m.file.name.text ++ inputs
     let visible ← match m.result with
       | some spec => do
         -- Importing a closed provider twice shares it. A new named
         -- application of a parameterized provider makes a fresh seal.
-        let origin := if imp.args.isEmpty then m.file.name.text
-                      else path
+        let origin := Link.origin file.name.text m.file.name.text imp.alias.text imp.args
         let witnesses := sources.flatMap (·.actual)
         let actual := spec.fields.map fun (x,_) => call (key ++ x.text) imp.alias.site witnesses
         let inst : Instance := ⟨origin,spec,actual⟩
-        report := report ++ " sealed as " ++ origin
+        report := report ++ " sealed as " ++ origin.render
         scope := {scope with
           deps := addOrigins scope.deps [inst]
           supplies := (imp.alias.text,inst) :: scope.supplies}
@@ -287,7 +278,7 @@ private def checkSpec (s : Source) (file : File) : Except Error Source := do
     if ty.visibility.any Option.isSome then
       throw (problem x "abstract fields require explicit parameters")
     seen := x.text :: seen
-  let inst : Instance := ⟨file.name.text,file,[]⟩
+  let inst : Instance := ⟨.provider file.name.text,file,[]⟩
   let ps := abstractFields inst file.name.site
   let names := (file.fields.map (·.1.text)).zip (vars ps)
   let (defs,_) ← definitions s file ps names seen
@@ -313,9 +304,11 @@ private def checkModule (s : Source) (ctx : Context) (file : File) :
   for (x,ty) in file.params do
     ensureFresh s aliases x
     aliases := x.text :: aliases
-    let inst : Instance := ⟨file.name.text ++ ".@" ++ x.text,← signatureOf ctx ty,[]⟩
+    let inst : Instance := ⟨.parameter file.name.text x.text,← signatureOf ctx ty,[]⟩
     ps := ps ++ abstractFields inst x.site
     names := qualify x (fieldNames inst x.site) ++ names
+  unless decide (Link.Layout (ps.map Binder.key)) do
+    throw (problem file.name "ambiguous generated module parameter")
   let (defs,locals) ← definitions s file ps names []
   let result ← file.ascribed.mapM (signatureOf ctx)
   let mut checks := defs
@@ -372,7 +365,7 @@ def link (inputs : List Input) : Except Issue (Source × List String) := do
   for f in todo do
     if f.interface then
       s ← atFile f.input (checkSpec s f)
-      ctx := {ctx with specs := (f.name.text,f) :: ctx.specs}
+      ctx := {ctx with specs := f :: ctx.specs}
     for imp in f.imports do
       unless modules.any (·.name.text == imp.target.text) do
         throw ⟨f.input,problem imp.target s!"unknown module '{imp.target.text}'"⟩
@@ -380,14 +373,14 @@ def link (inputs : List Input) : Except Issue (Source × List String) := do
   for _ in todo do
     let mut pending := []
     for f in todo do
-      if f.imports.any (fun imp => (ctx.templates.lookup imp.target.text).isNone) then
+      if f.imports.any (fun imp => (Link.selectNamed (·.file.name.text) ctx.templates imp.target.text).isNone) then
         pending := f :: pending
       else
         let (next,m,requests,steps) ← atFile f.input (checkModule s ctx f)
         if !requests.isEmpty then entry := some (f.input,requests)
         trace := trace ++ steps
         s := next
-        ctx := {ctx with templates := (f.name.text,m) :: ctx.templates}
+        ctx := {ctx with templates := m :: ctx.templates}
     if pending.length == todo.length then break
     todo := pending.reverse
   if let f :: _ := todo then

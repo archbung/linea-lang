@@ -145,7 +145,7 @@ private def cases := "flag : Bit
 
 -- A second requirement changes an observable answer. A type-correct
 -- resolver that simply picks the first matching provider would fail.
-private def twoRequirements (args : String) :=
+private def twoRequirements (args : String) (before := "") : List String :=
   ["signature Mode where
     initial : Bit",
    "module Start : Mode where
@@ -158,7 +158,7 @@ private def twoRequirements (args : String) :=
     answer : Bit
     answer = S.put Zero (S.get Zero M.initial)",
    "module Main where
-    import Start
+    " ++ before ++ "import Start
     import Stop
     import P
     import Use " ++ args ++ " as Client
@@ -167,5 +167,39 @@ private def twoRequirements (args : String) :=
 #guard accepts (twoRequirements "P Start") ["On"]
 #guard accepts (twoRequirements "P Stop") ["Off"]
 #guard rejects (twoRequirements "Start P") .scope
+
+-- A different unit and an extra dependency move positions without
+-- changing the provider selected for Client.
+#guard accepts (twoRequirements "P Start" "import Q as Noise\n    ") ["On"]
+#guard accepts (twoRequirements "P Stop").reverse ["Off"]
+#guard !decide (Link.Layout [(.provider "A","Key"),(.provider "A","Key")])
+#guard decide (Link.Layout [(.provider "A","Key"),(.application "A" "B","Key")])
+
+-- Follow the function side of applications and the bodies of lambdas.
+-- Return an actual path accepted by the linear argument theorem.
+open Core
+
+private def findLinear : {n : Nat} → (root : Cost n) →
+    Option {p : (k : Nat) × Cost (k+1) // Link.Under root (.bind .one p.2)}
+  | n,.bind q body => do
+    if h : q = .one then return ⟨⟨n,body⟩,by subst q; exact .here _⟩
+    let p ← findLinear body
+    return ⟨p.val,.step p.property⟩
+  | _,.seq f _ => do
+    let p ← findLinear f
+    return ⟨p.val,.seqLeft p.property⟩
+  | _,_ => none
+
+private def liveRequest : Bool := Id.run do
+  let .ok (s,_) := link (inputs (root "identity : %1 Bit -> Bit
+  identity x = x
+  #run identity On")) | return false
+  let [c] := s.runs | return false
+  let some p := findLinear (Usage.scan s.env.library.signature (n := 0) c.term).out
+    | return false
+  have _ := Link.linearArgument c p.property
+  return true
+
+#guard liveRequest
 
 end Linea.Modules.Tests
