@@ -1,0 +1,3 @@
+module Reader (S : Store) where
+  read : (%0 n : Nat) -> %1 Bit -> S.Key n
+  read n r = S.get n r

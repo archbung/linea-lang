@@ -66,13 +66,9 @@ theorem demand_le (s : Signature d) (b : Term (d+(n+1))) {q : Grade}
 
 -- This pilot handles only the two flat constructors of Bit or Decision.
 -- Resolve labels through the owner even if a local shadows a short name.
-private def caseHead (env : Environment d) (ctx : Scope (d+n)) (scrut : Token)
+private def caseHead (env : Environment d) (scrut : Expr) (ty : Term (d+n))
     (expected : Option (Term (d+n))) (labels : List (Token × Nat)) :
     Except Error (Pair (d+n)) := do
-  let some ((_,ty),_) := ctx scrut.text | do
-    if env.ambiguous.contains scrut.text then
-      throw (failure .scope scrut.site s!"ambiguous constructor '{scrut.text}', bind a qualified constructor to a name before case")
-    throw (failure .scope scrut.site s!"unknown name '{scrut.text}'")
   let some result := expected | throw (failure .typing scrut.site "expected a result type for case")
   let domain ← normal scrut.site env ty
   let bad := failure .typing scrut.site "expected a flat Bit or Decision scrutinee"
@@ -152,7 +148,15 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
   | .omitted site => throw (failure .scope site "'_' cannot be used as an expression")
   | .braced site .. => throw (failure .typing site "expected a direct call with a hidden binder")
   | .caseHead scrut labels =>
-    let (t,a) ← caseHead env ctx scrut expected labels
+    let ty ← match scrut with
+      | .name tok => do
+        let some ((_,ty),_) := ctx tok.text | do
+          if env.ambiguous.contains tok.text then
+            throw (failure .scope tok.site s!"ambiguous constructor '{tok.text}', bind a qualified constructor to a name before case")
+          throw (failure .scope tok.site s!"unknown name '{tok.text}'")
+        pure ty
+      | _ => do pure (← elaborate env ctx scrut none []).type
+    let (t,a) ← caseHead env scrut ty expected labels
     return ⟨t,a,e⟩
   | .name tok =>
     let x := tok.text
@@ -576,5 +580,12 @@ def Source.client (s : Source) (input : ByteArray) : Except Error Source := do
     throw (failure .declaration decl.name.site "cannot add data declarations to a loaded table")
   let (defs,runs) ← checkProgram s.env s.definitions defs runs
   return {s with definitions := defs, runs}
+
+/-- Check an elaborated block against earlier checked definitions, retaining
+the common admitted table. No run expression is evaluated here. -/
+def Source.checkBlock (s : Source) (defs : List Equation) (runs : List Expr) :
+    Except Error Source := do
+  let (entries,values) ← checkProgram s.env s.definitions defs runs
+  return {s with definitions := s.definitions ++ entries, runs := values}
 
 end Linea.Surface

@@ -17,7 +17,7 @@ text = false
 
 [[lean_lib]]
 name = "Standard"
-roots = ["Linea.Library"]
+roots = ["Linea.Library", "Linea.Modules"]
 needs = ["preludeSource"]
 
 [[input_file]]

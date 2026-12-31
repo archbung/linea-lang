@@ -1,8 +1,34 @@
-import Linea.Library
+import Linea.Modules
 
 open Linea.Surface
 
+private def modules (verbose : Bool) (paths : List String) : IO UInt32 := do
+  let mut inputs := []
+  for path in paths do
+    let bytes ← try IO.FS.readBinFile path catch _ =>
+      IO.eprintln s!"cannot read {path}"
+      return 2
+    inputs := Linea.Modules.Input.mk path bytes :: inputs
+  match Linea.Modules.link inputs.reverse with
+  | .ok (result,trace) =>
+    if verbose then
+      for line in trace do IO.println line
+    for value in result.results do IO.println value
+    return 0
+  | .error issue =>
+    let stderr ← IO.getStderr
+    stderr.write (issue.error.render issue.input.path issue.input.bytes)
+    stderr.flush
+    return match issue.error with | .invalid _ => 1 | .exhausted _ => 2
+
 def main (args : List String) : IO UInt32 := do
+  if let "--modules" :: paths := args then
+    let verbose := decide (paths.head? = some "--trace")
+    let paths := if verbose then paths.drop 1 else paths
+    if paths.isEmpty then
+      IO.eprintln "usage: surface --modules [--trace] FILE ..."
+      return 2
+    return ← modules verbose paths
   let some (preludeMode,path) := (match args with
       | ["--prelude",path] => some (true,path)
       | ["--prelude"] => none
