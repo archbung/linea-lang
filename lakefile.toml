@@ -1,5 +1,5 @@
 name = "linea-core"
-defaultTargets = ["Linea", "Standard", "core", "surface", "console", "cliTests"]
+defaultTargets = ["Linea", "Standard", "core", "surface", "console", "emit", "cliTests"]
 testDriver = "CoreTests"
 
 [leanOptions]
@@ -7,7 +7,7 @@ warningAsError = true
 
 [[lean_lib]]
 name = "Linea"
-roots = ["Linea.Core", "Linea.Surface", "Linea.Surface.Universes", "Linea.Explicit"]
+roots = ["Linea.Core", "Linea.Surface", "Linea.Surface.Universes", "Linea.Explicit", "Linea.Deploy.Runtime", "Linea.Deploy.Emit"]
 
 # include_str embeds exact bytes, so trace line-ending changes too.
 [[input_file]]
@@ -67,7 +67,7 @@ text = false
 
 [[lean_lib]]
 name = "Standard"
-roots = ["Linea.Library", "Linea.Modules", "Linea.UniverseLibrary"]
+roots = ["Linea.Library", "Linea.Modules", "Linea.UniverseLibrary", "Linea.Deploy.Build"]
 needs = [
   "preludeFoundation",
   "preludeNat",
@@ -149,3 +149,7 @@ needs = ["consoleSource"]
 [[lean_exe]]
 name = "console"
 root = "ConsoleMain"
+
+[[lean_exe]]
+name = "emit"
+root = "EmitMain"

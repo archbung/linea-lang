@@ -1,3 +1,4 @@
+import CoreTests.Deploy
 import CoreTests.Levels
 import CoreTests.Schemes
 import CoreTests.Universes

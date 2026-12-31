@@ -11,6 +11,8 @@ run_cmd do
   let cli ← importModules #[{ module := `CliTests }] {}
   let surface ← importModules #[{ module := `SurfaceMain }] {}
   let console ← importModules #[{ module := `ConsoleMain }] {}
+  let emit ← importModules #[{ module := `EmitMain }] {}
+  let runner ← importModules #[{ module := `Linea.Deploy.Runtime }] {}
   let root : System.FilePath := "."
   unless (demo.getModuleIdx? `Linea.Core).isSome do
     throwError "Demo does not exercise the public library"
@@ -22,7 +24,8 @@ run_cmd do
     let mod ← moduleNameOfFileName file none
     if mod == `Audit then continue
     let env := if mod == `CoreDemo then demo else if mod == `CliTests then cli else
-      if mod == `SurfaceMain then surface else if mod == `ConsoleMain then console else tests
+      if mod == `SurfaceMain then surface else if mod == `ConsoleMain then console else
+      if mod == `EmitMain then emit else tests
     let some i := env.getModuleIdx? mod | throwError "Missing import for {mod}"
     modules := modules.insert mod
     for decl in env.header.moduleData[i.toNat]!.constNames do
@@ -40,6 +43,7 @@ run_cmd do
   let init ← importModules #[{ module := `Init }] {}
   let core ← importModules #[{ module := `Linea.Core }] {}
   for (env, entry, scope) in [(core, `Linea.Core, `Linea.Core),
+      (runner, `Linea.Deploy.Runtime, `Linea.Core), (emit, `EmitMain, `Linea),
       (demo, `CoreDemo, `Linea), (surface, `SurfaceMain, `Linea), (console, `ConsoleMain, `Linea)] do
     for mod in env.header.moduleNames do
       if (init.getModuleIdx? mod).isSome then continue

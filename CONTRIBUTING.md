@@ -48,7 +48,8 @@ Can someone follow the argument without a Lean goal display?
 ## Run and verify
 
 Use the [pinned Lean toolchain](lean-toolchain) with Lake. Run these
-commands from the repository root. The package has no external dependencies.
+commands from the repository root. There are no external Lean packages.
+The process tests also use Python 3 and [native tools](#standalone-programs).
 
 ```sh
 lake build
@@ -117,13 +118,22 @@ lake exe core eval .lake/build/explicit/sorted.core
 The three payloads occur in order 1, 2, 0. Reversing the two Off
 payloads would preserve key order and fail this test.
 
+### Standalone programs
+
+`lake exe cliTests` runs [the packaging tests](scripts/test_package.py).
+They build four native programs with the pinned toolchain and Python 3,
+inspect dependencies with `otool` on macOS or `readelf` on Linux and run
+copies in an empty environment. See [standalone programs](docs/standalone.md)
+to inspect the build record and replay a single case.
+
 ### Axiom and import audit
 
 The [audit](Audit.lean) checks the compiled library, tests and executables
 for dependencies on axioms outside `propext` and `Quot.sound`.
 It also verifies all five term constructors and checks the transitive
-imports of Core and the three production executables. Core imports only
-its own modules and Lean's prelude.
+imports of Core, the four production executables and the standalone
+runtime. Core imports only its own modules and Lean's prelude. The
+standalone runtime has the same restriction on its dependencies.
 Build first so all executable modules are available.
 
 ## Maintain a guide

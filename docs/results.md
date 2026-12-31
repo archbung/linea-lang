@@ -210,6 +210,15 @@ check at the empty budget, the log records exactly one read per linear
 slot. A weak stop can still leave work inside a constructor. Forcing both
 branches is excluded because they share a budget. See [runtime](runtime.md).
 
+### Can I run an erased program by itself?
+
+[Standalone programs](standalone.md) exercise the strict evaluator on
+a checked entry embedded with its declaration table. The builder checks
+the linked data and tests every supported input against source evaluation.
+[Process tests](../scripts/test_package.py) also check independently
+specified answers. These are finite tests. The runtime results above
+leave the host compiler, argument decoding and output outside the proof.
+
 ## Programs
 
 ### Which console traces are possible?
