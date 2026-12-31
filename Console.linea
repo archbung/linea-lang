@@ -67,7 +67,7 @@ handleCall O R A clause c = Call.elim O R A (\_ -> A) clause c
 mapCall : (%0 O : Type) -> (%0 R : %0 O -> Type) -> (%0 A : Type) -> (%0 X : Type) ->
   %1 (%1 A -> X) -> %1 Call O R A -> Call O R X
 mapCall O R A X rest c = Call.elim O R A (\_ -> Call O R X)
-  (\o k -> Ask o (\r -> rest (k r))) c
+  (\o k -> Call.Ask o (\r -> rest (k r))) c
 
 -- Handle the left signature and forward the right to the enclosing interpreter.
 routeCall : (%0 L : Type) -> (%0 R : Type) -> (%0 A : Type) ->

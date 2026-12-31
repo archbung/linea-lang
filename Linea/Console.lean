@@ -15,7 +15,10 @@ def load (path : String) (src : ByteArray) : Except Failure Loaded := do
   let (base,handlers,_) ← (Surface.parseProgram declarations.toUTF8).mapError
     fun d => render "Console.linea" declarations.toUTF8 (.invalid d)
   let (ds,defs,runs) ← (Surface.parseProgram src).mapError fun d => render path src (.invalid d)
-  let s ← (Surface.loadProgram (base ++ ds) (handlers ++ defs) runs).mapError (render path src)
+  let table ← (Surface.loadProgram (base ++ ds) [] []).mapError (render path src)
+  -- Check the library in the final table, preserving the origin of diagnostics.
+  let lib ← (table.checkBlock handlers []).mapError (render "Console.linea" declarations.toUTF8)
+  let s ← (lib.checkBlock defs runs).mapError (render path src)
   (entry s).mapError fun msg => ⟨1, s!"{path}: {msg}\n".toUTF8⟩
 
 structure Provider where

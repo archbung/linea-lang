@@ -11,12 +11,12 @@ ROOT = Path("examples/console")
 ECHO, COPY, LOCAL = (ROOT / (name + ".linea") for name in ("echo", "copy", "handlers"))
 
 
-def check(path, *events, data=b"", mode="script", code=0, out=b"", err=b"", contains=None):
+def check(path, *events, data=None, mode="script", code=0, out=b"", err=b"", contains=None):
     cmd = [EXE, mode, path, *events]
     with tempfile.TemporaryFile() as sentinel:
         sentinel.write(b"must remain unread")
         sentinel.seek(0)
-        kwargs = {"input": data} if mode == "run" and not contains else {"stdin": sentinel}
+        kwargs = {"input": data} if data is not None else {"stdin": sentinel}
         r = subprocess.run(cmd, capture_output=True, timeout=120, **kwargs)
         if sentinel.tell() != 0:
             raise AssertionError(f"unexpected stdin read by {cmd}")
@@ -91,6 +91,23 @@ with tempfile.TemporaryDirectory() as directory:
         path.write_text(s, encoding="utf-8")
         return path
 
+    # Checking an equality with Read and selecting the other arm both leave
+    # the file offset unchanged. Omitting data gives the process a sentinel.
+    put(r"""start : Bit
+start = Off
+
+discard : %1 Answer -> Bit
+discard a = Answer.elim (\_ -> Bit) Off Off (\b -> Off) a
+
+advance : %1 Bit -> Step Bit
+advance b = Bit.elim (\_ -> Step Bit) (Done Success) (Read discard) b
+
+otherLaw : Id (Step Bit) (advance On) (Read discard)
+otherLaw = Refl
+""")
+    check(path, mode="check")
+    check(path, mode="run")
+
     for fst, snd, buf in ((A, ZERO, b"A\x00"), (ZERO, A, b"\x00A"), (A, A, b"AA")):
         put(writes.replace("ONE", fst).replace("TWO", snd))
         check(path, mode="run", out=buf)
@@ -104,6 +121,10 @@ with tempfile.TemporaryDirectory() as directory:
     check(path, mode="run", data=b"A", out=b"\x00")
     check(path, "read:41", "write:00:ok", err=b"Success\n")
     put("data Padding : Type where\n  Pad : Padding\n\n" + client)
+    check(path, mode="run", data=b"A", out=b"A")
+
+    # The trusted library also uses Ask. The echo client has no ambiguous use.
+    put("data Local : Type where\n  Ask : Local\n\n" + ECHO.read_text())
     check(path, mode="run", data=b"A", out=b"A")
 
     def reject(src, reason):
