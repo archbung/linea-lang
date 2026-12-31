@@ -45,7 +45,7 @@ def declarations (input : ByteArray) (prior : List Decl := []) : Except Error (L
       ds := ⟨id,t,[],.run,[ts ++ body.flatten]⟩ :: ds
       continue
     let data := t.text == "data"
-    if ds.any fun d => d.kind == .run || (data && d.kind != .family) then
+    if ds.any fun d => d.kind == .run || (data && d.id >= prior.length && d.kind != .family) then
       throw (failure .declaration t.site "expected data, then equations, then run commands")
     let name::args := (if data then ts else head ++ body.flatten)
       | throw (failure .grammar t.site "missing family name")
@@ -138,6 +138,10 @@ def readRow (ds : List Decl) (vars : Vars p) (ts : Row) : Except Error (List (Pa
       if dot.text == "." && d.kind == .family then
         suffix := [dot,field]
         rest := more
+    -- A bare identifier can refer to a local that shadows a scheme.
+    if !d.vars.isEmpty && suffix.isEmpty && !(rest.head?.any fun tok => tok.text == "{") then
+      out := Part.token t :: out
+      continue
     let mut us := []
     for _ in d.vars do
       let (u,more) ← argument vars t.site rest
@@ -169,7 +173,7 @@ def expand (ds : List Decl) (seeds : List (Request p)) : Except Error (List (Blo
       let rows ← d.rows.mapM (readRow visible (d.vars.zip key.levels))
       for part in rows.flatten do
         if let .ref t r _ _ := part then
-          if r.origin > d.id || (r.origin == d.id && (d.kind != .family || r != key)) then
+          if r.origin > d.id || (r.origin == d.id && (d.kind != .family || !(r.levels.zip key.levels).all (fun z => z.1.equal z.2))) then
             throw (failure .scope t.site "expected an earlier declaration or this family at its declared levels")
           if r.origin < d.id then pending := r :: pending
       blocks := Block.mk d key rows :: blocks

@@ -20,6 +20,8 @@ structure Environment (d : Nat) where
   visibility : List (Nat × List (Option String)) := []
   /-- Internal names for explicit universe annotations in a template. -/
   sorts : List (String × Nat) := []
+  universeSucc : Nat → Nat := Nat.succ
+  universeMax : Nat → Nat → Nat := max
 
 def normal (site : Span) (env : Environment d) (a : Term (d+n)) : Except Error (Term (d+n)) := do
   let some r := Checker.search env.library a env.fuel | throw (.exhausted site)

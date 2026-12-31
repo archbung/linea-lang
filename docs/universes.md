@@ -50,7 +50,9 @@ at each call cannot repair this declaration. Restore the maximum to fix it.
   `Pair {0} {1}` and `Pair {1} {0}` have equal result levels and distinct
   parameters. Use `Pair.Mk {0} {1}` for the first owner. Constructor names
   from quantified families require qualification. Recursive fields must
-  refer to the same instance.
+  refer to the same instance. A local variable can shadow a declaration.
+  A local binder must be a plain name. Writing a level application in a
+  binder position or applying levels to that local is an error.
 - An eliminator accepts an optional final level for its motive after the
   owner's levels. `List.elim {1} {0}` folds a large list to a small result.
   `Bit.elim {1}` lets an ordinary bit choose a type. Omitting the result
@@ -108,4 +110,12 @@ through 1024 and allows seven potentially coinciding expressions per
 symbolic comparison set. Exceeding a search limit reports exhaustion
 (exit 2). This leaves the result undecided. Assignments in the theorem
 range over all natural numbers. The number of dependency instances and
-partitions can grow rapidly.
+partitions can grow rapidly. If each definition requests at most r earlier
+ones and the longest chain has d edges, one root requests at most
+1 + r + … + rᵈ instances, counting repeated paths. Data recursion stays
+within one instance. In the [branching test](../CoreTests/Universes.lean),
+two calls per definition produce 15 distinct instances at depth four when
+the levels differ by one at every step. Doubling the offset at each step
+produces all 31. This count bounds instance requests for one root. It
+does not bound the size of expanded terms or the work of checking all
+possible partitions.

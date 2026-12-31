@@ -62,6 +62,7 @@ def main (args : List String) : IO UInt32 := do
     return 0
   | .error err =>
     let stderr ← IO.getStderr
-    stderr.write (err.render path source)
+    let budget := if universeMode then "universe checking budget" else "normalization fuel"
+    stderr.write (err.render path source budget)
     stderr.flush
     return match err with | .invalid _ => 1 | .exhausted _ => 2

@@ -91,7 +91,7 @@ id A = A
 #run id {w} Type" .scope 3
 #guard rejects "id {u : Level} : %1 Type u -> Type u
 id A = A
-#run id Type" .grammar 3
+#run id Type" .scope 3
 #guard rejects "id {u : Level} : %1 Type u -> Type u
 id A = A
 bad {u v : Level} : %1 Type u -> Type u
@@ -100,4 +100,75 @@ bad A = id {v} A" .typing 3
 #guard answers (Universes.load "id {u : Level} : %1 Type u -> Type (max u 0)
 id A = A
 #run id {suc 0} Type".toUTF8) == ["Type"]
+
+-- A generated global name cannot become a variable when levels coincide.
+private def shadow := "data Bit : Type where
+  On : Bit
+  Off : Bit
+id {u : Level} : Bit
+id = On
+foo {u v : Level} : Bit -> Bit
+"
+#guard rejects (shadow ++ "foo id {u} = id {v}") .grammar 7
+#guard rejects (shadow ++ "foo = \\id {u} -> id {v}") .grammar 7
+#guard rejects (shadow ++ "foo = \\(id {u} : Bit) -> id {v}") .grammar 7
+#guard rejects (shadow ++ "foo id = id {v}") .scope 7
+#guard rejects "f {u : Level} : %1 Type u -> Type u
+f Type u = Type u" .grammar 2
+#guard rejects "f {u : Level} : (%1 Type u : Type u) -> Type u
+f x = x" .grammar 1
+#guard answers (Universes.load (shadow ++ "foo id = id
+#run foo {1} {1} Off
+#run foo {1} {2} Off").toUTF8) == ["Off","Off"]
+#guard answers (Universes.load (shadow ++ "foo x = id {v}
+#run foo {1} {1} Off
+#run foo {1} {2} Off").toUTF8) == ["On","On"]
+
+-- Inferred domains need symbolic successor and join, even under a lambda.
+#guard answers (Universes.load "f {u : Level} : Type (suc u)
+f = (\\x -> x) (Type u)
+g {u v : Level} : Type (suc (max u v))
+g = (\\x -> x) (Type u -> Type v)
+#run f {0}
+#run g {1} {0}".toUTF8) == ["Type","(%w #1 : Type 1) -> Type"]
+#guard answers (UniverseLibrary.checkBytes "data F {u : Level} : Type u where
+  Mk : F {max u 0}
+#run F.Mk {0}".toUTF8) == ["F{0}.Mk"]
+
+-- Use a constant dependent family to recover the ordinary product at
+-- both mixed level orders.
+#guard (UniverseLibrary.checkBytes "Product {u v : Level} : (%0 A : Type u) -> (%0 B : Type v) -> Type (max u v)
+Product A B = Sigma {u} {v} A (\\_ -> B)
+a : Product {0} {1} Bit Type
+a = Sigma.Pack {0} {1} On Bit
+b : Product {1} {0} Type Bit
+b = Sigma.Pack {1} {0} Bit On".toUTF8).isOk
+#guard match UniverseLibrary.checkBytes "bad : Vec {1} Type (Succ Zero)
+bad = Vec.Nil {1}".toUTF8 with
+  | .error (.invalid d) => decide (d.category = .typing) && d.site.line == 2
+  | _ => false
+#guard match UniverseLibrary.checkBytes "bad : (%0 p : Id {1} Type Bit Bit) -> Bit
+bad p = Id.elim {1} {0} Type Bit (\\x e -> Bit) On Bit p".toUTF8 with
+  | .error (.invalid d) => decide (d.category = .usage) && d.site.line == 2
+  | _ => false
+
+-- Each level of this dependency chain requests two earlier instances.
+-- Shifting by one allows the two paths to meet. Doubling separates them.
+private def branching (depth : Nat) (double : Bool) : List Nat := Id.run do
+  let mut src := "data Bit : Type where\n  Off : Bit\n  On : Bit\nb0 {u : Level} : Bit\nb0 = On\n"
+  let mut counts := []
+  let mut offset := 1
+  for i in List.range (depth+1) do
+    let name := "b" ++ toString i
+    let .ok f := Universes.load (src ++ "#run " ++ name ++ " {0}").toUTF8 | return []
+    counts := f.source.definitions.length :: counts
+    let next := "b" ++ toString (i+1)
+    let shift := String.join (List.replicate offset "suc ")
+    src := src ++ next ++ " {u : Level} : Bit\n" ++ next ++ " = Bit.elim (\\_ -> Bit) (" ++
+      name ++ " {u}) (" ++ name ++ " {" ++ shift ++ "u}) On\n"
+    if double then offset := 2*offset
+  return counts.reverse
+
+#guard branching 4 false == [1,3,6,10,15]
+#guard branching 4 true == [1,3,7,15,31]
 end Linea.UniverseTests

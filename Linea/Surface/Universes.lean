@@ -66,7 +66,7 @@ def load (input : ByteArray) (fuel := 128) (prior : List Decl := [])
   let blocks ← expand ds seeds.reverse
   let a := allocate blocks {}
   let prog ← a.program
-  let env ← prog.environment a.sorts fuel
+  let env ← prog.environment a fuel
   if h : env.library.admit = true then
     let families := prog.data.map fun d => d.decl.name.text
     let base : Source := ⟨prog.size,env,h,families,[],[]⟩

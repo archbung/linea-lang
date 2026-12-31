@@ -25,7 +25,7 @@ private def extend (ctx : Scope n) (name : Option String) (a : Term n) : Scope (
     else (ctx x).map fun ((t,b),slots) => ((t.weaken, b.weaken),slots)
 
 private def initial (env : Environment d) : Scope d := fun x => do
-  if let some i := env.sorts.lookup x then return ((.univ i,.univ (i+1)),[])
+  if let some i := env.sorts.lookup x then return ((.univ i,.univ (env.universeSucc i)),[])
   let key ← env.names.lookup x
   let level ← env.library.resolve key
   let i := Slot.decl (n := 0) level
@@ -145,7 +145,7 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     (goal : Option Expr := none) (equationBinders := 0) :
     Except Error (Arguments.Expansion (d+n)) := do
   match e with
-  | .sort _ => return ⟨.univ 0, .univ 1,e⟩
+  | .sort _ => return ⟨.univ 0, .univ (env.universeSucc 0),e⟩
   | .omitted site => throw (failure .scope site "'_' cannot be used as an expression")
   | .braced site .. => throw (failure .typing site "expected a direct call with a hidden binder")
   | .caseHead scrut labels =>
@@ -181,7 +181,7 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
     let i ← sortLevel domain.site env ta
     let ⟨b,tb,rest⟩ ← elaborate env (n := n+1) (extend ctx x a) body none [] [] signature
     let j ← sortLevel body.site env (n := n+1) tb
-    return ⟨.pi q a b, .univ (max i j), .pi site x q src rest hidden⟩
+    return ⟨.pi q a b, .univ (env.universeMax i j), .pi site x q src rest hidden⟩
   | .lam tok written annotation body =>
     let x := tok.text
     let (grade, domainHint, bodyExpected) ← match pendingDomains, expected with

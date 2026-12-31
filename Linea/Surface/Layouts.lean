@@ -74,11 +74,23 @@ def allocate (blocks : List (Block p)) (c : Classes p) : Allocation p := Id.run 
 namespace Allocation
 variable (a : Allocation p)
 
+-- In templates a tag encodes a finite join. Each explicit universe has
+-- one bit, followed by its successor bit. Only a sort needs a successor.
+-- Zero is the empty join. The concrete client keeps ordinary naturals.
 def label (u : Level p) :=
-  if p == 0 then u.base else a.levels.findIdx (fun v => (a.cls.repr u).equal v)
+  if p == 0 then u.base else
+    let i := a.levels.findIdx (fun v => (a.cls.repr u).equal v)
+    if i == 0 then 0 else 1 <<< (2*i)
+
+def decode (bits : Nat) : Level p := Id.run do
+  let mut value := Level.zero
+  for (v,i) in a.levels.zipIdx do
+    if bits.testBit (2*i) then value := if value == .zero then v else .max value v
+    if bits.testBit (2*i+1) then value := .max value v.succ
+  return value
 
 def sorts :=
-  a.levels.zipIdx.map fun (u,i) => ("U@" ++ toString i,a.label u)
+  a.levels.zipIdx.map fun (u,i) => ("Type@" ++ toString i,a.label u)
 
 def name (x : String) (key : Request p) : String :=
   if key.levels.isEmpty then x else if p == 0 then
@@ -96,7 +108,7 @@ def tokens (parts : List (Part p)) : Row := parts.flatMap fun part =>
   | .token t => [t]
   | .sort t u =>
     let i := a.levels.findIdx fun v => (a.cls.repr u).equal v
-    if a.label u == 0 then [t] else [{t with text := "U@" ++ toString i}]
+    if a.label u == 0 then [t] else [{t with text := "Type@" ++ toString i}]
   | .ref t key suffix answer => Id.run do
     let x := a.name t.text key
     if let some (q,v) := answer then
@@ -132,6 +144,32 @@ structure Program where
   defs : List Equation := []
   runs : List Expr := []
 
+-- Check the original lexical name against the local telescope before
+-- letting specialization distinguish global instances with suffixes.
+private def lexical (locals : List String) : Expr → Except Error Unit
+  | .name t => do
+    let cs := t.text.toUTF8.data.toList.map fun b => Char.ofNat b.toNat
+    let (before,rest) := cs.span fun c => c != '@' && c != '{' && c != '.'
+    if !rest.isEmpty && locals.contains (String.ofList before) then
+      throw (failure .scope t.site "a local variable shadows this declaration")
+  | .pi _ x _ a b _ => do
+    lexical locals a
+    lexical (x.toList ++ locals) b
+  | .lam x _ a b => do
+    if let some ty := a then lexical locals ty
+    lexical (x.text::locals) b
+  | .app t x => do lexical locals t; lexical locals x
+  | .caseHead x _ | .braced _ _ x => lexical locals x
+  | .sort _ | .omitted _ => pure ()
+
+private def lexicalData (d : DataDecl) : Except Error Unit := do
+  let mut locals := []
+  for (x,t) in d.params do
+    lexical locals t
+    locals := x.text :: locals
+  if let some i := d.index then lexical locals i
+  for (_,ty) in d.ctors do lexical locals ty
+
 def Allocation.program (a : Allocation p) : Except Error Program := do
   let mut result : Program := {}
   for b in a.blocks do
@@ -144,21 +182,29 @@ def Allocation.program (a : Allocation p) : Except Error Program := do
         | throw (failure .grammar u.site "expected Type and a level before 'where'")
       let header := ⟨"data",t.site⟩ :: name :: (last :: {u with text := "Type"} :: before).reverse
       let d ← (UniverseSyntax.family header rest).mapError Error.invalid
+      lexicalData d
       result := {result with data := result.data ++ [⟨d,a.label b.height,a.extra b,!b.key.levels.isEmpty⟩]}
     | .equation,[sig,rhs] =>
       let eq ← (ModuleSyntax.equation (name::sig) (name::rhs)).mapError Error.invalid
+      lexical [] eq.signature
+      lexical [] eq.body
       result := {result with defs := result.defs ++ [eq]}
     | .run,[ts] =>
       let e ← (ModuleSyntax.term ts).mapError Error.invalid
+      lexical [] e
       result := {result with runs := result.runs ++ [e]}
     | _,_ => throw (failure .grammar t.site "incomplete declaration")
   return result
 
 def Program.size (prog : Program) := (prog.data.map Data.width).sum
 
-def Program.environment (prog : Program) (sorts : List (String × Nat)) (fuel : Nat) :
+def Program.environment (prog : Program) (a : Allocation p) (fuel : Nat) :
     Except Error (Environment prog.size) := do
-  let mut env : Environment prog.size := {library := [],fuel,sorts}
+  let mut env : Environment prog.size := {library := [],fuel,sorts := a.sorts}
+  if p != 0 then
+    env := {env with
+      universeSucc := fun i => if i == 0 then 2 else i <<< 1
+      universeMax := fun i j => i ||| j}
   let mut offset := 0
   let mut owners := []
   for f in prog.data do
@@ -169,9 +215,9 @@ def Program.environment (prog : Program) (sorts : List (String × Nat)) (fuel : 
 
 def Allocation.layout (a : Allocation p) (fuel : Nat) : Except Error (Layout p) := do
   let prog ← a.program
-  let env ← prog.environment a.sorts fuel
+  let env ← prog.environment a fuel
   let defs ← propose env prog.defs
-  return ⟨prog.size,fun i => (a.levels[i]?).getD .zero,env.library,defs⟩
+  return ⟨prog.size,a.decode,env.library,defs⟩
 
 def layouts (blocks : List (Block p)) (fuel : Nat) :
     Choice p (Classes p) → Except Error (Choice p (Layout p))

@@ -55,10 +55,10 @@ private def excerpt (source : ByteArray) (target : Nat) : ByteArray := Id.run do
 
 private def location (file : String) (s : Span) := s!"{file}:{s.line}:{s.column}"
 
-def Error.render (file : String) (source : ByteArray) (err : Error) : ByteArray :=
+def Error.render (file : String) (source : ByteArray) (err : Error) (budget := "normalization fuel") : ByteArray :=
   let (site,title,note) := match err with
     | .invalid d => (d.site,s!"error[{d.category.label}] {d.message}",d.note)
-    | .exhausted s => (s,"inconclusive: normalization fuel exhausted",none)
+    | .exhausted s => (s,s!"inconclusive: {budget} exhausted",none)
   let heading := s!"{location file site}: {title}\n  | "
   let spaces := String.ofList (List.replicate (site.column-1) ' ')
   let marker := String.ofList (List.replicate (max 1 site.width) '^')
