@@ -27,7 +27,7 @@ private structure File where
   runs : List Expr
 
 private def validName (t : Token) : Except Error Unit := do
-  unless surfaceName t.text && t.binding.isSome do
+  unless surfaceName t.text && t.binding.isSome && !["import","as"].contains t.text do
     throw (failure .grammar t.site "expected a name")
 
 private def problem (t : Token) (msg : String) := failure .scope t.site msg
@@ -115,6 +115,7 @@ private def resolve (scope : Names) (e : Expr) : Expr :=
   | .lam x q a b =>
     let domain := match a with | some v => some (resolve scope v) | none => none
     .lam x q domain (resolve (scope.filter fun p => p.1 != x.text) b)
+  | .caseHead scrut labels => .caseHead (resolve scope scrut) labels
   | .braced s x a => .braced s x (resolve scope a)
   | .app f a => .app (resolve scope f) (resolve scope a)
   | _ => e
@@ -255,7 +256,12 @@ private def definitions (s : Source) (file : File) (ps : Telescope) (scope : Nam
   let mut names := scope
   for e in file.defs do
     let key := "@" ++ file.name.text ++ "." ++ e.name.text
-    equations := close ps { e with
+    -- A type definition such as Key n = S.Key n computes a type as
+    -- its result. Its body is live when checked in isolation. Allow
+    -- access to the family there, while clients still pass it erased
+    -- inside types and as a witness to the signature.
+    let params := if isFamily e.signature then ps.map (fun p => {p with grade := .many}) else ps
+    equations := close params { e with
       name := if e.name.binding.isSome then {e.name with text := key} else e.name
       signature := resolve names e.signature
       body := resolve names e.body } :: equations

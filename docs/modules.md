@@ -34,8 +34,10 @@ signature Store where
 ```
 
 Each abstract field can mention earlier fields. Use explicit parameters
-in those field types. Fields whose type ends in `Type` become erased
-parameters. Other fields become reusable parameters. Pass live resources
+in those field types. In ordinary operations, fields whose type ends in `Type` become
+erased parameters. A definition computing a type, such as a wrapper
+defining `Key n = S.Key n`, receives reusable parameters so it can
+compute its result. Other fields are reusable throughout. Pass live resources
 to operations as linear arguments.
 
 A signed equation after the abstract fields supplies a shared definition.
@@ -109,7 +111,8 @@ A single linear handle cannot pay for both.
 - Write imports before definitions. `import Bits` binds `Bits`.
   `import Bits as X` binds only `X`. Use qualified member names.
   Choose aliases, module parameters and members distinct from prelude
-  names. References to parameters use the same qualified syntax.
+  names. Reserve `as` and `import` in headers and imports. References
+  to parameters use the same qualified syntax.
 - A header can take several parameters, each with a named signature.
   Supply earlier sealed imports in order, one per parameter. The
   required signature name must match. To forward an operation of a

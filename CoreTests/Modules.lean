@@ -76,7 +76,13 @@ private def root (body : String) := ("module Main where
 
 -- Repeating a sealed application creates independent result identities.
 private def fresh (use : String) :=
-  store "Make (S : Store)" :: root ("import Make X as A
+  "module Make (S : Store) : Store where
+    Key : %0 Nat -> Type
+    Key n = S.Key n
+    get : (%0 n : Nat) -> %1 Bit -> Key n
+    get = S.get
+    put : (%0 n : Nat) -> %1 Key n -> Bit
+    put = S.put" :: root ("import Make X as A
   import Make X as B
   #run " ++ use)
 #guard accepts (fresh "A.put Zero (A.get Zero On)") ["On"]
@@ -106,6 +112,8 @@ private def diamond (other : String) :=
   import B"] .scope
 #guard rejects [spec,spec] .scope
 #guard rejects (root "import P as X") .scope
+#guard rejects (root "import P as as") .grammar
+#guard rejects (fresh "A.put Zero (X.get Zero Off)") .typing
 #guard rejects (root "import Read as Missing") .scope
 #guard rejects ["module Other where
   #run On"] .scope
@@ -115,5 +123,49 @@ private def diamond (other : String) :=
   g : %1 Bit -> Bit
   g f = f
   #run g Off"] ["Off"]
+
+-- A named scrutinee can resolve to an application over imported fields.
+private def cases := "flag : Bit
+  flag = On
+  val : Bit
+  val = case flag of
+    Off -> On
+    On -> Off
+  #run val"
+
+#guard accepts ["module Main where
+  " ++ cases] ["Off"]
+#guard accepts (root cases) ["Off"]
+#guard rejects (root "flag : X.Key Zero
+  flag = X.get Zero On
+  val : Bit
+  val = case flag of
+    Off -> On
+    On -> Off") .typing
+
+-- A second requirement changes an observable answer. A type-correct
+-- resolver that simply picks the first matching provider would fail.
+private def twoRequirements (args : String) :=
+  ["signature Mode where
+    initial : Bit",
+   "module Start : Mode where
+    initial : Bit
+    initial = On",
+   "module Stop : Mode where
+    initial : Bit
+    initial = Off",
+   "module Use (S : Store) (M : Mode) where
+    answer : Bit
+    answer = S.put Zero (S.get Zero M.initial)",
+   "module Main where
+    import Start
+    import Stop
+    import P
+    import Use " ++ args ++ " as Client
+    #run Client.answer"] ++ base
+
+#guard accepts (twoRequirements "P Start") ["On"]
+#guard accepts (twoRequirements "P Stop") ["Off"]
+#guard rejects (twoRequirements "Start P") .scope
 
 end Linea.Modules.Tests

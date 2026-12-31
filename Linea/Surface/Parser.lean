@@ -19,14 +19,17 @@ inductive Expr where
   | name (token : Token)
   | sort (site : Span)
   | omitted (site : Span)
-  | caseHead (scrutinee : Token) (labels : List (Token × Nat))
+  -- A module reference can expand to an application. Use the same
+  -- expression to determine the family and to apply the eliminator.
+  | caseHead (scrutinee : Expr) (labels : List (Token × Nat))
   | pi (site : Span) (x : Option String) (q : Grade) (domain body : Expr) (hidden : Bool)
   | braced (site : Span) (label : Option Token) (value : Expr)
   | lam (binder : Token) (q : Option Grade) (domain : Option Expr) (body : Expr)
   | app (fn arg : Expr)
 
 def Expr.site : Expr → Span
-  | .name t | .lam t .. | .caseHead t .. => t.site
+  | .name t | .lam t .. => t.site
+  | .caseHead e _ => e.site
   | .sort s | .pi s .. | .omitted s | .braced s .. => s
   | .app f _ => f.site
 
@@ -304,7 +307,7 @@ private def equationBody (ts : Line) : Except Diagnostic Expr := do
     if body.isEmpty then throw (problem (after row) "expected a branch body")
     labels := (tag,xs.length) :: labels
     methods := xs.foldr (fun x b => Expr.lam x none none b) (← complete body) :: methods
-  return .app (methods.foldl Expr.app (.caseHead scrut labels)) (.name scrut)
+  return .app (methods.foldl Expr.app (.caseHead (.name scrut) labels)) (.name scrut)
 
 /-- Only the leading telescope of a signature can declare visibility.
 A hidden binder also supplies its name to the equation body. -/
