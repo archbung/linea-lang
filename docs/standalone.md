@@ -91,6 +91,56 @@ extended table and is checked during packaging. The ordinary `core check`
 command knows only the prelude. To replay the worker on the same revision,
 pass `"$out/worker/input"` with `--lookup` and a fresh output path.
 
+### Compare lookup with the frontend
+
+Use the worker from the previous example. Build the test adapter and
+compare both uses of `x` in [this equation](../examples/package/shadow.linea).
+
+```linea
+f : Bit -> Bit
+f x = (\x -> x) x
+```
+
+```sh
+lake build lexicalTests
+python3 -I -B scripts/test_lexical.py "$out/lookup" examples/package/shadow.linea
+```
+
+| Use on line 2 | Request sent to the worker | Expected from checked Core |
+| --- | --- | --- |
+| Column 14, inside the lambda | `0 2 0 term 1 0 term 0` | `Uses 1 2` |
+| Column 17, outside it | `0 3 0 term 0` | `Uses 0 3` |
+
+[The adapter](../LexicalTests.lean) numbers binders and uses together
+from zero, visiting a function before its argument. A spelling gets the
+number of its first occurrence. Each use keeps its own number as the
+site and its original line, column and width for reporting. Before
+checking, the adapter records every visible named binder nearest first.
+Only this numeric request reaches the worker.
+
+The ordinary [frontend](../Linea/Surface.lean) independently checks the
+file. The adapter reads each local variable index from the resulting
+Core term and counts back through the enclosing lambdas to recover the
+binder number. An anonymous binder occupies a Core slot and contributes
+no name to the request. A single unknown use counts as a miss only if
+the compiler reports that name at the exact source span.
+
+Run the same command without the file to replay [the comparison suite](../scripts/test_lexical.py).
+It includes all one-to-four parameter lists over `x`, `y` and `_` with
+a final use of `x`, `y` or `z`. Reversing the two rows of the first
+request above returns `Uses 0 2`. Changing only its site to 1 returns
+`Uses 1 1`. Comparing just the result type or the binder misses errors.
+
+Each file contains one named, signed definition with explicit parameters.
+The body may contain local names, unannotated lambdas and applications
+that preserve the parsed shape. The test covers up to eight binder and
+use positions and four visible names, including shadowed declarations.
+Every local uses the term namespace, even a parameter of type `Type`.
+Qualified names, global references, hidden arguments, partial checks with several uses
+and module alias resolution fall outside the comparison. The parser is
+shared. Agreement on these cases leaves general resolution correctness
+open.
+
 ## What can fail?
 
 Without `--lookup`, a surface file contains signed definitions against the ordinary prelude.

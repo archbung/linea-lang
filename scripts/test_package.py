@@ -126,6 +126,8 @@ def test(clean):
 
     # Both the packaging scratch space and the records are gone.
     check_lookup(clean)
+    subprocess.run([sys.executable, "-I", "-B", ROOT / "scripts/test_lexical.py", clean / "lookup"],
+                   cwd=clean, check=True, timeout=180)
     for name, table in [("choose", ["Off", "On", "On", "Off"]),
                         ("keep", ["Off", "On", "Off", "On"])]:
         for args, answer in zip(CASES, table):

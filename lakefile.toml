@@ -1,5 +1,5 @@
 name = "linea-core"
-defaultTargets = ["Linea", "Standard", "core", "surface", "console", "emit", "cliTests"]
+defaultTargets = ["Linea", "Standard", "core", "surface", "console", "emit", "lexicalTests", "cliTests"]
 testDriver = "CoreTests"
 
 [leanOptions]
@@ -130,7 +130,7 @@ root = "CoreDemo"
 [[lean_exe]]
 name = "cliTests"
 root = "CliTests"
-needs = ["core", "surface", "console"]
+needs = ["core", "surface", "console", "lexicalTests"]
 
 [[lean_exe]]
 name = "surface"
@@ -153,3 +153,7 @@ root = "ConsoleMain"
 [[lean_exe]]
 name = "emit"
 root = "EmitMain"
+
+[[lean_exe]]
+name = "lexicalTests"
+root = "LexicalTests"

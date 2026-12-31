@@ -217,7 +217,10 @@ a checked entry embedded with its declaration table. The builder checks
 the linked data and tests all Bit and Nat inputs and a sample of
 [lookup requests](standalone.md#package-an-ordered-lookup) against source evaluation.
 [Process tests](../scripts/test_package.py) also check independently
-specified answers. These are finite tests. The runtime results above
+specified answers. The [lexical comparison](standalone.md#compare-lookup-with-the-frontend)
+checks which binder each use selects against the local index in the
+checked term, and checks single misses against a located scope error.
+These are finite tests. The runtime results above
 leave the host compiler, argument decoding and output outside the proof.
 
 ## Programs
