@@ -17,7 +17,7 @@ Start at the [installation steps](getting-started.md) if you need the tools.
 | [Universes](universes.md) | Define a pair at two levels, return a type from a case and fold a large list to a bit. |
 | [Writing proofs](proofs.md) | Try computation, cases, replacement and induction. |
 | [Surface syntax](surface.md) | Look up binders, [hidden arguments](surface.md#hidden-arguments), declarations, [experimental cases](surface.md#experimental-constructor-notation) and [diagnostics](surface.md#read-a-diagnostic). |
-| [Static modules](modules.md) | Check clients against a signature, supply a provider and trace aliases. |
+| [Static modules](modules.md) | Check clients against a signature, supply a provider and [share data across files](modules.md#declare-data-across-files). |
 | [Standard library](standard-library.md) | Try [addition](standard-library.md#fold-a-natural-number), [choice](standard-library.md#prove-two-linear-programs-equal), [mirror](standard-library.md#return-a-mirrored-tree-with-a-proof) and [sorting](standard-library.md#sort-records-without-losing-ties). |
 | [Console programs](console.md) | Read and write bytes, replay a script and change a local handler. |
 | [Explicit Core](explicit-core.md) | Check and evaluate a closed term, set limits and interpret exit codes. |

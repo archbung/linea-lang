@@ -202,4 +202,106 @@ private def liveRequest : Bool := Id.run do
 
 #guard liveRequest
 
+-- Different declaring units with identical bodies retain different types.
+private def tokenUnit (name : String) := "module " ++ name ++ " where
+  data Token : Type where
+    Word : %1 Nat -> Token
+    Stop : Token"
+
+private def tokenClient (provider : String) :=
+  [tokenUnit "Compiler.Lexer",tokenUnit "Other",
+   "module Main where
+    import Compiler.Lexer as A
+    import " ++ provider ++ " as B
+    get : %1 B.Token -> Nat
+    get x = B.Token.elim (\\_ -> Nat) (\\n -> n) Zero x
+    #run get (A.Word (Succ Zero))"]
+
+#guard accepts (tokenClient "Compiler.Lexer") ["Succ Zero"]
+#guard accepts (tokenClient "Compiler.Lexer").reverse ["Succ Zero"]
+#guard rejects (tokenClient "Other") .typing
+#guard rejects [tokenUnit "Compiler.Lexer","module Main where
+  #run Stop"] .scope
+
+private def hidden (expr : String) :=
+  ["signature Box where
+    Key : Type
+    make : %1 Bit -> Key
+    use : %1 Key -> Bit",
+   "module Secret : Box where
+    data Key : Type where
+      Wrap : %1 Bit -> Key
+    make : %1 Bit -> Key
+    make b = Wrap b
+    use : %1 Key -> Bit
+    use k = Key.elim (\\_ -> Bit) (\\b -> b) k",
+   "module Main where
+    import Secret as S
+    #run " ++ expr]
+
+#guard accepts (hidden "S.use (S.make On)") ["On"]
+#guard rejects (hidden "S.use (S.Wrap On)") .scope
+#guard rejects (hidden "S.use (S.Key.Wrap On)") .scope
+#guard rejects (hidden "S.use (Wrap On)") .scope
+#guard rejects (hidden "S.Key.elim (\\_ -> Bit) (\\b -> b) (S.make On)") .scope
+#guard rejects (hidden "S.Key.elimW") .scope
+#guard rejects (hidden "S.Key.elim0") .scope
+
+#guard accepts [tokenUnit "Lex","signature Consumer where
+  import Lex as T
+  consume : %1 T.Token -> Nat","module Count : Consumer where
+  import Lex as L
+  consume : %1 L.Token -> Nat
+  consume x = L.Token.elim (\\_ -> Nat) (\\n -> n) Zero x",
+  "module Main where
+  import Count
+  import Lex
+  #run Count.consume Lex.Token.Stop"] ["Zero"]
+
+#guard rejects ["module Bad where
+  data Broken : Type where
+    Wrong : Bit"] .declaration
+#guard rejects ["module A where
+  import B
+  data X : Type where
+    MkX : %1 B.Y -> X","module B where
+  import A
+  data Y : Type where
+    MkY : %1 A.X -> Y"] .scope
+#guard rejects [spec,"module Bad (S : Store) where
+  data Packed : Type where
+    PackKey : %1 S.Key Zero -> Packed"] .scope
+
+
+-- An unavailable generated suffix must not resolve to a private family
+-- in an unrelated unit whose name includes the public family's name.
+private def suffixCollision := ["module A where
+  data X : Type where
+    MkX : %1 Bit -> X","module Main where
+  import A
+  reveal : Type
+  reveal = A.X.elim0"]
+
+#guard rejects suffixCollision .scope
+#guard rejects (suffixCollision ++ ["signature Hidden where","module A.X : Hidden where
+  data elim0 : Type where
+    Secret : elim0"]) .scope
+#guard rejects ["module A where
+  data Pair : Type where"] .scope
+#guard rejects [tokenUnit "A","signature S where
+  import A as Bit"] .scope
+
+private def helperCollision := ["module A where
+  data X : Type where
+    MkX : %1 Bit -> X","signature Hidden where",
+  "module data.A.X : Hidden where
+    elim0 : Bit
+    elim0 = On","module Main where
+    import A
+    import data.A.X as S
+    #run A.X.elim0"]
+
+#guard rejects helperCollision .scope
+#guard rejects helperCollision.reverse .scope
+
 end Linea.Modules.Tests

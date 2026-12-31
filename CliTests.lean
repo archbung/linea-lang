@@ -211,6 +211,10 @@ private def modules : IO Unit := do
   let args := generic ++ #[file "Bits",file "Wrapped"]
   check (args.push (file "Main")) 0 "On\nOff\nOn\nOff\n" "" "surface"
   check #["--modules"] 2 "" "usage: surface --modules [--trace] FILE ...\n" "surface"
+  let tokens := #["examples/tokens/Main.linea","examples/tokens/Token.linea",
+    "examples/tokens/Parser.linea"]
+  for paths in [tokens,tokens.reverse] do
+    check (#["--modules"] ++ paths) 0 "Succ Zero\nZero\n" "" "surface"
   let bad := ".lake/build/Private.linea"
   IO.FS.writeFile bad "module Main where\n  import Bits as X\n  #run X.flip On\n"
   check (args.push bad) 1 ""

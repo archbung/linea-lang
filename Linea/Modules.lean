@@ -1,7 +1,7 @@
 import Linea.Library
 import Linea.Modules.Link
 
-/-! Static modules over one admitted prelude. See `link` for the two checks.
+/-! Static modules over one jointly admitted declaration table. See `link` for the two checks.
 All generated binders and definition names contain '@', outside the lexer. -/
 namespace Linea.Modules
 open Surface
@@ -18,11 +18,13 @@ private structure Import where
 
 private structure File where
   input : Input
+  offset : Nat
   name : Token
   interface : Bool
   params : List (Token × Token)
   ascribed : Option Token
   imports : List Import
+  decls : List DataDecl
   fields : List (Token × Expr)
   defs : List Equation
   runs : List Expr
@@ -33,42 +35,68 @@ private def validName (t : Token) : Except Error Unit := do
 
 private def problem (t : Token) (msg : String) := failure .scope t.site msg
 
+private def unitName (first : Token) (tokens : List Token) : Except Error (Token × List Token) := do
+  validName first
+  let mut rest := tokens
+  let mut name := first
+  for _ in tokens do
+    let ⟨".",_⟩ :: part :: more := rest | break
+    validName part
+    name := {name with text := name.text ++ "." ++ part.text}
+    rest := more
+  return (name,rest)
+
 private def parseImport (row : List Token) : Except Error Import := do
   let kw :: target :: rest := row
     | throw (failure .grammar ((row.head?.map Token.site).getD default) "expected import target")
-  validName target
+  let (target,rest) ← unitName target rest
   let (args,tail) := rest.span (·.text != "as")
   for a in args do validName a
   match tail with
-  | [] => return ⟨target,args,target⟩
+  | [] =>
+    let parts := (target.text.toUTF8.data.toList.map fun b => Char.ofNat b.toNat).splitOn '.'
+    let short := String.ofList (parts.getLast?.getD [])
+    return ⟨target,args,{target with text := short}⟩
   | [_,a] => validName a; return ⟨target,args,a⟩
   | _ => throw (failure .grammar kw.site "expected import NAME [ARG ...] [as NAME]")
 
-private def parseFile (input : Input) : Except Error File := do
-  let (head,items) ← (ModuleSyntax.rows input.bytes).mapError Error.invalid
-  let kw :: name :: tail := head | throw (failure .grammar ⟨1,1,1⟩ "expected module or signature")
-  validName name
+private def parseFile (input : Input) (offset : Nat) : Except Error File := do
+  let shift := fun (s : Span) => {s with line := s.line + offset}
+  let move := fun (t : Token) => {t with site := shift t.site}
+  let (header,rows) ← (ModuleSyntax.rows input.bytes).mapError fun d =>
+    Error.invalid {d with site := shift d.site}
+  let head := header.map move
+  let items := rows.map (List.map move)
+  let kw :: name :: tail := head | throw (failure .grammar ⟨offset+1,1,1⟩ "expected module or signature")
+  let (name,tail) ← unitName name tail
   let interface := kw.text == "signature"
   unless interface || kw.text == "module" do throw (failure .grammar kw.site "expected module or signature")
   let mut rest := tail
   let mut params := []
   unless interface do
     for _ in tail do
-      let ⟨"(",_⟩ :: x :: ⟨":",_⟩ :: ty :: ⟨")",_⟩ :: more := rest | break
+      let ⟨"(",_⟩ :: x :: ⟨":",_⟩ :: first :: names := rest | break
+      let (ty,after) ← unitName first names
+      let ⟨")",_⟩ :: more := after | throw (problem ty "expected ')'")
       validName x
       validName ty
       params := (x,ty) :: params
       rest := more
   let ascribed ← match rest with
     | [⟨"where",_⟩] => pure none
-    | [⟨":",_⟩,ty,⟨"where",_⟩] => do
+    | ⟨":",_⟩ :: first :: names => do
+      let (ty,after) ← unitName first names
+      unless after.map Token.text == ["where"] do throw (problem ty "expected 'where'")
       if interface then throw (failure .grammar ty.site "cannot seal a signature")
       validName ty
       pure (some ty)
     | _ => throw (failure .grammar name.site "expected a header ending in 'where'")
   let (imports,body) := items.span fun row => row.head?.any fun x => x.text == "import"
-  if interface && !imports.isEmpty then throw (problem name "a signature uses only the prelude")
   let imports ← imports.mapM parseImport
+  let (blocks,body) := body.span fun row => row.head?.any fun x => x.text == "data"
+  if !blocks.isEmpty && (interface || !params.isEmpty) then
+    throw (problem name "data declarations require a parameterless module")
+  let decls ← blocks.mapM fun row => (ModuleSyntax.dataBlock row).mapError Error.invalid
   let mut todo := body
   let mut fields := []
   let mut defs := []
@@ -93,7 +121,7 @@ private def parseFile (input : Input) : Except Error File := do
       let eqn :: tail := rows | throw (failure .grammar x.site s!"missing equation for '{x.text}'")
       defs := (← (ModuleSyntax.equation row eqn).mapError Error.invalid) :: defs
       todo := tail
-  return ⟨input,name,interface,params.reverse,ascribed,imports,fields.reverse,defs.reverse,runs.reverse⟩
+  return ⟨input,offset,name,interface,params.reverse,ascribed,imports,decls,fields.reverse,defs.reverse,runs.reverse⟩
 
 private abbrev Names := List (String × Expr)
 
@@ -124,6 +152,44 @@ private def resolve (scope : Names) (e : Expr) : Expr :=
 private def ref (name : String) (site : Span) := Expr.name ⟨name,site⟩
 private def call (name : String) (site : Span) (args : List Expr) :=
   args.foldl Expr.app (ref name site)
+
+-- Use generated names even for constructors. Otherwise the shared
+-- admission table would make a sealed constructor visible by short name.
+-- The owner may itself contain dots. A source component can never
+-- consume the marker before the family or the exported name.
+private def memberKey (owner : String) := "@term." ++ owner ++ ".@"
+private def familyKey (owner name : String) := "@data." ++ owner ++ ".@" ++ name
+private def ctorKey (owner family name : String) := "@ctor." ++ owner ++ ".@" ++ family ++ ".@" ++ name
+
+private def members (owner : String) (d : DataDecl) : Names := Id.run do
+  let family := d.name.text
+  let key := familyKey owner family
+  let mut out := [(family,ref key d.name.site)]
+  for suffix in [".elim",".elimW",".elim0"] do
+    out := (family ++ suffix,ref (key ++ suffix) d.name.site) :: out
+  for (x,_) in d.ctors do
+    let value := ref (ctorKey owner family x.text) x.site
+    out := (x.text,value) :: (family ++ "." ++ x.text,value) :: out
+  return out
+
+private def dataNames (file : File) : Names :=
+  file.decls.flatMap (members file.name.text)
+
+-- Renaming must respect erased parameters, just as ordinary expression
+-- resolution respects lambdas and dependent products.
+private def renameData (owner : String) (scope : Names) (d : DataDecl) : DataDecl := Id.run do
+  let family := familyKey owner d.name.text
+  let mut ctx := scope
+  let mut params := []
+  for (x,ty) in d.params do
+    params := (x,resolve ctx ty) :: params
+    ctx := ctx.filter (·.1 != x.text)
+  let index := d.index.map (resolve ctx)
+  let body := (d.name.text,ref family d.name.site) :: ctx
+  let ctors := d.ctors.map fun (x,ty) =>
+    ({x with text := ctorKey owner d.name.text x.text},resolve body ty)
+  return ⟨{d.name with text := family},params.reverse,index,ctors⟩
+
 
 private structure Binder where
   key : Link.Key
@@ -167,7 +233,7 @@ private def fieldNames (inst : Instance) (site : Span) : Names :=
   let args := vars (abstractFields inst site)
   let abstractNames := (inst.spec.fields.map (·.1.text)).zip args
   let derived := inst.spec.defs.map fun e =>
-    (e.name.text,call ("@" ++ inst.spec.name.text ++ "." ++ e.name.text) site args)
+    (e.name.text,call (memberKey inst.spec.name.text ++ e.name.text) site args)
   abstractNames ++ derived
 
 private structure Template where
@@ -208,7 +274,7 @@ private def connect (s : Source) (ctx : Context) (file : File) : Except Error Sc
       | throw (problem imp.target s!"unknown module '{imp.target.text}'")
     let supplied ← Link.supply (·.spec.name.text) scope.supplies imp.target imp.args m.file.params
     let sources := m.deps ++ supplied.val
-    let key := "@" ++ m.file.name.text ++ "."
+    let key := memberKey m.file.name.text
     let path := file.name.text ++ "." ++ imp.alias.text
     let inputs := String.join (supplied.val.map fun inst => " " ++ inst.origin.render)
     let mut report := path ++ " -> " ++ m.file.name.text ++ inputs
@@ -218,7 +284,8 @@ private def connect (s : Source) (ctx : Context) (file : File) : Except Error Sc
         -- application of a parameterized provider makes a fresh seal.
         let origin := Link.origin file.name.text m.file.name.text imp.alias.text imp.args
         let witnesses := sources.flatMap (·.actual)
-        let actual := spec.fields.map fun (x,_) => call (key ++ x.text) imp.alias.site witnesses
+        let actual := spec.fields.map fun (x,_) =>
+          ((dataNames m.file).lookup x.text).getD (call (key ++ x.text) imp.alias.site witnesses)
         let inst : Instance := ⟨origin,spec,actual⟩
         report := report ++ " sealed as " ++ origin.render
         scope := {scope with
@@ -228,7 +295,7 @@ private def connect (s : Source) (ctx : Context) (file : File) : Except Error Sc
       | none => do
         scope := {scope with deps := addOrigins scope.deps m.deps}
         let args := sources.flatMap fun i => vars (abstractFields i imp.alias.site)
-        pure (m.file.defs.filterMap fun e => do
+        pure (dataNames m.file ++ m.file.defs.filterMap fun e => do
           let x ← e.name.binding
           return (x,call (key ++ x) imp.alias.site args))
     scope := {scope with
@@ -246,7 +313,7 @@ private def definitions (s : Source) (file : File) (ps : Telescope) (scope : Nam
   let mut equations := []
   let mut names := scope
   for e in file.defs do
-    let key := "@" ++ file.name.text ++ "." ++ e.name.text
+    let key := memberKey file.name.text ++ e.name.text
     -- A type definition such as Key n = S.Key n computes a type as
     -- its result. Its body is live when checked in isolation. Allow
     -- access to the family there, while clients still pass it erased
@@ -267,10 +334,11 @@ private def bitEquation (site : Span) (value : Expr) : Equation :=
 
 -- A function over the signature checks formation even with no provider.
 -- Applying that same function checks every witness at its dependent type.
-private def checkKey (spec : File) := "@" ++ spec.name.text ++ ".@accept"
+private def checkKey (spec : File) := memberKey spec.name.text ++ "@accept"
 
 private def checkSpec (s : Source) (file : File) : Except Error Source := do
   let mut seen := []
+  for imp in file.imports do ensureFresh s [] imp.alias
   for (x,ty) in file.fields do
     ensureFresh s seen x
     if file.defs.any (·.name.site.line < x.site.line) then
@@ -298,7 +366,7 @@ private def observable {d n : Nat} (env : Environment d) (count : Nat)
 private def checkModule (s : Source) (ctx : Context) (file : File) :
     Except Error (Source × Template × List Expr × List String) := do
   let scope ← connect s ctx file
-  let mut names := scope.names
+  let mut names := dataNames file ++ scope.names
   let mut aliases := scope.aliases
   let mut ps := scope.deps.flatMap fun i => abstractFields i file.name.site
   for (x,ty) in file.params do
@@ -309,6 +377,9 @@ private def checkModule (s : Source) (ctx : Context) (file : File) :
     names := qualify x (fieldNames inst x.site) ++ names
   unless decide (Link.Layout (ps.map Binder.key)) do
     throw (problem file.name "ambiguous generated module parameter")
+  for d in file.decls do
+    for tok in d.name :: d.ctors.map Prod.fst do
+      ensureFresh s [] tok
   let (defs,locals) ← definitions s file ps names []
   let result ← file.ascribed.mapM (signatureOf ctx)
   let mut checks := defs
@@ -343,49 +414,124 @@ structure Issue where
   input : Input
   error : Error
 
-private def atFile (i : Input) (action : Except Error α) : Except Issue α :=
-  action.mapError fun e => ⟨i,e⟩
+-- Put abstract data names in scope only through unsealed imports.
+-- Constructors and generated eliminators obey exactly the family boundary.
+private def importedData (done : List File) (file : File) : Except Error Names := do
+  let mut names := []
+  let mut aliases := []
+  for imp in file.imports do
+    if aliases.contains imp.alias.text then throw (problem imp.alias "duplicate import")
+    aliases := imp.alias.text :: aliases
+    let some m := Link.selectNamed (·.name.text) done imp.target.text
+      | throw (problem imp.target s!"unknown module '{imp.target.text}'")
+    if file.interface && (m.ascribed.isSome || !m.params.isEmpty || !imp.args.isEmpty) then
+      throw (problem imp.target "a signature can import only public data from closed modules")
+    if m.ascribed.isNone then names := qualify imp.alias (dataNames m) ++ names
+  return names
 
-/-- Check all supplied files, regardless of order. Only the closed Main
-can request evaluation. An unfinished pass has a missing edge or cycle. -/
+private def prepare (done : List File) (f : File) : Except Error (File × List DataDecl) := do
+  let mut names ← importedData done f
+  if f.interface then
+    let fields := f.fields.map fun (x,ty) => (x,resolve names ty)
+    let defs := f.defs.map fun d => {d with
+      signature := resolve names d.signature
+      body := resolve names d.body}
+    return ({f with fields,defs},[])
+  let mut seen := []
+  let mut ds := []
+  for d in f.decls do
+    for tok in d.name :: d.ctors.map Prod.fst do
+      if seen.contains tok.text || f.imports.any (·.alias.text == tok.text) ||
+          f.defs.any (·.name.text == tok.text) then
+        throw (problem tok s!"conflicting data name '{tok.text}'")
+      seen := tok.text :: seen
+    ds := renameData f.name.text names d :: ds
+    names := members f.name.text d ++ names
+  return (f,ds.reverse)
+
+-- Declaration admission spans several files. Reserve disjoint line
+-- ranges while parsing so a rejection can be mapped back to its input.
+private def located (input : Input) (offset : Nat) (e : Error) : Issue :=
+  let localSite := fun (s : Span) => {s with line := s.line - offset}
+  let err : Error := match e with
+    | .invalid d => .invalid {d with
+        site := localSite d.site
+        note := d.note.bind fun (s,msg) =>
+          if offset < s.line && s.line ≤ offset + input.bytes.size + 1 then
+            some (localSite s,msg) else none}
+    | .exhausted s => .exhausted (localSite s)
+  ⟨input,err⟩
+
+-- The file list is a set of inputs. Order independent units by their
+-- declared names so permuting arguments cannot renumber the table.
+private def ordered (files : List File) : Except Issue (List File) := do
+  let mut pending := files.mergeSort fun a b => decide (a.name.text ≤ b.name.text)
+  let mut done := []
+  for _ in files do
+    let mut later := []
+    for f in pending do
+      let mut ready := true
+      for imp in f.imports do
+        unless files.any (fun g => !g.interface && g.name.text == imp.target.text) do
+          throw (located f.input f.offset (problem imp.target s!"unknown module '{imp.target.text}'"))
+        if !(done.contains imp.target.text) then ready := false
+      if ready then done := f.name.text :: done
+      else later := f :: later
+    if later.length == pending.length then break
+    pending := later.reverse
+  if let f :: _ := pending then throw (located f.input f.offset (problem f.name "cyclic module imports"))
+  return done.reverse.filterMap fun name => Link.selectNamed (·.name.text) files name
+
+
+private def atUnit (f : File) (action : Except Error α) : Except Issue α :=
+  action.mapError (located f.input f.offset)
+
+private def loadTable (base : Input) (files : List File) (data : List DataDecl) :
+    Except Issue Source := do
+  let (ds,defs,_) ← (parseProgram base.bytes).mapError fun d => Issue.mk base (.invalid d)
+  (loadProgram (ds ++ data) defs []).mapError fun e =>
+    let site := match e with | .invalid d => d.site | .exhausted s => s
+    match files.find? (fun f => f.offset < site.line && site.line ≤ f.offset + f.input.bytes.size + 1) with
+    | some f => located f.input f.offset e
+    | none => ⟨base,e⟩
+
+/-- Resolve the file graph and admit the complete table once. Then check
+signatures and definitions. Only the closed Main can request evaluation. -/
 def link (inputs : List Input) : Except Issue (Source × List String) := do
+  let base := Input.mk "Prelude.linea" Linea.Library.source.toUTF8
+  let mut offset := base.bytes.size + 1
   let mut todo := []
   let mut seen := []
   for input in inputs do
-    let f ← atFile input (parseFile input)
+    let f ← (parseFile input offset).mapError (located input offset)
     if seen.contains f.name.text then
-      throw ⟨input,problem f.name s!"duplicate unit '{f.name.text}'"⟩
+      throw (located input offset (problem f.name s!"duplicate unit '{f.name.text}'"))
     seen := f.name.text :: seen
     todo := f :: todo
-  let mut s ← atFile ⟨"Prelude.linea",Linea.Library.source.toUTF8⟩ Linea.Library.preludeFile
+    offset := offset + input.bytes.size + 1
+  let mut files := []
+  let mut blocks := []
+  for f in ← ordered todo do
+    let (ready,ds) ← atUnit f (prepare files f)
+    files := ready :: files
+    blocks := ds :: blocks
+  files := files.reverse
+  let mut s ← loadTable base files blocks.reverse.flatten
   let mut ctx : Context := {}
   let mut entry := none
   let mut trace := []
-  let modules := todo.filter (!·.interface)
-  for f in todo do
+  for f in files do
     if f.interface then
-      s ← atFile f.input (checkSpec s f)
+      s ← atUnit f (checkSpec s f)
       ctx := {ctx with specs := f :: ctx.specs}
-    for imp in f.imports do
-      unless modules.any (·.name.text == imp.target.text) do
-        throw ⟨f.input,problem imp.target s!"unknown module '{imp.target.text}'"⟩
-  todo := modules
-  for _ in todo do
-    let mut pending := []
-    for f in todo do
-      if f.imports.any (fun imp => (Link.selectNamed (·.file.name.text) ctx.templates imp.target.text).isNone) then
-        pending := f :: pending
-      else
-        let (next,m,requests,steps) ← atFile f.input (checkModule s ctx f)
-        if !requests.isEmpty then entry := some (f.input,requests)
-        trace := trace ++ steps
-        s := next
-        ctx := {ctx with templates := m :: ctx.templates}
-    if pending.length == todo.length then break
-    todo := pending.reverse
-  if let f :: _ := todo then
-    throw ⟨f.input,problem f.name "cyclic module imports"⟩
-  let some (input,runs) := entry | return (s,trace)
-  return (← atFile input (s.checkBlock [] runs),trace)
+  for f in files do
+    unless f.interface do
+      let (next,m,requests,steps) ← atUnit f (checkModule s ctx f)
+      if !requests.isEmpty then entry := some (f,requests)
+      trace := trace ++ steps
+      s := next
+      ctx := {ctx with templates := m :: ctx.templates}
+  let some (f,runs) := entry | return (s,trace)
+  return (← atUnit f (s.checkBlock [] runs),trace)
 
 end Linea.Modules

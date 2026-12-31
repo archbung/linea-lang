@@ -30,7 +30,7 @@ theorem fresh {owner owner' target target' x y : String} {a b : Token} {as bs : 
 
 def Origin.render : Origin → String
   | .provider name => name
-  | .application owner x => owner ++ "." ++ x
+  | .application owner x => owner ++ ".@app." ++ x
   | .parameter owner x => owner ++ ".@" ++ x
 
 /-- A key identifies a field independently of its position in the telescope. -/
