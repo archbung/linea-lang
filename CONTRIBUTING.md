@@ -124,7 +124,9 @@ payloads would preserve key order and fail this test.
 They build native programs including a lookup worker with the pinned toolchain and Python 3,
 inspect dependencies with `otool` on macOS or `readelf` on Linux and run
 copies in an empty environment. See [standalone programs](docs/standalone.md)
-to inspect the build record and replay a single case.
+to inspect the build record and replay a single case. The suite also
+[compares local bindings](docs/standalone.md#compare-lookup-with-the-frontend)
+with the copied lookup worker and checks the expected source positions.
 
 ### Axiom and import audit
 

@@ -1,0 +1,92 @@
+import Linea.Library
+
+/-! Test adapter for the packaged lookup worker. Collect all visible
+binders from syntax before asking the ordinary frontend to check a file.
+The worker receives only the request column of each comparison. -/
+open Linea Core Surface
+local instance : BEq String := ⟨fun a b => decide (a = b)⟩
+
+namespace LexicalTests
+
+structure Request where
+  use : Token
+  site : Nat
+  args : List String
+
+structure Inputs where
+  spellings : List String := []
+  requests : List Request := []
+
+-- Number binder and use tokens together, in source order. A spelling
+-- gets the ID of its first occurrence, even if later shadowed.
+private def collect (scope : List (Nat × String)) (state : Inputs) (e : Expr) :
+    Except String Inputs := do
+  match e with
+  | .app fn arg =>
+    let next ← collect scope state fn
+    collect scope next arg
+  | .lam tok none none body =>
+    let id := state.spellings.length
+    if id ≥ 8 then throw "too many tokens"
+    let next := {state with spellings := state.spellings ++ [tok.text]}
+    let some name := tok.binding | collect scope next body
+    if scope.length ≥ 4 then throw "too many visible bindings"
+    collect ((id,name) :: scope) next body
+  | .name tok =>
+    let site := state.spellings.length
+    if site ≥ 8 then throw "too many tokens"
+    let names := state.spellings ++ [tok.text]
+    let rows := scope.flatMap fun (id,name) => [toString (names.idxOf name),"term",toString id]
+    let args := toString (names.idxOf tok.text) :: toString site :: rows
+    return ⟨names,state.requests ++ [⟨tok,site,args⟩]⟩
+  | _ => throw "unsupported body"
+
+-- Walk checked Core in parallel with the parsed body to reject changes
+-- of shape. Core counts *all* slots from the inside, even anonymous
+-- binders. Recover an outermost-first binder ID without comparing names.
+private def observe {n : Nat} (slots : List Nat) (pos : Nat) (e : Expr) (t : Term n) :
+    Except String (Nat × List (Nat × Nat)) := do
+  match e,t with
+  | .lam _ _ _ body, .lam _ _ checked => observe (slots ++ [pos]) (pos+1) body checked
+  | .app f x, .app _ g y =>
+    let (next,left) ← observe slots pos f g
+    let (stop,right) ← observe slots next x y
+    return (stop,left ++ right)
+  | .name _, .var i =>
+    unless i.val < slots.length do throw "nonlocal variable"
+    let some id := slots[slots.length - 1 - i.val]? | throw "missing local slot"
+    return (pos+1,[(pos,id)])
+  | _, _ => throw "unsupported Core expansion"
+termination_by structural e
+
+def compareFile (lib : Source) (bytes : ByteArray) : Except String (List String) := do
+  let .ok [eq] := parseEquations bytes | throw "expected one signed equation"
+  if eq.signature.visibility.any Option.isSome then throw "hidden binder"
+  let inputs ← collect [] {} eq.body
+  let answers ← match lib.checkBytes bytes with
+    | .ok [(_,checked)] => do
+      let (stop,uses) ← observe [] 0 eq.body checked.term
+      unless stop == inputs.spellings.length do throw "token count mismatch"
+      pure (uses.map fun (site,id) => (site,s!"Uses {id} {site}"))
+    | .error (.invalid d) => do
+      let [r] := inputs.requests | throw "cannot align a partial check"
+      unless decide (d.category = .scope ∧ d.site = r.use.site ∧
+          d.message = s!"unknown name '{r.use.text}'") do throw "unrelated diagnostic"
+      pure [(r.site,s!"Missing {r.site}")]
+    | _ => throw "inconclusive or unnamed definition"
+  unless answers.length == inputs.requests.length do throw "use count mismatch"
+  (inputs.requests.zip answers).mapM fun (r,(site,answer)) => do
+    unless r.site == site do throw "use site mismatch"
+    let p := r.use.site
+    return s!"{p.line}:{p.column}:{p.width}\t" ++ String.intercalate " " r.args ++ "\t" ++ answer
+
+end LexicalTests
+
+def main (files : List String) : IO UInt32 := do
+  let .ok lib := Linea.Library.preludeFile | throw (IO.userError "prelude failed")
+  if files.isEmpty then IO.eprintln "expected source files"; return 2
+  for (file,i) in files.zipIdx do
+    match LexicalTests.compareFile lib (← IO.FS.readBinFile file) with
+    | .ok rows => for row in rows do IO.println s!"{i}\t{row}"
+    | .error reason => IO.eprintln s!"{file}: {reason}"; return 1
+  return 0

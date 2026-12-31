@@ -1,0 +1,2 @@
+f : Bit -> Bit
+f x = (\x -> x) x

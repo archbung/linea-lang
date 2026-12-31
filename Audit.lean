@@ -8,6 +8,7 @@ open Lean
 run_cmd do
   let tests ← getEnv
   let demo ← importModules #[{ module := `CoreDemo }] {}
+  let lexical ← importModules #[{ module := `LexicalTests }] {}
   let cli ← importModules #[{ module := `CliTests }] {}
   let surface ← importModules #[{ module := `SurfaceMain }] {}
   let console ← importModules #[{ module := `ConsoleMain }] {}
@@ -25,7 +26,7 @@ run_cmd do
     if mod == `Audit then continue
     let env := if mod == `CoreDemo then demo else if mod == `CliTests then cli else
       if mod == `SurfaceMain then surface else if mod == `ConsoleMain then console else
-      if mod == `EmitMain then emit else tests
+      if mod == `EmitMain then emit else if mod == `LexicalTests then lexical else tests
     let some i := env.getModuleIdx? mod | throwError "Missing import for {mod}"
     modules := modules.insert mod
     for decl in env.header.moduleData[i.toNat]!.constNames do
