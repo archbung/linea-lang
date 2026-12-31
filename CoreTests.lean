@@ -1,3 +1,4 @@
+import CoreTests.Levels
 import CoreTests.Implicit
 import CoreTests.Cases
 import CoreTests.Run

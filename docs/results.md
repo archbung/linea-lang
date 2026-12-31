@@ -26,6 +26,30 @@ Those comparisons leave open whether every source program expands as intended.
 
 ## Checking
 
+### When are two universe levels equal?
+
+In the [level algebra](../Linea/Core/Levels.lean), `Level.equal_iff`
+proves that comparison succeeds exactly when two expressions evaluate
+to the same natural number under every assignment to their parameters.
+`Level.le_iff` gives the corresponding bound test. `Level.eval_subst`
+commutes evaluation with simultaneous substitution. `Level.equal_subst`
+allows the same replacement in both sides of an established equality.
+
+The procedure records the value at all zeros and the largest number
+of successors above each parameter. It distinguishes absence from a
+parameter occurring with no successors. For example, max(u, 4) and 4
+agree at every u through four. Raising u to five separates them.
+In general, raising one parameter above the right side's constant
+exposes any violation of its offset bound. The proof in the other
+direction shows that the constant and the shifted parameters cover
+every possible contribution to the maximum.
+
+These [Lean tests](../CoreTests/Levels.lean) include a substitution
+that identifies two distinct parameters. The comparison takes both
+expressions as input. Solving for unknown levels and checking a whole
+polymorphic declaration are separate problems. Core terms still have
+numeric universes.
+
 ### How little allowance is enough?
 
 For a use expression with any valid budget, inference finds one that
