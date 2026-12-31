@@ -1,0 +1,23 @@
+-- Echo using only data supplied by Console.linea.
+Phase : Type
+Phase = Sum Unit (Sum Byte Outcome)
+
+start : Phase
+start = Left Star
+
+halt : %1 Outcome -> Phase
+halt o = Right (Right o)
+
+afterRead : %1 Answer -> Phase
+afterRead r = Answer.elim (\_ -> Phase)
+  (halt Ended) (halt ReadFailed) (\b -> Right (Left b)) r
+
+afterWrite : %1 Ack -> Phase
+afterWrite r = Ack.elim (\_ -> Phase)
+  (halt Success) (halt WriteFailed) (halt Uncertain) r
+
+advance : %1 Phase -> Step Phase
+advance p = Sum.elim Unit (Sum Byte Outcome) (\_ -> Step Phase)
+  (\u -> Unit.elim (\_ -> Step Phase) (Read afterRead) u)
+  (\s -> Sum.elim Byte Outcome (\_ -> Step Phase)
+    (\b -> Write b afterWrite) (\o -> Done o) s) p

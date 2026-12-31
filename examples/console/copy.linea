@@ -1,0 +1,47 @@
+data Phase : Type where
+  Need : Phase
+  Have : %1 Byte -> Phase
+  Halt : %1 Outcome -> Phase
+
+start : Phase
+start = Need
+
+afterRead : %1 Answer -> Phase
+afterRead a = Answer.elim (\_ -> Phase)
+  (Halt Ended) (Halt ReadFailed) (\b -> Have b) a
+
+afterWrite : %1 Ack -> Phase
+afterWrite r = Ack.elim (\_ -> Phase)
+  (Need) (Halt WriteFailed) (Halt Uncertain) r
+
+advance : %1 Phase -> Step Phase
+advance p = Phase.elim (\_ -> Step Phase)
+  (Read afterRead) (\b -> Write b afterWrite) (\o -> Done o) p
+
+-- Check each transition by conversion, including a symbolic byte.
+beginLaw : Id (Step Phase) (advance start) (Read afterRead)
+beginLaw = Refl
+
+gotLaw : (%0 b : Byte) -> Id Phase (afterRead (Got b)) (Have b)
+gotLaw b = Refl
+
+endLaw : Id Phase (afterRead End) (Halt Ended)
+endLaw = Refl
+
+failLaw : Id Phase (afterRead Failed) (Halt ReadFailed)
+failLaw = Refl
+
+writeLaw : (%0 b : Byte) -> Id (Step Phase) (advance (Have b)) (Write b afterWrite)
+writeLaw b = Refl
+
+okLaw : Id Phase (afterWrite Ok) (Need)
+okLaw = Refl
+
+refusedLaw : Id Phase (afterWrite Refused) (Halt WriteFailed)
+refusedLaw = Refl
+
+unknownLaw : Id Phase (afterWrite Unknown) (Halt Uncertain)
+unknownLaw = Refl
+
+doneLaw : (%0 o : Outcome) -> Id (Step Phase) (advance (Halt o)) (Done o)
+doneLaw o = Refl

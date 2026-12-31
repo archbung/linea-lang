@@ -1,3 +1,4 @@
+import Linea.Console
 import Linea.Explicit
 import Linea.Library
 
@@ -216,6 +217,46 @@ private def modules : IO Unit := do
     (bad ++ ":3:8: error[scope] unknown name 'X.flip'\n  |   #run X.flip On\n  |        ^^^^^^\n")
     "surface"
 
+private def consoleTests : IO Unit := do
+  let src ← IO.FS.readBinFile "examples/console/copy.linea"
+  let .ok p := Linea.Console.load "copy" src | throw (IO.userError "copy rejected")
+  let m := p.program
+  -- A new provider for each failure point. Compare attempts even if the
+  -- outcome is unchanged, including a write accepted before flush failed.
+  for (fault, expected, trace) in [
+      ("read", "ReadFailed", #["read"]),
+      ("refused", "WriteFailed", #["read", "refused"]),
+      ("write", "Uncertain", #["read", "write"]),
+      ("accepted", "Uncertain", #["read", "write", "accepted"]),
+      ("flush", "Uncertain", #["read", "write", "accepted", "flush"]),
+      ("none", "Ended", #["read", "write", "accepted", "flush", "read"])] do
+    IO.FS.withTempFile fun log path => do
+      let seen := IO.FS.readBinFile path
+      let mark := fun s => do
+        log.putStrLn s
+        log.flush
+        if fault == s && s != "refused" then throw (IO.userError s)
+      let input : IO.FS.Stream := { (← IO.getStdin) with read := fun n => do
+        let first := (← seen).size == 0
+        mark "read"
+        if n ≠ 1 then mark "bad size"
+        return if first then ByteArray.empty.push 65 else ByteArray.empty }
+      let output : IO.FS.Stream := { (← IO.getStdout) with
+        write := fun bs => do
+          mark "write"
+          if ¬ bs.data.toList = [65] then mark "bad byte"
+          mark "accepted"
+        flush := mark "flush" }
+      let io := Linea.Console.streams input output
+      let provider := if fault == "refused" then
+        { io with write := fun _ => do mark "refused"; return .refused } else io
+      let actual ← Linea.Console.runLive m provider
+      let expectedLog := (String.join (trace.toList.map (· ++ "\n"))).toUTF8
+      unless actual.label = expected ∧ (← seen).data.toList = expectedLog.data.toList do
+        throw (IO.userError s!"{fault}: got {actual.label}, {(← seen).data}")
+  let child ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_console.py"] }
+  unless (← child.wait) = 0 do throw (IO.userError "console process tests failed")
+
 def main : IO Unit := do
   check #["--universes","examples/successor.linea"] 0
     ("checked scheme Pair\nchecked scheme List\nadmitted Unit\nadmitted Bit\n" ++
@@ -223,6 +264,7 @@ def main : IO Unit := do
      "checked advance\nchecked finish\nchecked xor\nchecked drain\nchecked observe\n" ++
      "Pair{0}{0}.Mk Bit Bit On Off\nOn\nOff\n") "" "surface"
   modules
+  consoleTests
   surfaceFailures
   diagnosticPair "f : Nat\nf = Succ On" "f : Nat\nf = Succ Zero" fun path =>
     s!"{path}:2:10: error[type] expected Nat, found Bit\n  | f = Succ On\n  |          ^^\n" ++

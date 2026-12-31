@@ -2,6 +2,8 @@ import CoreTests.Levels
 import CoreTests.Schemes
 import CoreTests.Universes
 import CoreTests.Modules
+import Linea.Console
+import Linea.Console.Examples
 import CoreTests.Implicit
 import CoreTests.Cases
 import CoreTests.Run

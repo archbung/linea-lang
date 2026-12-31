@@ -564,8 +564,8 @@ def propose (env : Environment d) (defs : List Equation) :
 
 /-- Elaborate declarations in order, admit the complete table, then check
 all definitions. No partially populated table escapes on failure. -/
-def loadBytes (source : ByteArray) (fuel := 128) : Except Error Source := do
-  let ⟨ds,defs,runs⟩ ← (parseProgram source).mapError Error.invalid
+def loadProgram (ds : List DataDecl) (defs : List Equation) (runs : List Expr)
+    (fuel := 128) : Except Error Source := do
   let size := (ds.map DataDecl.width).sum
   let mut env : Environment size := {library := [], fuel}
   let mut start := 0
@@ -593,6 +593,12 @@ def loadBytes (source : ByteArray) (fuel := 128) : Except Error Source := do
             (some (decl.name.site,"family declared here")))
     throw (failure .declaration ((ds.head?.map fun d => d.name.site).getD ⟨1,1,1⟩)
       "Core rejected the declaration table")
+
+/-- Ordinary files and clients with a trusted declaration prefix share
+the same elaboration and admission path. -/
+def loadBytes (source : ByteArray) (fuel := 128) : Except Error Source := do
+  let ⟨ds,defs,runs⟩ ← (parseProgram source).mapError Error.invalid
+  loadProgram ds defs runs fuel
 
 def load (source : String) (fuel := 128) := loadBytes source.toUTF8 fuel
 

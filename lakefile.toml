@@ -1,5 +1,5 @@
 name = "linea-core"
-defaultTargets = ["Linea", "Standard", "core", "surface", "cliTests"]
+defaultTargets = ["Linea", "Standard", "core", "surface", "console", "cliTests"]
 testDriver = "CoreTests"
 
 [leanOptions]
@@ -73,8 +73,22 @@ root = "CoreDemo"
 [[lean_exe]]
 name = "cliTests"
 root = "CliTests"
-needs = ["core", "surface"]
+needs = ["core", "surface", "console"]
 
 [[lean_exe]]
 name = "surface"
 root = "SurfaceMain"
+
+[[input_file]]
+name = "consoleSource"
+path = "Console.linea"
+text = false
+
+[[lean_lib]]
+name = "Console"
+roots = ["Linea.Console", "Linea.Console.Examples"]
+needs = ["consoleSource"]
+
+[[lean_exe]]
+name = "console"
+root = "ConsoleMain"
