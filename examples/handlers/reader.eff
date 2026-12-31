@@ -1,0 +1,28 @@
+effect Reader where
+  ask : Bit
+
+effect Log where
+  tell : Bit -> Unit
+
+sample = do
+  x <- ask
+  tell x
+  ask
+
+bright = handle sample with
+  ask k -> k On
+
+dark = handle sample with
+  ask k -> k Off
+
+pass = handle bright with
+  tell b k -> forward
+
+one = handle pass with
+  tell b k -> k (ignore b)
+
+two = handle dark with
+  tell b k -> k (ignore b)
+
+#run one
+#run two
