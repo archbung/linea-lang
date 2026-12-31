@@ -140,6 +140,63 @@ bad A = id {v} A" .typing 3
 id A = A
 #run id {suc 0} Type".toUTF8) == ["Type"]
 
+-- The concrete checker accepts step, but symbolic conversion cannot
+-- establish its type. Only an actual use should bring it into a scheme.
+private def earlierStep := "step : Bit.elim {1} (\\_ -> Type) Bit Bit On
+step = Off
+"
+
+#guard answers (UniverseLibrary.checkBytes (earlierStep ++ "test {u : Level} : Bit -> Bit
+test step = step
+#run test {0} On").toUTF8) == ["On"]
+
+#guard answers (UniverseLibrary.checkBytes (earlierStep ++
+  "poly {u : Level} : (%0 step : Type u) -> %1 step -> step
+poly A = \\(step : A) -> step
+#run poly {0} Bit On
+#run poly {1} Type Bit").toUTF8) == ["On","Bit"]
+
+#guard match UniverseLibrary.checkBytes (earlierStep ++ "test {u : Level} : Bit -> Bit
+test q = step").toUTF8 with
+  | .error (.invalid d) => decide (d.category = .typing) && d.site.line == 3 &&
+      d.message == "cannot establish the type of 'test' for all levels with symbolic conversion"
+  | _ => false
+
+#guard match UniverseLibrary.checkBytes (earlierStep ++ "test {u : Level} : Bit -> Bit
+test step = step {u}").toUTF8 with
+  | .error (.invalid d) => decide (d.category = .typing) && d.site.line == 4 &&
+      d.message == "no hidden argument here"
+  | _ => false
+
+-- A binder leaves its own annotation and a sibling expression in the outer scope.
+#guard answers (UniverseLibrary.checkBytes "T : Type
+T = Bit
+value : Bit
+value = On
+domain {u : Level} : (T : T) -> Bit
+domain x = x
+annotation {u : Level} : Bit -> Bit
+annotation = \\(T : T) -> T
+outside {u : Level} : Bit
+outside = (\\value -> value) value
+#run domain {0} On
+#run annotation {0} Off
+#run outside {0}".toUTF8) == ["On","Off","On"]
+
+-- The desugared case repeats the scrutinee after both branches. All
+-- three source occurrences still request their global definitions.
+#guard answers (UniverseLibrary.checkBytes "flag : Bit
+flag = On
+offCase : Bit
+offCase = Off
+onCase : Bit
+onCase = On
+pick {u : Level} : Bit
+pick = case flag of
+  Off -> offCase
+  On -> onCase
+#run pick {0}".toUTF8) == ["On"]
+
 -- A generated global name cannot become a variable when levels coincide.
 private def shadow := "data Bit : Type where
   On : Bit

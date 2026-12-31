@@ -156,6 +156,63 @@ def readRow (ds : List Decl) (vars : Vars p) (ts : Row) : Except Error (List (Pa
     out := Part.ref t ⟨d.id,us.reverse⟩ suffix answer :: out
   return out.reverse
 
+abbrev ScopedNames := List (Token × List String)
+
+-- Equation parameters have already become lambdas. An annotation sees
+-- the outer scope, and only the body gains the new name.
+def scopedNames (locals : List String) (e : Expr) (rest : ScopedNames := []) : ScopedNames :=
+  match e with
+  | .name t => (t,locals) :: rest
+  | .pi _ x _ a b _ => scopedNames locals a (scopedNames (x.toList ++ locals) b rest)
+  | .lam x _ a b =>
+    let body := scopedNames (x.text :: locals) b rest
+    match a with | some ty => scopedNames locals ty body | none => body
+  | .app t x => scopedNames locals t (scopedNames locals x rest)
+  | .caseHead x _ | .braced _ _ x => scopedNames locals x rest
+  | .sort _ | .omitted _ => rest
+
+def scopedDataNames (d : DataDecl) : ScopedNames := Id.run do
+  let mut locals := []
+  let mut names := []
+  for (x,t) in d.params do
+    names := names ++ scopedNames locals t
+    locals := x.text :: locals
+  if let some i := d.index then names := names ++ scopedNames locals i
+  return names ++ d.ctors.flatMap fun (_,ty) => scopedNames locals ty
+
+private def compareSite : Span → Span → Ordering :=
+  compareLex (compareOn Span.line) (compareLex (compareOn Span.column) (compareOn Span.width))
+
+-- Level arguments have been consumed. Recover binding structure with the
+-- ordinary parser before deciding which bare names request a definition.
+private def resolveBare (byId : Array Decl) (d : Decl) (rows : List (List (Part p))) :
+    Except Error (List (List (Part p))) := do
+  let candidate := fun (part : Part p) => match part with
+    | .ref _ ⟨i,[]⟩ [] none => byId[i]?.any fun x => x.kind == .equation
+    | _ => false
+  unless rows.any (·.any candidate) do return rows
+  let ts := rows.map fun row => row.flatMap fun part => match part with
+    | .token t | .sort t _ => [t]
+    | .ref t _ suffix _ => t :: suffix
+  let names ← match d.kind, ts with
+    | .equation, [sig,rhs] => do
+      let e ← (ModuleSyntax.equation (d.name::sig) (d.name::rhs)).mapError Error.invalid
+      pure (scopedNames [] e.signature ++ scopedNames [] e.body)
+    | .family, head::rest => do
+      let header := ⟨"data",d.name.site⟩ :: d.name :: head
+      pure (scopedDataNames (← (UniverseSyntax.family header rest).mapError Error.invalid))
+    | .run, [row] => do pure (scopedNames [] (← (ModuleSyntax.term row).mapError Error.invalid))
+    | _,_ => throw (failure .grammar d.name.site "incomplete declaration")
+  let free := names.filterMap fun (t,locals) => if locals.contains t.text then none else some t.site
+  -- Case expansion can repeat the scrutinee out of source order. Sort once
+  -- so each candidate can look up its exact occurrence by binary search.
+  let sites := (free.mergeSort fun a b => (compareSite a b).isLE).toArray
+  return rows.map fun row => row.map fun part => match part with
+    | .ref t .. =>
+      if candidate part && !sites.binSearchContains t.site (fun a b => (compareSite a b).isLT)
+      then .token t else part
+    | _ => part
+
 def roots (ds : List Decl) (d : Decl) : List (Request d.vars.length) :=
   let req : Request d.vars.length := ⟨d.id,(List.finRange d.vars.length).map Level.var⟩
   req :: (ds.filterMap fun x =>
@@ -164,6 +221,7 @@ def roots (ds : List Decl) (d : Decl) : List (Request d.vars.length) :=
 /-- Dependencies point strictly backwards, except references to a
 family in its own constructors. Process each declaration once. -/
 def expand (ds : List Decl) (seeds : List (Request p)) : Except Error (List (Block p)) := do
+  let byId := ds.toArray
   let mut pending := seeds
   let mut blocks := []
   for d in ds.reverse do
@@ -171,6 +229,7 @@ def expand (ds : List Decl) (seeds : List (Request p)) : Except Error (List (Blo
     for key in needed do
       let visible := ds.take (if d.kind == .family then d.id+1 else d.id)
       let rows ← d.rows.mapM (readRow visible (d.vars.zip key.levels))
+      let rows ← resolveBare byId d rows
       for part in rows.flatten do
         if let .ref t r _ _ := part then
           if r.origin > d.id || (r.origin == d.id && (d.kind != .family || !(r.levels.zip key.levels).all (fun z => z.1.equal z.2))) then

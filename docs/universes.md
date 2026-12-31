@@ -51,6 +51,10 @@ at each call cannot repair this declaration. Restore the maximum to fix it.
   parameters. Use `Pair.Mk {0} {1}` for the first owner. Constructor names
   from quantified families require qualification. Recursive fields must
   refer to the same instance. A local variable can shadow a declaration.
+  For example, in `test step = step` the body uses the argument, so the
+  scheme has no dependency on an earlier definition named `step`.
+  In `\(T : T) -> T`, the annotation sees the outer `T` and the body
+  sees the parameter. The outer name is visible again after the lambda.
   A local binder must be a plain name. Writing a level application in a
   binder position or applying levels to that local is an error.
 - An eliminator accepts an optional final level for its motive after the
