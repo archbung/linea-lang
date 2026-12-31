@@ -29,7 +29,7 @@ lake exe surface --prelude first.linea
 ```
 
 You should see `checked next`. The first line declares the type of
-`next`. The second gives its definition. The [prelude](../Prelude.linea)
+`next`. The second gives its definition. The [prelude](standard-library.md#how-the-prelude-is-built)
 supplies the natural numbers, with `Zero` for zero and `Succ` for the
 successor. The `%1` means the function must use its input once.
 

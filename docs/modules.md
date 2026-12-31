@@ -18,7 +18,7 @@ lake exe surface --modules examples/modules/Store.linea examples/modules/Reader.
 The second command succeeds silently. It needs no store implementation.
 Each file starts with one header. The first item after `where` sets the
 indentation of the remaining items. Indent continuation lines further.
-The mode always loads the [prelude](../Prelude.linea). Use the usual
+The mode always loads the [prelude](standard-library.md#how-the-prelude-is-built). Use the usual
 [surface syntax](surface.md) for types, equations, grades and comments.
 
 Here is the complete [signature](../examples/modules/Store.linea).
@@ -165,7 +165,7 @@ declared in the signature.
 
 ## Checking boundary
 
-[The linker](../Linea/Modules.lean) turns an interface into a sequence of
+[The linker](../Linea/Modules/Assembly.lean) turns an interface into a sequence of
 ordinary dependent parameters. A provider must pass its fields to a
 checked function over those parameters. The checker validates each
 client and the composition with distinct abstract parameters for

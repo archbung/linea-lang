@@ -1,0 +1,4 @@
+module Prelude.Equality where
+
+  data Id (%0 A : Type) (%0 x : A) : %0 A -> Type where
+    Refl : Id A x x

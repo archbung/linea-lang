@@ -133,4 +133,24 @@ private def differences : List String :=
   | .error (.invalid _) => true
   | _ => false
 
+-- Even if a bare name would resolve after opening the library, the
+-- original module has to import it. Dependencies must also precede uses.
+private def unitFile (name body : String) : Linea.Modules.Input :=
+  ⟨name, ("module " ++ name ++ " where\n  " ++ body).toUTF8⟩
+
+private def base := unitFile "Base" "data T : Type where\n    C : T"
+
+private def client := unitFile "Client" "import Base as B\n  x : B.T\n  x = B.C"
+
+private def failsAt (files : List Linea.Modules.Input) (path : String) : Bool :=
+  match Linea.Modules.bootstrap files with
+  | .error ⟨i,.invalid _⟩ => i.path == path
+  | _ => false
+
+#guard (Linea.Modules.bootstrap [base,client]).toOption.isSome
+#guard failsAt [client,base] "Client"
+#guard failsAt [base,unitFile "Leak" "x : T\n  x = C"] "Leak"
+#guard failsAt [base,unitFile "Leak" "import Base as B\n  x : B.T\n  x = C"] "Leak"
+#guard failsAt [base,unitFile "Main" "#run C"] "Main"
+
 end Tests.Prelude

@@ -1,0 +1,6 @@
+module Prelude.Tree where
+  import Prelude.Nat as N
+
+  data Tree (%0 A : Type) : %0 N.Nat -> Type where
+    Tip  : (%0 n : N.Nat) -> %1 A -> Tree A n
+    Fork : (%0 n : N.Nat) -> %1 Tree A n -> %1 Tree A n -> Tree A (N.Succ n)

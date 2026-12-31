@@ -20,6 +20,12 @@ and eliminators. [The token program](modules.md#declare-data-across-files)
 checks both file orders. Admission applies to the assembled table.
 These tests leave general hiding and table embedding proofs open.
 
+The [prelude](standard-library.md#how-the-prelude-is-built) exercises
+the same module checker without an existing library. The
+[interface test](../CoreTests/Prelude.lean) compares the ordered slots
+with 51 independently written types. This checks one library. Opening
+arbitrary modules can change name resolution.
+
 ## Where the guarantees begin
 
 The **Lean proofs** below concern Core terms whose variable references

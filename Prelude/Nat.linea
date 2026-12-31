@@ -1,0 +1,5 @@
+module Prelude.Nat where
+
+  data Nat : Type where
+    Zero : Nat
+    Succ : %1 Nat -> Nat

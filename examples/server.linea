@@ -1,5 +1,5 @@
 -- A pure handler for a single decision. Each run below is independent.
--- These five family declarations are from Prelude.linea.
+-- These five family declarations are from the prelude modules.
 data Bit : Type where
   Off : Bit
   On : Bit

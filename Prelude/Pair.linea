@@ -1,0 +1,10 @@
+module Prelude.Pair where
+
+  data Sigma (%0 A : Type) (%0 B : %0 A -> Type) : Type where
+    Pack : (%1 x : A) -> %1 B x -> Sigma A B
+
+  Pair : (%0 A : Type) -> (%0 B : Type) -> Type
+  Pair A B = Sigma A (\x -> B)
+
+  mkPair : (%0 A : Type) -> (%0 B : Type) -> %1 A -> %1 B -> Pair A B
+  mkPair A B x y = Pack x y

@@ -19,7 +19,7 @@ the erased motive. A smaller input is
 ```
 
 Write one closed term and its expected type separated by `:`.
-Use the declarations of [Prelude.linea](../Prelude.linea), including
+Use the declarations of [the prelude](standard-library.md#how-the-prelude-is-built), including
 qualified names such as `Vec.Nil`. Expand signed definitions such
 as foldNat yourself. There are no free locals, so the supplied local
 budget is empty. The syntax has five forms.

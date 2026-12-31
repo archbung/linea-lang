@@ -79,7 +79,7 @@ permuted A{args} R nil keep swap trans = {emit (route xs)}
 def source := include_str "../examples/sort.linea"
 
 def library : Except Error Source := do
-  let s ← load Linea.Library.source 512
+  let s ← Linea.Library.preludeAt 512
   let defs ← s.checkBytes source.toUTF8
   return {s with definitions := s.definitions ++ defs}
 

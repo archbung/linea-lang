@@ -16,7 +16,7 @@ each file and search for the declaration name.
 
 1. [main](../SurfaceMain.lean) reads the file.
    [Library.checkBytes](../Linea/Library.lean) starts with an ordinary
-   checked [prelude](../Prelude.linea) and passes the bytes to
+   checked [prelude](standard-library.md#how-the-prelude-is-built) and passes the bytes to
    [Source.client](../Linea/Surface.lean).
 2. [parseSource](../Linea/Surface/Parser.lean) separates the definition
    from the run request. In `definition`, the equation [binder](glossary.md#binder) becomes a
