@@ -2,6 +2,8 @@
 
 [All guides](README.md)
 
+For a multi-file program over the prelude, see [static modules](modules.md).
+
 ## Write a function
 
 Run `lake exe surface examples/binders.linea` to check the

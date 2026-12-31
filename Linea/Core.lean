@@ -1,4 +1,6 @@
 import Linea.Core.Levels
+import Linea.Core.Resolve
+import Linea.Core.SpecializeReduction
 import Linea.Core.Normalization
 import Linea.Core.Reducibility
 import Linea.Core.Generate

@@ -1,0 +1,12 @@
+module Wrapped : Store where
+  Key : %0 Nat -> Type
+  Key _ = Pair Unit Bit
+
+  get : (%0 n : Nat) -> %1 Bit -> Key n
+  get _ r = mkPair Unit Bit Star r
+
+  put : (%0 n : Nat) -> %1 Bit -> %1 Key n -> Bit
+  put _ w k =
+    Sigma.elim Unit (\_ -> Bit) (\_ -> Bit)
+      (\tag b -> Unit.elim (\_ -> Bit)
+        (Bit.elim (\_ -> Bit) b (Bit.elim (\_ -> Bit) On Off b) w) tag) k

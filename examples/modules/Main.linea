@@ -1,0 +1,16 @@
+module Main where
+  import Bits as X
+  import Bits as Y
+  import Reader X as R
+  import Writer Y as W
+  import Wrapped as Z
+  import Reader Z as R2
+  import Writer Z as W2
+
+  relay : (%0 n : Nat) -> %1 Bit -> %1 Bit -> Bit
+  relay n r w = W.write n w (R.read n r)
+
+  #run relay Zero On Off
+  #run relay Zero On On
+  #run W2.write Zero Off (R2.read Zero On)
+  #run W2.write Zero On (R2.read Zero On)

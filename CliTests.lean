@@ -203,7 +203,21 @@ private def surfaceFailures : IO Unit := do
     IO.FS.writeFile path (steps ++ signature ++ lhs ++ "Refl {Nat} {Zero}")
     check #["--prelude",path] 0 checked "" "surface"
 
+private def modules : IO Unit := do
+  let file := fun (name : String) => "examples/modules/" ++ name ++ ".linea"
+  let generic := #["--modules",file "Reader",file "Store",file "Writer"]
+  check generic 0 "" "" "surface"
+  let args := generic ++ #[file "Bits",file "Wrapped"]
+  check (args.push (file "Main")) 0 "On\nOff\nOn\nOff\n" "" "surface"
+  check #["--modules"] 2 "" "usage: surface --modules [--trace] FILE ...\n" "surface"
+  let bad := ".lake/build/Private.linea"
+  IO.FS.writeFile bad "module Main where\n  import Bits as X\n  #run X.flip On\n"
+  check (args.push bad) 1 ""
+    (bad ++ ":3:8: error[scope] unknown name 'X.flip'\n  |   #run X.flip On\n  |        ^^^^^^\n")
+    "surface"
+
 def main : IO Unit := do
+  modules
   surfaceFailures
   diagnosticPair "f : Nat\nf = Succ On" "f : Nat\nf = Succ Zero" fun path =>
     s!"{path}:2:10: error[type] expected Nat, found Bit\n  | f = Succ On\n  |          ^^\n" ++

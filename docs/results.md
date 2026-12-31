@@ -7,6 +7,12 @@ Start with a question about [checking](#checking), [evaluation](#evaluation),
 Search each linked file for the last part of the name. For example,
 look for `theorem complete` inside `namespace Source` for `Source.complete`.
 
+The [static module example](modules.md) checks clients before selecting a
+provider. [Regression tests](../CoreTests/Modules.lean) distinguish shared
+imports from fresh results and reject an opaque observation. These are
+tests of [source linking](../Linea/Modules.lean) over the fixed prelude.
+The proofs below start with the generated Core terms.
+
 ## Where the guarantees begin
 
 The **Lean proofs** below concern Core terms whose variable references
@@ -25,6 +31,34 @@ expansion are exercised by [finite tests](../CoreTests/Implicit.lean).
 Those comparisons leave open whether every source program expands as intended.
 
 ## Checking
+
+### What does checking a universe scheme establish?
+
+[Scheme.Plan.instantiate](../Linea/Core/Instance.lean) takes a successful
+symbolic check and **any** assignment. The emitted table passes Core
+admission and every emitted definition satisfies `Checker.Judgment`,
+including its usage check. The proof needs no successful concrete recheck.
+It checks both sides of a level equality test. On the unequal branch,
+the checker may use the distinction to validate two eliminators with the
+same grade. The [admission proof](../Linea/Core/Scheme.lean) checks the
+generated rows and constructor bodies, including their original bounds.
+
+For a list of resolved requests,
+[Choice.alias_iff](../Linea/Core/Resolve.lean) identifies two positions
+exactly when the declaration identifiers and **all** evaluated arguments
+match. Within a layout, [Specialize.subst](../Linea/Core/Specialize.lean)
+preserves binding, [Specialize.conv](../Linea/Core/SpecializeReduction.lean)
+transports open conversion paths, including generated computation, and
+[Specialize.scan](../Linea/Core/Template.lean) preserves demand. These
+hold even for noninjective maps on universe labels.
+
+The proof starts at resolved requests and symbolic layouts. It does not
+certify that a source translator chose the intended layout or body.
+The [tests](../CoreTests/Schemes.lean) swap two reusable arguments and
+observe a different answer although both versions check. Symbolic
+definition inference requires visible function types and compares types
+by level equality and bounded beta reduction. Failure to find a common
+reduct leaves conversion open. The concrete Core decision is unchanged.
 
 ### When are two universe levels equal?
 
