@@ -13,7 +13,7 @@ def combined := source ++ proofSource
 -- Strip just the three erased binders. Assemble the expected type and
 -- telescope independently, without reading the proof's result type.
 def checks : Bool := Id.run do
-  let .ok pre := load Linea.Library.source 512 | return false
+  let .ok pre := Linea.Library.preludeAt 512 | return false
   let .ok s := pre.client combined.toUTF8 | return false
   let some c := code s | return false
   let some bins := closed s "bins" | return false

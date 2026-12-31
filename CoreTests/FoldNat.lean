@@ -58,18 +58,21 @@ private def change (before after : List UInt8) : List UInt8 → List UInt8
 -- Change just the method or base in the checked file. Require a type
 -- error at the selected equation, so an earlier failure cannot pass.
 private def failsEquation (before after : String) (index : Nat) : Bool := Id.run do
-  let bytes := change before.toUTF8.data.toList after.toUTF8.data.toList
-    Linea.Library.source.toUTF8.data.toList
+  let some fold := Linea.Library.sources.getLast? | return false
+  let bytes := change before.toUTF8.data.toList after.toUTF8.data.toList fold.bytes.data.toList
   let source := ByteArray.mk bytes.toArray
-  let .ok ⟨_,defs,_⟩ := parseSource source | return false
-  let _ :: zero :: succ :: _ := defs.dropWhile (fun d => d.name.text != "foldNat") | return false
-  let some eqn := [zero,succ][index]? | return false
-  let .error (.invalid d) := loadBytes source | return false
-  return eqn.name.binding.isNone && decide (d.category = .typing ∧
+  let .ok (_,rows) := ModuleSyntax.rows source | return false
+  let pairs := rows.dropWhile fun row => !(row.head?.any (·.text == "_"))
+  let some sigLine := pairs[index*2]? | return false
+  let some eqLine := pairs[index*2+1]? | return false
+  let .ok eqn := ModuleSyntax.equation sigLine eqLine | return false
+  let inputs := Linea.Library.sources.dropLast ++ [{fold with bytes := source}]
+  let .error ⟨i,.invalid d⟩ := Linea.Modules.bootstrap inputs | return false
+  return i.path == fold.path && eqn.name.binding.isNone && decide (d.category = .typing ∧
     d.note.map Prod.fst = some eqn.signature.site ∧ d.site.line = eqn.body.site.line)
 
-#guard failsEquation "(\\x -> x)" "(\\x -> step Zero x)" 0
+#guard failsEquation "(\\x -> x)" "(\\x -> step N.Zero x)" 0
 #guard failsEquation "step k (rec x)" "rec x" 1
-#guard failsEquation "step k (rec x)" "step Zero (rec x)" 1
+#guard failsEquation "step k (rec x)" "step N.Zero (rec x)" 1
 
 end Tests.FoldNat

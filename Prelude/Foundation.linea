@@ -1,0 +1,10 @@
+module Prelude.Foundation where
+
+  data Empty : Type where
+
+  data Unit : Type where
+    Star : Unit
+
+  data Bit : Type where
+    Off : Bit
+    On  : Bit

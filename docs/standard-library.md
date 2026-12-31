@@ -4,9 +4,9 @@
 
 For a library with explicit levels, see [the quantified prelude](universes.md#use-the-library).
 
-[Prelude.linea](../Prelude.linea) declares Empty, Unit, Bit, Nat, Sigma,
-Id, Ur, List, Vec, Fin and Tree. Check the file itself with
-`lake exe surface Prelude.linea`. To use it, write signed definitions in
+The [prelude modules](../Prelude) declare Empty, Unit, Bit, Nat, Sigma,
+Id, Ur, List, Vec, Fin and Tree. Check the whole library with
+`lake exe surface --check-prelude`. To use it, write signed definitions in
 a separate file and run `lake exe surface --prelude examples/prelude.linea`.
 
 ```linea
@@ -23,6 +23,30 @@ the Ur wrapper once and uses its unrestricted field twice. Forming
 `MkUr {A} x` requires permission to reuse x. A linear x alone will fail.
 Qualify `List.Cons` and `Vec.Cons` even when the expected type is known.
 
+## How the prelude is built
+
+The [manifest](../Linea/Library.lean) lists ten files in dependency
+order. For example, [Vector](../Prelude/Vector.linea) imports
+[Nat](../Prelude/Nat.linea) as `N` to refer to `N.Succ` in the result
+index of `Vec.Cons`. Removing the import fails even when Nat appears
+earlier in the manifest.
+
+[Bootstrap](../Linea/Modules/Assembly.lean) checks these closed,
+transparent modules with an empty starting library. It then opens
+the declared imports for the public view and checks that view again.
+The two checks must agree on the type at every declaration slot,
+constructor argument visibility and each named definition's type,
+body and argument visibility. This keeps short names such as `Succ`
+available to clients. Anonymous equations must check in both views.
+
+Run `lake build` and `lake exe surface --check-prelude` to print the
+eleven families and six named definitions in order. Use
+`lake test` for the [51 slot types](../CoreTests/Prelude.lean) and
+the [fold equations](../CoreTests/FoldNat.lean). When adding a file,
+update both `Library.sources` and the inputs of `Standard` in
+[lakefile.toml](../lakefile.toml). Lean callers can use
+`Library.preludeFile` or `Library.preludeAt` with a custom fuel bound.
+
 ## Fold a natural number
 
 Use `foldNat` to consume a seed once while repeating a step. Run
@@ -37,7 +61,7 @@ add x y = foldNat Nat x (\_ acc -> Succ acc) y
 The step receives the erased predecessor and the linear recursive
 answer. It can run many times, so it cannot capture a linear seed.
 The generated `Nat.elim` also requires a reusable base case. In the
-[prelude](../Prelude.linea), `foldNat` builds a function of type `%1 A -> A`.
+[Fold module](../Prelude/Fold.linea), `foldNat` builds a function of type `%1 A -> A`.
 The base is the identity. Each successor composes the step with the
 previous function. The final function takes the seed once.
 

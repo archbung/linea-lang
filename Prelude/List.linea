@@ -1,0 +1,5 @@
+module Prelude.List where
+
+  data List (%0 A : Type) : Type where
+    Nil  : List A
+    Cons : %1 A -> %1 List A -> List A

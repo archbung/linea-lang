@@ -1,0 +1,9 @@
+module Prelude.Reusable where
+  import Prelude.Pair as P
+
+  -- Consume the wrapper once to obtain a reusable payload.
+  data Ur (%0 A : Type) : Type where
+    MkUr : %w A -> Ur A
+
+  dup : (%0 A : Type) -> %1 Ur A -> P.Pair A A
+  dup A u = Ur.elim A (\v -> P.Pair A A) (\x -> P.mkPair A A x x) u

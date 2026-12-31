@@ -3,6 +3,12 @@ import Linea.UniverseLibrary
 
 open Linea.Surface
 
+private def report (issue : Linea.Modules.Issue) : IO UInt32 := do
+  let stderr ← IO.getStderr
+  stderr.write (issue.error.render issue.input.path issue.input.bytes)
+  stderr.flush
+  return match issue.error with | .invalid _ => 1 | .exhausted _ => 2
+
 private def modules (verbose : Bool) (paths : List String) : IO UInt32 := do
   let mut inputs := []
   for path in paths do
@@ -16,13 +22,18 @@ private def modules (verbose : Bool) (paths : List String) : IO UInt32 := do
       for line in trace do IO.println line
     for value in result.results do IO.println value
     return 0
-  | .error issue =>
-    let stderr ← IO.getStderr
-    stderr.write (issue.error.render issue.input.path issue.input.bytes)
-    stderr.flush
-    return match issue.error with | .invalid _ => 1 | .exhausted _ => 2
+  | .error issue => report issue
+
+private def prelude : IO UInt32 := do
+  match Linea.Library.checked with
+  | .ok (_,result) =>
+    for name in result.families do IO.println s!"admitted {name}"
+    for (name, _) in result.definitions do IO.println s!"checked {name}"
+    return 0
+  | .error issue => report issue
 
 def main (args : List String) : IO UInt32 := do
+  if let ["--check-prelude"] := args then return ← prelude
   if let "--modules" :: paths := args then
     let verbose := decide (paths.head? = some "--trace")
     let paths := if verbose then paths.drop 1 else paths

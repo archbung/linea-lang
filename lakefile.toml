@@ -11,8 +11,53 @@ roots = ["Linea.Core", "Linea.Surface", "Linea.Surface.Universes", "Linea.Explic
 
 # include_str embeds exact bytes, so trace line-ending changes too.
 [[input_file]]
-name = "preludeSource"
-path = "Prelude.linea"
+name = "preludeFoundation"
+path = "Prelude/Foundation.linea"
+text = false
+
+[[input_file]]
+name = "preludeNat"
+path = "Prelude/Nat.linea"
+text = false
+
+[[input_file]]
+name = "preludePair"
+path = "Prelude/Pair.linea"
+text = false
+
+[[input_file]]
+name = "preludeEquality"
+path = "Prelude/Equality.linea"
+text = false
+
+[[input_file]]
+name = "preludeReusable"
+path = "Prelude/Reusable.linea"
+text = false
+
+[[input_file]]
+name = "preludeList"
+path = "Prelude/List.linea"
+text = false
+
+[[input_file]]
+name = "preludeVector"
+path = "Prelude/Vector.linea"
+text = false
+
+[[input_file]]
+name = "preludeFin"
+path = "Prelude/Fin.linea"
+text = false
+
+[[input_file]]
+name = "preludeTree"
+path = "Prelude/Tree.linea"
+text = false
+
+[[input_file]]
+name = "preludeFold"
+path = "Prelude/Fold.linea"
 text = false
 
 [[input_file]]
@@ -23,7 +68,19 @@ text = false
 [[lean_lib]]
 name = "Standard"
 roots = ["Linea.Library", "Linea.Modules", "Linea.UniverseLibrary"]
-needs = ["preludeSource", "universePrelude"]
+needs = [
+  "preludeFoundation",
+  "preludeNat",
+  "preludePair",
+  "preludeEquality",
+  "preludeReusable",
+  "preludeList",
+  "preludeVector",
+  "preludeFin",
+  "preludeTree",
+  "preludeFold",
+  "universePrelude"
+]
 
 [[input_file]]
 name = "choiceSource"

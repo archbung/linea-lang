@@ -355,7 +355,7 @@ def main : IO Unit := do
      "  | bad x = MkUr x\n  |              ^\n" ++
      "examples/capture.linea:2:5: note bound here\n") "surface"
   check #["--prelude"] 2 "" "usage: surface [--prelude] FILE\n" "surface"
-  check #["Prelude.linea"] 0
+  check #["--check-prelude"] 0
     ("admitted Empty\nadmitted Unit\nadmitted Bit\nadmitted Nat\nadmitted Sigma\nadmitted Id\n" ++
      "admitted Ur\nadmitted List\nadmitted Vec\nadmitted Fin\nadmitted Tree\n" ++
      "checked Pair\nchecked mkPair\nchecked dup\nchecked singleton\nchecked one\n" ++
