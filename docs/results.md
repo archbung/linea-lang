@@ -85,6 +85,25 @@ loses its induction hypothesis and the table fails admission. Neither
 the comparisons nor the tests establish typing or productivity for
 response descriptions.
 
+### What does a mixed table check?
+
+[Mixed.load](../Linea/Core/Mixed/Validation.lean) checks ordered allocation,
+literal sorting and receiver formation. Admission adds the original
+data checks. [Allocation](../Linea/Core/Mixed/Allocation.lean) proves
+unique_role, covers_role and prefix_order for allocated tables.
+[Demand resolution](../Linea/Core/Mixed/Dependencies.lean) shows that
+both resolved blocks precede the receiver. [Marking](../Linea/Core/Mixed/Mark.lean)
+proves mark_grades, aligned_marks and aligned_length. Both instances
+must supply a marked view of every row.
+
+For any list of data instances, including malformed tables, entries_data,
+resolveName_data, signature_data, load_data and admit_data recover
+the existing decisions and choice groups. The [indexed](../CoreTests/Mixed/Indexed.lean)
+and [mixed-level](../CoreTests/Mixed/Layers.lean) examples check
+specific signatures, index mismatches, missing modes and dependency
+violations. The [declaration guide](declarations.md#how-are-mixed-declaration-slots-checked)
+explains the boundary. No mixed typing or termination theorem is claimed.
+
 ### What does checking a universe scheme establish?
 
 [Scheme.Plan.instantiate](../Linea/Core/Instance.lean) takes a successful
