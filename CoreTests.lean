@@ -1,4 +1,7 @@
 import CoreTests.Deploy
+import CoreTests.Mixed.Indexed
+import CoreTests.Mixed.Layers
+import CoreTests.Mixed.Pair
 import CoreTests.RowReference
 import CoreTests.RowScopes
 import CoreTests.RowDispatch

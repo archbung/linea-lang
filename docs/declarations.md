@@ -144,8 +144,43 @@ exercise both meanings with an open substitution.
 
 The [correspondence proofs](results.md#what-does-the-direct-row-preserve)
 compare the data path with the original grammar, including failed
-checks. The response view remains a raw description with no new
-declaration syntax or computation rules.
+checks. The response view is used by the candidate table below.
+
+### How are mixed declaration slots checked?
+
+The [candidate table](../Linea/Core/Mixed/Declaration.lean) interleaves
+data and receiver blocks. A receiver allocates its type, observers, roll
+and one intro for each requested seed level. Fixed annotations see only
+earlier declarations. A direct successor has no field for changing its
+owner. Each observer takes the receiver once or allows reuse. Roll takes
+one linear argument per method and groups alternatives after the erased
+prefix. Intro takes a reusable transition per method and one linear seed.
+
+A layer can refer to an earlier data instance. In
+[the Pair example](../CoreTests/Mixed/Pair.lean), the result uses a pair
+at levels zero and zero. For a seed at level one we need a second pair
+at zero and one. Only the second field contains a successor. Changing
+the first level would produce the wrong instance even though both levels
+started equal.
+
+[Dependencies](../Linea/Core/Mixed/Dependencies.lean) collects these
+demands by declaration origin, complete level tuple and carrier position.
+It resolves the linear eliminator at the destination answer level.
+Repeated demands share the same earlier allocation. The input is a
+finite table with explicit keys and evaluated instances. A missing
+instance, ambiguous identity or missing mode fails loading. This pass
+does not infer the parameters of a universe scheme.
+
+[Marking](../Linea/Core/Mixed/Mark.lean) inspects the formal parameter
+before substituting a concrete type. A field can return a successor
+after any finite number of replies. A later domain or index cannot
+inspect a marked field. The source and destination must agree on the
+ordinary domains, constructor order, grades and indices. A field taking
+a successor as input is legal in ordinary data but rules out this use.
+
+The [candidate checks](results.md#what-does-a-mixed-table-check)
+are available to Lean clients. The installed language still accepts
+data declarations only.
 
 ## Why loading alone isn't enough
 
