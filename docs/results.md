@@ -211,8 +211,8 @@ and marked inputs.
 
 [Graph.open_term](../Linea/Core/Mixed/GraphPrefix.lean) preserves the
 denotation of an earlier term when both tables load, the supplied type
-codes agree on old type slots and the locals agree. These equations
-do not establish smallness of the codes or realization of typing.
+codes agree on old type slots and the locals agree. Admission gives
+a [realizing valuation](#do-admitted-mixed-tables-have-a-model).
 
 ### Does a mixed reduction preserve its type?
 
@@ -239,6 +239,29 @@ uses the same mixed conversion.
 reduct that literal inference cannot type, a free indexed request,
 a visible step with coincident carriers and a typed observation that
 fails a linear budget. Mixed typing decisions and termination remain open.
+
+### Do admitted mixed tables have a model?
+
+[Real.real](../Linea/Core/Mixed/Real.lean) derives membership for every
+declaration from admission. The [dependency bound](../Linea/Core/Mixed/ArmScope.lean)
+allows an introduction to mention its own callback. It excludes later
+slots, so the [global operations](../Linea/Core/Mixed/RealStable.lean)
+agree on earlier declarations while type codes are assigned in order.
+
+[The receiver code](../Linea/Core/Mixed/Cuts.lean) tests the same stored
+answers at every finite depth. Membership in the limit is equivalent
+to passing all the tests at the current index. The receiver stays at
+its declared universe because the tests quantify over observations
+without storing a seed type. For an [introduction](../Linea/Core/Mixed/RealOpsIntro.lean)
+each recursive callback needs the previous depth. Roll projects the
+stored answer exactly. [Examples](../CoreTests/Mixed/Real.lean) use
+states at two levels for one level-zero receiver and a continuation
+carrying a token that function reconstruction would lose.
+
+[Real.sound and Real.noBottom](../Linea/Core/Mixed/Real.lean) give
+open semantic soundness under a realizing environment and exclude a
+closed term of type `(%q A : Type i) -> A` at every grade and level.
+Neither result requires payment or normalization.
 
 ### What does checking a universe scheme establish?
 
