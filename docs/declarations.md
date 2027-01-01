@@ -198,6 +198,28 @@ types happen to coincide, skipping `g` can still change the next reply.
 See the [same-type mutation](../CoreTests/Mixed/LayerAction.lean)
 and the [generation results](results.md#does-every-loaded-table-generate-actions).
 
+### When does an observation compute?
+
+In the [candidate dispatcher](../Linea/Core/Mixed/Code.lean), the last
+argument of an observer is its receiver. The observer and producer
+must belong together and both spines must have exactly the expected
+grades. A request after the receiver is a separate application.
+The saturated observation inside it can step.
+
+* Observing a roll selects one of the stored values. Even an unknown
+  function comes back unchanged.
+* Observing an intro applies the selected transition to the current
+  state and maps the result. Its callback retains the same intro,
+  seed carrier and transitions. The producer supplies the parameters
+  and current index, even if a raw observer spine uses different
+  erased arguments.
+
+The [open laws](results.md#what-can-an-open-observation-reduce-to) concern
+one raw root. The [console example](../CoreTests/Mixed/LayerSteps.lean)
+also follows compatible steps beneath applications. After an Off reply,
+the generated continuation produces Write On. A branch with the same
+inferred type that skips the callback produces Write Off.
+
 ## Why loading alone isn't enough
 
 In [Negative.typed and Negative.cycle](../CoreTests/Declarations.lean),
