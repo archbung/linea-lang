@@ -263,6 +263,34 @@ open semantic soundness under a realizing environment and exclude a
 closed term of type `(%q A : Type i) -> A` at every grade and level.
 Neither result requires payment or normalization.
 
+### What must a successor callback establish?
+
+[Marked.observeIntroAt](../Linea/Core/Mixed/Marked.lean) uses a loaded
+method, matching spines and a computable offer. At each computable
+index the callback may land in a separate candidate X. Only marked
+positions consult X. An [example with identical carrier syntax](../CoreTests/Mixed/MarkedDirect.lean)
+accepts the generated action at the normalization candidate and rejects
+the corresponding requirement at a stronger candidate. This tests
+the predicates without asserting that the example callback is typed.
+
+[Ordinary](../Linea/Core/Mixed/MarkedBase.lean) supplies the local
+formation, function and conversion laws. [ResultForm](../Linea/Core/Mixed/MarkedResult.lean)
+requires both specializations to be formed, including the
+[data interpretation](../Linea/Core/Mixed/MarkLayerBase.lean) at a
+layer. Every reachable constructor must pass the field and result
+tests. The proof normalizes the erased motive and method arguments,
+uses a fresh reply under binders and expands β for actual replies.
+[Layer tests](../CoreTests/Mixed/MarkedLayers.lean) distinguish a
+neutral input from a visible response. The [Pair example](../CoreTests/Mixed/MarkedAction.lean)
+applies the emitted layer action to both inputs under a
+[concrete interpretation](../CoreTests/Mixed/MarkedModel.lean).
+
+[The result laws](../Linea/Core/Mixed/MarkedLaws.lean) give candidate
+closure, recovery in both directions at full membership and
+commutation with countable nonempty intersections at fixed syntax.
+Constructing the receiver interpretation and deriving these ordinary
+laws for all admitted terms remain part of the normalization proof.
+
 ### What does checking a universe scheme establish?
 
 [Scheme.Plan.instantiate](../Linea/Core/Instance.lean) takes a successful

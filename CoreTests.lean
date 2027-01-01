@@ -9,6 +9,9 @@ import Linea.Core.Mixed.Reach
 import CoreTests.Mixed.PairSteps
 import CoreTests.Mixed.LayerSteps
 import CoreTests.Mixed.IndexedSteps
+import CoreTests.Mixed.MarkedDirect
+import CoreTests.Mixed.MarkedLayers
+import CoreTests.Mixed.MarkedAction
 import CoreTests.Mixed.Real
 import CoreTests.Mixed.Resources
 import CoreTests.Mixed.Preservation
