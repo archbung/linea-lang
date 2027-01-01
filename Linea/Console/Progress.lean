@@ -41,8 +41,8 @@ private theorem parameter (p : Protocol ds)
 /-- The reply must be consumed by the *actual* callback, at the original state type. -/
 def Resumes (p : Protocol ds) (s : Term d) : Stop d → Prop
   | .done _ => True
-  | .read f => ∀ a, Ok ds (call f (p.answer.put a)) s
-  | .write _ f => ∀ r, Ok ds (call f (p.ack.put r)) s
+  | .read f => ∀ {x}, Ok ds x p.answer.ty → Ok ds (call f x) s
+  | .write _ f => ∀ {x}, Ok ds x p.ack.ty → Ok ds (call f x) s
 
 private theorem resume {a : Term d} (p : Protocol ds) (hs : Ty ds s (.univ 0))
     (hk : Ty ds k (arrow a u)) (paid : Usage.Demand (n := 0) ds.signature k Budget.empty)
@@ -75,7 +75,7 @@ theorem coverage (p : Protocol ds) (hs : Ty ds s (.univ 0))
     rw [instRead] at ht
     obtain ⟨hf,eq⟩ := peel ok ht h.checks.typed
     have run := (tagOk ok p.readTy).checks.usage.running.app .zero u
-    exact ⟨.read f,u,rfl,fun a => resume p hs hf (lastPaid run h) eq (p.answer.checked a)⟩
+    exact ⟨.read f,u,rfl,fun {_} harg => resume p hs hf (lastPaid run h) eq harg⟩
   · rcases xs with _ | ⟨⟨q,u⟩,_|⟨⟨r,b⟩,_|⟨⟨z,f⟩,_|_⟩⟩⟩ <;> simp at g
     obtain ⟨rfl,rfl,rfl⟩ := g
     change Ok ds (call (call (applied p.write u) b) f) _ at h
@@ -84,6 +84,6 @@ theorem coverage (p : Protocol ds) (hs : Ty ds s (.univ 0))
     obtain ⟨hb,hf,eq⟩ := twoFields ok ht h.checks.typed
     obtain ⟨v,rfl⟩ := p.byte.covers hb (fun _ t => nf (.appL (.appR t)))
     have run := ((tagOk ok p.writeTy).checks.usage.running.app .zero u).app .one (p.byte.put v)
-    exact ⟨.write v f,u,rfl,fun a => resume p hs hf (lastPaid run h) eq (p.ack.checked a)⟩
+    exact ⟨.write v f,u,rfl,fun {_} harg => resume p hs hf (lastPaid run h) eq harg⟩
 
 end Linea.Console

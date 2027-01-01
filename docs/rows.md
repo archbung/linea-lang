@@ -157,3 +157,22 @@ The Linea equations `stopClose` and `returnClose` check that recording
 one more result preserves the kind of exit and combines both statuses.
 They quantify over earlier and later cleanup results. They assume an
 exit has already been obtained.
+
+## Take a ticket through a device wait
+
+Use [the console example](../examples/rows/console.linea) with
+[the console runner](console.md#cancel-with-source-cleanup). Its
+`using ConsoleEffects` header supplies the scoped library and
+[device interpreter](../ConsoleRows.linea). The local Acquire
+handler produces the outer ticket. The two `finally` calls own their
+tickets while the body waits for a byte. A normal reply can start
+the echo. A cancellation skips it and enters the same joins. In either
+case the inner ticket supplies B and the outer one supplies A.
+
+`interpret` installs Device at the native result type `R`. Each method
+rolls one Step, giving its linear continuation to the host. Calling
+`advance` observes that step. A pending read receives `Decision Answer`
+and a pending write receives `Decision Ack`. Only `Resume` contains
+a reply. The console uses the same ordinary lists and paths as pure
+clients. The empty handler environment type is called `EmptyEnv` to
+leave `End` available for the console's end-of-input constructor.

@@ -1,0 +1,55 @@
+using ConsoleEffects
+
+data Ticket : Type where
+  Held : %1 Byte -> Ticket
+
+effect Acquire where
+  openTicket : Ticket
+
+byteA : Byte
+byteA = B (N (D Off On) (D Off Off)) (N (D Off Off) (D Off On))
+
+byteB : Byte
+byteB = B (N (D Off On) (D Off Off)) (N (D Off Off) (D On Off))
+
+full : Rows
+full = List.Cons {1} Acquire live
+
+acquire : Eff full Ticket
+acquire = do
+  t : Ticket <- request Acquire (Here live) openTicket
+  pure t
+
+outer : Eff live Ticket
+outer = handle Acquire acquire with
+  openTicket k -> k (Held byteA)
+
+closed : %1 Decision Ack -> Cleanup
+closed d = Decision.elim Ack (\_ -> Cleanup)
+  (\a -> Ack.elim (\_ -> Cleanup) Clean Rejected Unconfirmed a)
+  Rejected d
+
+close : %1 Ticket -> Eff live Cleanup
+close t = Ticket.elim {1} (\_ -> Eff live Cleanup)
+  (\b -> bind live (Decision Ack) Cleanup (write b)
+    (\d -> pure live Cleanup (closed d))) t
+
+done : %1 Outcome -> Eff live (Exit Outcome)
+done o = pure live (Exit Outcome) (Returned o Clean)
+
+sent : %1 Ack -> Eff live (Exit Outcome)
+sent a = done (Ack.elim (\_ -> Outcome) Success WriteFailed Uncertain a)
+
+echo : %1 Answer -> Eff live (Exit Outcome)
+echo a = Answer.elim {1} (\_ -> Eff live (Exit Outcome))
+  (done Ended) (done ReadFailed)
+  (\b -> onReply live Ack Outcome (write b) sent) a
+
+session : Eff live (Exit Outcome)
+session = bind live Ticket (Exit Outcome) outer (\t ->
+  finally live Outcome Ticket t close
+    (finally live Outcome Ticket (Held byteB) close
+      (onReply live Answer Outcome read echo)))
+
+start : R
+start = interpret session

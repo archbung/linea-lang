@@ -149,6 +149,11 @@ name = "surface"
 root = "SurfaceMain"
 
 [[input_file]]
+name = "consoleRowsSource"
+path = "ConsoleRows.linea"
+text = false
+
+[[input_file]]
 name = "consoleSource"
 path = "Console.linea"
 text = false
@@ -156,7 +161,7 @@ text = false
 [[lean_lib]]
 name = "Console"
 roots = ["Linea.Console", "Linea.Console.Examples"]
-needs = ["consoleSource"]
+needs = ["consoleSource", "consoleRowsSource"]
 
 [[lean_exe]]
 name = "console"

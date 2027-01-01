@@ -41,7 +41,8 @@ private def level (env : Surface.Environment d) (levels : List Nat) (name : Stri
 
 /-- Resolve qualified names, then independently check the constructor
 types, grades and family layouts in the actual admitted table. -/
-def protocol (env : Surface.Environment d) (ok : env.library.admit = true) :
+def protocol (env : Surface.Environment d) (ok : env.library.admit = true)
+    (ids : Option (Nat × Nat) := none) :
     Option (Protocol env.library) := do
   let get := level env []
   let off ← get "Bit.Off" 0 1
@@ -68,11 +69,19 @@ def protocol (env : Surface.Environment d) (ok : env.library.admit = true) :
     [.success,.ended,.readFailed,.writeFailed,.uncertain] (by intro a; cases a <;> simp)
     (fun | .success => success | .ended => ended | .readFailed => rf
          | .writeFailed => wf | .uncertain => un)
+  let ack : Encoder env.library Ack := ⟨ack.ty,ack.put,ack.checked,none⟩
+  let (origin,answer,ack) ← match ids with
+    | none => pure (7,answer,ack)
+    | some (stepId,decisionId) => do
+      let owner ← get "Decision" decisionId 0
+      let yes ← get "Decision.Resume" decisionId 1
+      let no ← get "Decision.Cancel" decisionId 2
+      pure (stepId,← decision answer owner yes no,← decision ack owner yes no)
   let step := level env [0]
-  let i ← step "Step" 7 0
-  let done ← step "Step.Done" 7 1
-  let read ← step "Step.Read" 7 2
-  let write ← step "Step.Write" 7 3
+  let i ← step "Step" origin 0
+  let done ← step "Step.Done" origin 1
+  let read ← step "Step.Read" origin 2
+  let write ← step "Step.Write" origin 3
   if shape : matchesTable env.library i (stepRows done read write) = true then
     if ne : done ≠ read then
       if a : tag env.library done (.pi .zero (.univ 0) (doneBody i out.ty)) = true then
@@ -86,9 +95,9 @@ structure Loaded where
   library : Library size
   program : Program library
 
-def entry (s : Surface.Source) : Except String Loaded := do
+def entry (s : Surface.Source) (ids : Option (Nat × Nat) := none) : Except String Loaded := do
   unless s.runs.isEmpty do throw "console files cannot contain #run"
-  let some p := protocol s.env s.admitted | throw "invalid console declaration table"
+  let some p := protocol s.env s.admitted ids | throw "invalid console declaration table"
   let some start := s.definitions.lookup "start" | throw "missing start : S"
   let some advance := s.definitions.lookup "advance" | throw "missing advance : %1 S -> Step S"
   let ds := s.env.library
