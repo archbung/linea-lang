@@ -242,16 +242,16 @@ private def nativeConsoleTests : IO Unit := do
       let seen := IO.FS.readBinFile path
       let provider : Provider := {
         read := do
-          let b := if (← seen).size == 0 then 65 else 66
+          let b := if (← seen).size == 1 then 65 else 66
           mark b
           return .got b
         write := fun b => do
           mark b
           return if fault then .unknown else .ok }
       let control := fun (req : Request) => do
-        let expected : Array UInt8 := #[65,66,66,65]
-        unless (← seen).data = expected.extract 0 req.number do
-          throw (IO.userError "device ran early or repeated an event")
+        -- Interleave request numbers with device bytes. A rejected command
+        -- repeats the number with bit 4 set before any provider call.
+        mark (UInt8.ofNat req.number + if req.stale then 16 else 0)
         match req.number, req.operation, req.stale with
         | 0, .reading, false => pure 0
         -- Paused after A. Submit the old read number before allowing B.
@@ -264,7 +264,8 @@ private def nativeConsoleTests : IO Unit := do
         | _, _, _ => throw (IO.userError "unexpected request or stale command")
       let result ← runControlled m provider control
       let outcome := if fault then Outcome.uncertain else .success
-      let trace : Array UInt8 := if fault then #[65,66,66] else #[65,66,66,65]
+      let prefixLog : Array UInt8 := #[0,65,1,17,66,2,66]
+      let trace := if fault then prefixLog else prefixLog ++ #[3,19,65]
       unless result = outcome ∧ (← seen).data = trace do
         throw (IO.userError "wrong order, replay or retry")
 

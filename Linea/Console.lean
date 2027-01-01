@@ -1,8 +1,8 @@
 import Linea.Console.Load
 import Linea.Surface.Universes
 
-/-! Console entry checking and the two providers. Only runLive grants
-access to the supplied provider. No standard streams enter the checker. -/
+/-! Console entry checking and the two providers. Only the controlled
+loop calls the live provider. No standard streams enter the checker. -/
 namespace Linea.Console
 
 structure Failure where
