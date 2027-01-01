@@ -243,6 +243,23 @@ names `elim` and `elimW` select linear and unrestricted scrutiny under
 the family name. Only a family with exactly one fieldless constructor
 also has `F.elim0`. See the [tests](../CoreTests/Data.lean).
 
+## Declare codata
+
+Use the same layout as [data](#declare-data). Give at least one named
+observation. Here is an excerpt from [box.linea](../examples/codata/box.linea).
+
+```linea
+codata Box : Type where
+  get : %1 Box -> Bit
+```
+
+Write the receiver type in full with an explicit `%1` or `%w`. The
+receiver is anonymous. For an indexed family, bind the current erased
+index just before it. Call the observation by its qualified name,
+`Box.get`. The names `intro` and `roll` are reserved for the two generated
+ways to build a value. See [Codata](codata.md) for argument order,
+grades and supported results. Use a single file for these declarations.
+
 ## Checking a file
 
 Without `--prelude`, the CLI starts with an empty table. [`Surface.loadBytes`](../Linea/Surface.lean)

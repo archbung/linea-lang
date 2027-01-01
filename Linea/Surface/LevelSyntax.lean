@@ -17,6 +17,7 @@ structure Decl where
   vars : List String
   kind : Kind
   rows : List Row
+  codata : Bool := false
 
 def binder (ts : Row) : Except Error (List String × Row) := do
   let ⟨"{",site⟩::rest := ts | return ([],ts)
@@ -42,9 +43,10 @@ def declarations (input : ByteArray) (prior : List Decl := []) : Except Error (L
     let id := ds.length
     rest := tail
     if t.text == "#run" then
-      ds := ⟨id,t,[],.run,[ts ++ body.flatten]⟩ :: ds
+      ds := ⟨id,t,[],.run,[ts ++ body.flatten],false⟩ :: ds
       continue
-    let data := t.text == "data"
+    let codata := t.text == "codata" && ts.head?.any fun x => identifier x.text
+    let data := t.text == "data" || codata
     if ds.any fun d => d.kind == .run || (data && d.id >= prior.length && d.kind != .family) then
       throw (failure .declaration t.site "expected data, then equations, then run commands")
     let name::args := (if data then ts else head ++ body.flatten)
@@ -53,13 +55,13 @@ def declarations (input : ByteArray) (prior : List Decl := []) : Except Error (L
       throw (failure .scope name.site "invalid or repeated declaration name")
     let (vars,row) ← binder args
     if data then
-      ds := ⟨id,name,vars,.family,row::body⟩ :: ds
+      ds := ⟨id,name,vars,.family,row::body,codata⟩ :: ds
     else
       let eq::more := tail | throw (failure .grammar name.site "missing equation")
       let x::rhs := eq.flatten | throw (failure .grammar name.site "empty equation")
       unless x.text == name.text do throw (failure .grammar x.site s!"expected equation for '{name.text}'")
       rest := more
-      ds := ⟨id,name,vars,.equation,[row,rhs]⟩ :: ds
+      ds := ⟨id,name,vars,.equation,[row,rhs],false⟩ :: ds
   return ds.reverse
 
 variable {p : Nat}
@@ -110,11 +112,24 @@ inductive Part (p : Nat) where
   | token (t : Token)
   | sort (t : Token) (u : Level p)
   | ref (t : Token) (request : Request p) (suffix : Row) (answer : Option (Grade × Level p))
+  | intro (t : Token) (request : Request p) (seed : Level p)
 
 structure Block (p : Nat) where
   decl : Decl
   key : Request p
   rows : List (List (Part p))
+  /-- Nonempty for a receiver. The seed is independent of the owner tuple. -/
+  seeds : List (Level p) := []
+  /-- Source response instances paired with required linear motive levels. -/
+  extra : List (Request p × Level p) := []
+  /-- Response parameter ordinal paired with its formal universe position. -/
+  carriers : List (Nat × Nat) := []
+
+private def headerHeight (header : List (Part p)) : Level p := Id.run do
+  if let .token _ :: .sort _ u :: _ := header.reverse then return u
+  return .zero
+
+def Block.height (b : Block p) : Level p := headerHeight (b.rows.headD [])
 
 def readRow (ds : List Decl) (vars : Vars p) (ts : Row) : Except Error (List (Part p)) := do
   let mut rest := ts
@@ -147,6 +162,16 @@ def readRow (ds : List Decl) (vars : Vars p) (ts : Row) : Except Error (List (Pa
       let (u,more) ← argument vars t.site rest
       rest := more
       us := u :: us
+    if d.codata then
+      if suffix[1]?.any (fun tok => tok.text == "intro") then
+        let mut seed := Level.zero
+        if !d.vars.isEmpty || rest.head?.any (fun tok => tok.text == "{") then
+          let (u,more) ← argument vars t.site rest
+          rest := more
+          seed := u
+        out := Part.intro t ⟨d.id,us.reverse⟩ seed :: out
+      else out := Part.ref t ⟨d.id,us.reverse⟩ suffix none :: out
+      continue
     let mut answer := none
     if let some q := suffix[1]?.bind (fun tok => gradeOf tok.text) then
       if rest.head?.any (fun tok => tok.text == "{") then
@@ -183,6 +208,15 @@ def scopedDataNames (d : DataDecl) : ScopedNames := Id.run do
 private def compareSite : Span → Span → Ordering :=
   compareLex (compareOn Span.line) (compareLex (compareOn Span.column) (compareOn Span.width))
 
+private def bareRow (row : List (Part p)) : Row :=
+  row.flatMap fun part => match part with
+    | .token t | .sort t _ | .intro t .. => [t]
+    | .ref t _ suffix _ => t :: suffix
+
+private def bareFamily (d : Decl) (head : Row) (rest : List Row) : Except Error DataDecl :=
+  let header := ⟨if d.codata then "codata" else "data",d.name.site⟩ :: d.name :: head
+  (UniverseSyntax.family header rest).mapError Error.invalid
+
 -- Level arguments have been consumed. Recover binding structure with the
 -- ordinary parser before deciding which bare names request a definition.
 private def resolveBare (byId : Array Decl) (d : Decl) (rows : List (List (Part p))) :
@@ -191,16 +225,13 @@ private def resolveBare (byId : Array Decl) (d : Decl) (rows : List (List (Part 
     | .ref _ ⟨i,[]⟩ [] none => byId[i]?.any fun x => x.kind == .equation
     | _ => false
   unless rows.any (·.any candidate) do return rows
-  let ts := rows.map fun row => row.flatMap fun part => match part with
-    | .token t | .sort t _ => [t]
-    | .ref t _ suffix _ => t :: suffix
+  let ts := rows.map bareRow
   let names ← match d.kind, ts with
     | .equation, [sig,rhs] => do
       let e ← (ModuleSyntax.equation (d.name::sig) (d.name::rhs)).mapError Error.invalid
       pure (scopedNames [] e.signature ++ scopedNames [] e.body)
     | .family, head::rest => do
-      let header := ⟨"data",d.name.site⟩ :: d.name :: head
-      pure (scopedDataNames (← (UniverseSyntax.family header rest).mapError Error.invalid))
+      pure (scopedDataNames (← bareFamily d head rest))
     | .run, [row] => do pure (scopedNames [] (← (ModuleSyntax.term row).mapError Error.invalid))
     | _,_ => throw (failure .grammar d.name.site "incomplete declaration")
   let free := names.filterMap fun (t,locals) => if locals.contains t.text then none else some t.site
@@ -213,29 +244,110 @@ private def resolveBare (byId : Array Decl) (d : Decl) (rows : List (List (Part 
       then .token t else part
     | _ => part
 
-def roots (ds : List Decl) (d : Decl) : List (Request d.vars.length) :=
-  let req : Request d.vars.length := ⟨d.id,(List.finRange d.vars.length).map Level.var⟩
-  req :: (ds.filterMap fun x =>
+private def rootsAt (ds : List Decl) (d : Decl) (levels : List (Level p)) : List (Request p) :=
+  ⟨d.id,levels⟩ :: (ds.filterMap fun x =>
     if x.id < d.id && x.kind == .family && x.vars.isEmpty then some ⟨x.id,[]⟩ else none)
 
-/-- Dependencies point strictly backwards, except references to a
-family in its own constructors. Process each declaration once. -/
-def expand (ds : List Decl) (seeds : List (Request p)) : Except Error (List (Block p)) := do
+def roots (ds : List Decl) (d : Decl) : List (Request d.vars.length) :=
+  rootsAt ds d ((List.finRange d.vars.length).map Level.var)
+
+/-- Reserve the last variable for the arbitrary seed, outside the owner tuple. -/
+def codataRoots (ds : List Decl) (d : Decl) : List (Request (d.vars.length + 1)) :=
+  rootsAt ds d ((List.finRange d.vars.length).map fun i => Level.var i.castSucc)
+
+-- Read the response header with *formal* variables. Even if both arguments
+-- of Pair have the same level here, only one slot is replaced in the source.
+private def carrierSlots (ds : List Decl) (d : Decl) : Except Error (List (Nat × Nat)) := do
+  if d.kind != .family || d.codata || d.vars.isEmpty then return []
+  let vars := List.finRange d.vars.length
+  let header ← readRow (ds.take (d.id+1)) (d.vars.zip (vars.map Level.var)) (d.rows.headD [])
+  let family ← bareFamily d (bareRow header) []
+  return family.params.zipIdx.filterMap fun ((_,ty),i) => do
+    let site ← match ty with
+      | .sort s | .pi _ _ .zero _ (.sort s) false => some s
+      | _ => none
+    let u ← header.findSome? fun part => do
+      let .sort t u := part | none
+      if t.site == site then some u else none
+    let j ← vars.find? fun j => u.equal (.var j)
+    return (i,j.val)
+
+private def application (e : Expr) (args : List Expr := []) : Option (Token × List Expr) :=
+  match e with
+  | .app f x => application f (x :: args)
+  | .name t => some (t,args)
+  | _ => none
+
+private def resultApplication (locals : List String) (ty : Expr) :
+    Option (Token × List Expr × List String) :=
+  match ty with
+  | .pi _ x _ _ body _ => resultApplication (x.toList ++ locals) body
+  | _ => do
+    let (t,args) ← application ty
+    if locals.contains t.text then none else some (t,args,locals)
+
+-- Discover dependencies before allocating slots. Elaboration checks the
+-- fully resolved receiver, response parameters and admissibility of its fields.
+private def layerDemands (ds : List Decl) (b : Block p) :
+    Except Error (List (Request p × Level p)) := do
+  let head::rest := b.rows.map bareRow | return []
+  let family ← bareFamily b.decl head rest
+  let parts := b.rows.flatten
+  let mut demands := []
+  for (_,ty) in family.ctors do
+    let some (t,args,locals) := resultApplication (family.params.map (·.1.text)) ty | continue
+    let some target := parts.findSome? fun part => do
+        let .ref x r [] none := part | none
+        if x.site == t.site then some r else none
+      | continue
+    let some d := ds[target.origin]? | continue
+    if d.codata || d.kind != .family || locals.contains b.decl.name.text then continue
+    let some i := args.findIdx? fun x => (application x).any (·.1.text == b.decl.name.text)
+      | continue
+    let some j := (← carrierSlots ds d).lookup i | continue
+    let header ← readRow (ds.take (d.id+1)) (d.vars.zip target.levels) (d.rows.headD [])
+    let height := headerHeight header
+    for seed in b.seeds do
+      let source := { target with levels := target.levels.set j seed }
+      demands := (source,height) :: demands
+  return demands.eraseDups
+
+/-- Dependencies point strictly backwards, except references to a family
+in its own constructors or observations. Process each declaration once. -/
+def expand (ds : List Decl) (seeds : List (Request p))
+    (fresh : Option (Nat × Level p) := none) : Except Error (List (Block p)) := do
   let byId := ds.toArray
   let mut pending := seeds
-  let mut blocks := []
+  let mut intros := []
+  let mut blocks : List (Block p) := []
   for d in ds.reverse do
     let needed := (pending.filter fun x => x.origin == d.id).eraseDups
+    if needed.isEmpty then continue
+    let isResponse := blocks.any fun b => b.extra.any fun (r,_) => r.origin == d.id
+    let carriers ← if isResponse then carrierSlots ds d else pure []
+    let visible := ds.take (if d.kind == .family then d.id+1 else d.id)
     for key in needed do
-      let visible := ds.take (if d.kind == .family then d.id+1 else d.id)
       let rows ← d.rows.mapM (readRow visible (d.vars.zip key.levels))
       let rows ← resolveBare byId d rows
       for part in rows.flatten do
+        if let .intro t r v := part then
+          if r.origin >= d.id then throw (failure .scope t.site "expected an earlier receiver")
+          pending := r :: pending
+          intros := (r,v) :: intros
         if let .ref t r _ _ := part then
           if r.origin > d.id || (r.origin == d.id && (d.kind != .family || !(r.levels.zip key.levels).all (fun z => z.1.equal z.2))) then
             throw (failure .scope t.site "expected an earlier declaration or this family at its declared levels")
           if r.origin < d.id then pending := r :: pending
-      blocks := Block.mk d key rows :: blocks
+      let mut b : Block p := { decl := d, key, rows, carriers }
+      if d.codata then
+        let mut vs := intros.filterMap fun (r,v) => if r == key then some v else none
+        if let some (i,v) := fresh then
+          if d.id == i then vs := v :: vs
+        b := { b with seeds := if vs.isEmpty then [.zero] else vs.eraseDups }
+        let extra ← layerDemands ds b
+        pending := extra.map Prod.fst ++ pending
+        b := { b with extra }
+      blocks := b :: blocks
   return blocks
 
 end Linea.Surface.Universes

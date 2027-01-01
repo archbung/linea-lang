@@ -283,7 +283,24 @@ private def effectTests : IO Unit := do
     unless names.contains "exchange" && names.contains "quiet" do
       throw (IO.userError "missing effect equations")
 
+private def codataTests : IO Unit := do
+  check #["examples/codata/box.linea"] 0 "admitted Bit\nadmitted Box\nOn\nOff\n" "" "surface"
+  check #["--universes","examples/codata/bits.linea"] 0
+    ("checked scheme Stream\nadmitted Bit\nadmitted Stream{0}\n" ++
+     "checked flip\nchecked bits\nOn\nOff\n") "" "surface"
+  check #["--universes","examples/codata/console.linea"] 0
+    ("checked scheme Step\nchecked scheme Console\nadmitted Bit\nadmitted Step{0}\n" ++
+     "admitted State\nadmitted Console\nchecked step\nchecked reply\nStep{0}.Done Console On\n") "" "surface"
+  let path := ".lake/build/missing-grade.linea"
+  IO.FS.writeFile path "codata Bad : Type where\n  here : Bad -> Bad\n"
+  check #[path] 1 ""
+    (s!"{path}:2:10: error[syntax] write the receiver as an anonymous domain with %1 or %w\n" ++
+     "  |   here : Bad -> Bad\n  |          ^^^\n") "surface"
+  IO.FS.writeFile path "codata Bad : Type where\n  here : %1 Bad -> Bad\n"
+  check #[path] 0 "admitted Bad\n" "" "surface"
+
 def main : IO Unit := do
+  codataTests
   check #["--universes","examples/successor.linea"] 0
     ("checked scheme Pair\nchecked scheme List\nadmitted Unit\nadmitted Bit\n" ++
      "admitted Pair{0}{0}\nadmitted List{1}\nchecked Source\nchecked step\nchecked begin\n" ++

@@ -32,6 +32,7 @@ lake exe surface --prelude examples/fold-nat.linea
 
 - [Get started](docs/getting-started.md) with a first file, a usage error and a calculation.
 - [Learn the language](docs/language-basics.md) through functions, data and proofs.
+- [Declare codata](docs/codata.md) and observe an alternating stream or a one-use console.
 - [Use the standard library](docs/standard-library.md) to mirror a tree with a proof or sort records without losing ties.
 - [Read a proof by cases](examples/choice.linea) or [try it yourself](docs/standard-library.md#prove-two-linear-programs-equal).
 - [Run a console program](docs/console.md) with a script or binary standard streams.

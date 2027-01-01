@@ -199,9 +199,10 @@ inspect a marked field. The source and destination must agree on the
 ordinary domains, constructor order, grades and indices. A field taking
 a successor as input is legal in ordinary data but rules out this use.
 
-See [what the table checks](results.md#what-does-a-mixed-table-check)
-and [explicit Core](explicit-core.md) for the declaration interface.
-The ordinary surface parser still accepts data declarations only.
+Try [declaring a receiver](codata.md) in a surface file or
+[using that environment with explicit Core](explicit-core.md#which-declarations-can-i-use). See
+[what the table checks](results.md#what-does-a-mixed-table-check)
+for the conditions on the resulting Core declarations.
 
 ### What does an observation map do?
 

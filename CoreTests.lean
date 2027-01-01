@@ -1,3 +1,7 @@
+import CoreTests.ExplicitSurface
+import CoreTests.CodataDiagnostics
+import CoreTests.Codata
+import CoreTests.CodataLevels
 import CoreTests.ExplicitLibrary
 import CoreTests.Deploy
 import CoreTests.Mixed.Indexed

@@ -63,10 +63,12 @@ at each call cannot repair this declaration. Restore the maximum to fix it.
   level selects the family level. The choice of `.elim`, `.elimW` or
   `.elim0` still determines scrutiny. Only a singleton with no fields
   permits erased scrutiny.
-- Use the single-file `--universes` mode for these declarations. The
-  ordinary prelude, module linker and explicit Core reader keep their
-  existing syntax. This mode checks named signatures with equations after
-  the data declarations. Put all `#run` commands last.
+- [Codata](codata.md#build-an-alternating-stream) has a separate level
+  for the state used by `intro`. For instance, `Stream.intro {0} {1}`
+  builds a small stream from a state type in `Type 1`. The observer still
+  takes just the stream level, as in `Stream.head {0}`.
+- Use the single-file `--universes` mode for these declarations. Put
+  `data` and `codata` before signed equations and all `#run` commands last.
 
 ## Use the library
 
@@ -101,6 +103,9 @@ answer to `On On`.
 The package's continuation returns a type in `Type 0`. Storing a successor
 inside the continuation works. Asking that same continuation to return
 `Pair {0} {1} Bit Source` fails because the pair lives in `Type 1`.
+This restriction comes from the chosen continuation type. Compare
+[a native receiver](codata.md#reply-to-a-request) that returns its
+successor inside an earlier data type.
 The example checks finite observations. It gives no guarantee about host
 custody, physical reads or productive recursive definitions.
 
