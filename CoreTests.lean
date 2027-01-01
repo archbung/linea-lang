@@ -2,6 +2,9 @@ import CoreTests.Deploy
 import CoreTests.Mixed.Indexed
 import CoreTests.Mixed.Layers
 import CoreTests.Mixed.Pair
+import CoreTests.Mixed.PairAction
+import CoreTests.Mixed.IndexedAction
+import CoreTests.Mixed.LayerAction
 import CoreTests.RowReference
 import CoreTests.RowScopes
 import CoreTests.RowDispatch
