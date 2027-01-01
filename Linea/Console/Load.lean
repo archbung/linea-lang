@@ -25,13 +25,14 @@ theorem extend_layout {i : Fin d} {rows : Layout d} {e : Nat} (h : d ≤ e)
     cases i <;> simp [layout,Family.grow,Key.grow,Constructor.grow,ctorGrades,
       grow_grades,Function.comp_def]
 
--- A client can request extra eliminators at higher result levels. This
--- shifts absolute slots in later blocks. The trusted prefix still fixes
--- the block ordinal and row, with the family at row zero.
-private def level (env : Surface.Environment d) (name : String) (block row : Nat) :
+-- Additional motives and level instances can move slots and blocks. Match
+-- the prefix declaration and exact level tuple before consulting its row.
+private def level (env : Surface.Environment d) (levels : List Nat) (name : String)
+    (origin row : Nat) :
     Option (Fin d) := do
-  let .data owner ← env.library[block]? | none
-  guard (decide (owner.id = ⟨block,[]⟩))
+  let some owner := env.library.findSome? (fun
+    | .data o => if o.id = ⟨origin,levels⟩ then some o else none
+    | _ => none) | none
   let expected ← (owner.family.key :: owner.family.ctors.map (·.key))[row]?
   let id ← env.names.lookup name
   let i ← env.library.resolve id
@@ -42,7 +43,7 @@ private def level (env : Surface.Environment d) (name : String) (block row : Nat
 types, grades and family layouts in the actual admitted table. -/
 def protocol (env : Surface.Environment d) (ok : env.library.admit = true) :
     Option (Protocol env.library) := do
-  let get := level env
+  let get := level env []
   let off ← get "Bit.Off" 0 1
   let on ← get "Bit.On" 0 2
   let bit ← mkEnum ok (← get "Bit" 0 0) [false,true]
@@ -67,10 +68,11 @@ def protocol (env : Surface.Environment d) (ok : env.library.admit = true) :
     [.success,.ended,.readFailed,.writeFailed,.uncertain] (by intro a; cases a <;> simp)
     (fun | .success => success | .ended => ended | .readFailed => rf
          | .writeFailed => wf | .uncertain => un)
-  let i ← get "Step" 7 0
-  let done ← get "Step.Done" 7 1
-  let read ← get "Step.Read" 7 2
-  let write ← get "Step.Write" 7 3
+  let step := level env [0]
+  let i ← step "Step" 7 0
+  let done ← step "Step.Done" 7 1
+  let read ← step "Step.Read" 7 2
+  let write ← step "Step.Write" 7 3
   if shape : matchesTable env.library i (stepRows done read write) = true then
     if ne : done ≠ read then
       if a : tag env.library done (.pi .zero (.univ 0) (doneBody i out.ty)) = true then

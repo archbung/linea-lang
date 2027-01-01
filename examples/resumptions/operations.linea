@@ -1,0 +1,3 @@
+data ConsoleOp : Type where
+  Input : ConsoleOp
+  Output : %1 Byte -> ConsoleOp

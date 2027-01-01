@@ -1,0 +1,4 @@
+data History : Type where
+  Halt : %1 Outcome -> History
+  Asked : %1 History -> History
+  Sent : %1 Byte -> %1 History -> History

@@ -91,6 +91,33 @@ with tempfile.TemporaryDirectory() as directory:
         path.write_text(s, encoding="utf-8")
         return path
 
+    # Check and run the same native resumption. Every non-live invocation
+    # inherits the stdin sentinel from check, including all rejections.
+    native = "".join(Path(name).read_text() for name in [
+        "examples/resumptions/operations.linea", "examples/resumptions/carrier.linea",
+        "Effects.linea", "IO.linea", "examples/resumptions/reverse.linea",
+        "examples/resumptions/native.linea",
+    ])
+    check(put(native), mode="check")
+    check(path, "read:41", code=2, err=b"missing read reply\n")
+    check(path, "read:41", "read:42", "write:42:ok", "write:41:ok", err=b"Success\n")
+    check(path, "read:41", "read:42", "write:42:unknown", err=b"Uncertain\n")
+    check(path, "read:41", "read:42", "write:42:unknown", "write:42:ok",
+          code=2, err=b"wrong request, byte or extra event\n")
+    check(path, "read:41", "read:42", "write:41:ok", code=2,
+          err=b"wrong request, byte or extra event\n")
+    check(path, "read:41", "read:failed", err=b"ReadFailed\n")
+    for buf in (b"", b"A", b"AB", b"BA", b"\x00\xff", b"\xfe\x00!"):
+        check(path, mode="run", data=buf, out=buf[:2][::-1] if len(buf) >= 2 else b"")
+    check(put(native.replace("sendBoth a b) reply", "sendBoth b a) reply")),
+          mode="run", data=b"AB", out=b"AB")
+    check(put(native.replace("ObserveRoll R R.roll R.observe",
+                             r"ObserveRoll R (\_ -> R.roll (Step.Done Success)) R.observe")),
+          mode="run", code=1, contains=b"nativeLaw t = Refl")
+    # A higher Step instance must leave the checked zero-level entry intact.
+    check(put(native + "\nhigh : %1 Step {1} Type -> Step {1} Type\nhigh x = x\n"),
+          mode="run", data=b"AB", out=b"BA")
+
     # Checking an equality with Read and selecting the other arm both leave
     # the file offset unchanged. Omitting data gives the process a sentinel.
     put(r"""start : Bit

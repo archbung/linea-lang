@@ -715,6 +715,27 @@ two log traces and a silent run, and distinguish a false logger
 from a lost update. They also exercise wrong replies and linear
 misuse. The [console](console.md) separately handles external actions.
 
+### What does the IO interpreter require?
+
+**Linea proofs.** For any small carrier R and reusable roll consuming
+one Step R, [finishLaw, readLaw and writeLaw](../IO.linea) identify
+the rolled step for pure and for a read or write followed by a bind.
+Given `ObserveRoll`, an equality for every step, `observeReturn`,
+`observeRead` and `observeWrite` recover the step with its original
+payload and the interpreted continuation on the actual reply.
+[nativeLaw](../examples/resumptions/native.linea) discharges that
+premise by reflexivity for an unknown step. This uses the computation
+rule for the [native carrier](../examples/resumptions/carrier.linea).
+
+**Tests.** [The two-byte client](effects.md#interpret-two-reads-and-two-writes)
+runs against a pure history, a checked script and real streams.
+A well-typed mutation writes in input order and still returns Success.
+[Process tests](../scripts/test_console.py) distinguish the output,
+including binary input. [Provider tests](../CliTests.lean) pause after
+one read, refuse stale reads and writes and stop on an unknown first
+write. These test the serialized host implementation. The equations
+alone cannot prevent replay by a different host.
+
 ### Which console traces are possible?
 
 For the [console runner](console.md), consider a checked closed start
@@ -733,7 +754,7 @@ constructor levels and field grades when growing the table and appending
 declarations. A client can also request a new eliminator on a protocol
 family, shifting the slots of later declarations. In that case
 [`protocol`](../Linea/Console/Load.lean) resolves each name and checks
-it against the expected family block and constructor position in the
+it against the declaration origin, level tuple and constructor row in the
 final table. It validates layouts, grades and constructor types there.
 The source of the prefix and the mapping of operations to host meanings
 are trusted. The extension theorem covers appending declarations.

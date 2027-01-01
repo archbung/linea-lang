@@ -24,6 +24,10 @@ printf AB | .lake/build/bin/console run examples/console/copy.linea
 Expect `Ended` on stderr from the script and exactly `AB` on stdout
 from the live run. Both exit 0.
 
+For a client written using `read`, `write` and `bind`, try
+[reversing two bytes](effects.md#interpret-two-reads-and-two-writes).
+It uses native codata for the suspended state and the same provider as echo.
+
 ## Write a client
 
 Start with [echo](../examples/console/echo.linea) or its
@@ -37,6 +41,10 @@ prelude. The runner looks for two closed definitions.
 * `start : S` supplies the state. Its type must inhabit `Type`.
 * `advance : %1 S -> Step S` consumes one state. The host can apply
   this same function again to each successor.
+
+Step and Id are level-polymorphic in the console prefix. The runner
+requires the original Step declaration at level zero, including when
+another instance or a family with similar constructors is present.
 
 To try a higher level, replace the two `start` lines in echo with this
 excerpt and rerun the same script.
@@ -153,5 +161,10 @@ The adapter trusts the streams to honor their contracts. Acknowledgement
 says nothing about downstream receipt, durability or system call counts.
 Signals, process termination and cancellation have no recovery protocol.
 Linear source usage does not prevent another host from replaying a pure
-state. The live driver is responsible for using just the current callback
-once. See [the evidence and assumptions](results.md#which-console-traces-are-possible).
+state. In the serialized driver, `runControlled` offers a numbered
+request to a host controller. The controller can wait before returning
+the number to authorize one operation. A stale number leaves the same
+request pending with `stale` set and performs no device action. Only the
+driver holds the callback. Numbers start at zero in each run. They are
+local to that run and cannot prevent a host from starting a new run.
+`runLive` answers each request immediately. See [the evidence and assumptions](results.md#which-console-traces-are-possible).
