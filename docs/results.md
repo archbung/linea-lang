@@ -238,7 +238,7 @@ uses the same mixed conversion.
 [Examples](../CoreTests/Mixed/Preservation.lean) include a mixed-level
 reduct that literal inference cannot type, a free indexed request,
 a visible step with coincident carriers and a typed observation that
-fails a linear budget. Mixed typing decisions remain open.
+fails a linear budget. See [mixed decisions](#what-can-the-mixed-checker-decide).
 
 ### Do admitted mixed tables have a model?
 
@@ -342,7 +342,33 @@ applies these results to open terms.
 [Examples](../CoreTests/Mixed/Normalization.lean) exercise an
 observation that fails its live budget, a reduction in its given
 type, an indexed request and a state above the receiver universe.
-Decision procedures and installed evaluation remain separate.
+
+### What can the mixed checker decide?
+
+For an admitted table and valid locals,
+[inferTotal](../Linea/Core/Mixed/Checker.lean) infers a type or rules
+out every typing. [check and equal](../Linea/Core/Mixed/Decision.lean)
+decide the full judgments, including admission and context validity.
+Checking enforces the caller's budget. Equality requires both terms
+at the proposed type and uses static conversion, independently of
+payment. Acceptance coincides with the existence of a replayable
+[certificate](../Linea/Core/Mixed/Certificate.lean). The bounded
+variants can exhaust their search before deciding.
+
+[runTotal](../Linea/Core/Mixed/TotalEvaluation.lean) succeeds exactly
+on checked inputs. The result is unique, retains the allowance and
+preserves the denotation. For closed terms, static typing alone on
+an admitted table suffices for `closedData` and `closedReceiver`.
+The [canonical forms](../Linea/Core/Mixed/Canonical.lean) at those
+types are complete constructors and complete producers respectively.
+For a typed closed call with its full observer prefix, `closedObservation`
+exposes a producer, takes the generated step and reaches the unique
+normal result. A method can return a function.
+
+[Console tests](../CoreTests/Mixed/Decisions.lean) distinguish a
+stored answer from a generated callback, reject a malformed erased
+argument even when its raw reduction succeeds, and separate budget
+failure from exhausted search. Installed entry points remain unchanged.
 
 ### What does checking a universe scheme establish?
 
