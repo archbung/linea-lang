@@ -1,0 +1,18 @@
+effect Store where
+  get : Bit
+  put : Bit -> Unit
+
+sample = do
+  x <- get
+  put x
+  get
+
+inner = handle sample with
+  get k -> k On
+  put b k -> forward
+
+outer = handle inner with
+  get k -> k Off
+  put b k -> k (ignore b)
+
+#run outer
