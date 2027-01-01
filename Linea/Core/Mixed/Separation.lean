@@ -7,7 +7,7 @@ alone to exclude a second redex at any of these producer heads. -/
 namespace Linea.Core.Mixed
 variable {d : Nat} {cat : Catalog d} {ds : Table d} {p : Program d} {r : Code d}
 
-private theorem compiled_from (h : compile cat ds = some p) (hr : r ∈ p) :
+theorem compiled_from (h : compile cat ds = some p) (hr : r ∈ p) :
     ∃ b ∈ ds, ∃ rs, compileBlock cat b = some rs ∧ r ∈ rs := by
   induction ds generalizing p with
   | nil =>
@@ -82,6 +82,10 @@ private theorem compiled_roles (h : compile cat ds = some p) (hr : r ∈ p) :
         refine ⟨i.key, .intro B.id i.level, includeRole ?_, key, rfl⟩
         exact List.mem_cons_of_mem _ (List.mem_append_right _
           (List.mem_cons_of_mem _ (List.mem_map_of_mem hi)))
+
+theorem code_active (h : compile cat ds = some p) (hr : r ∈ p) :
+    ∃ k a, (k,a) ∈ roles ds ∧ k.level = r.key ∧ a.active = true :=
+  (compiled_roles h hr).1
 
 theorem code_role (h : compile cat ds = some p) (hr : r ∈ p) :
     ∃ a ∈ roles ds, a.1.level = r.key := by
