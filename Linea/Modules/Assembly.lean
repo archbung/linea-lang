@@ -103,6 +103,8 @@ private def parseFile (input : Input) (offset : Nat) : Except Error File := do
   for _ in body do
     let row :: rows := todo | break
     let x :: more := row | throw (problem name "empty item")
+    if x.text == "codata" && more.head?.any (fun t => identifier t.text) then
+      throw (failure .grammar x.site "codata declarations require a standalone file")
     if x.text == "#run" then
       if interface || !params.isEmpty || ascribed.isSome || name.text != "Main" then
         throw (problem x "only an unsealed, closed Main may run expressions")
@@ -187,7 +189,7 @@ private def renameData (owner : String) (scope : Names) (d : DataDecl) : DataDec
   let body := (d.name.text,ref family d.name.site) :: ctx
   let ctors := d.ctors.map fun (x,ty) =>
     ({x with text := ctorKey owner d.name.text x.text},resolve body ty)
-  return ⟨{d.name with text := family},params.reverse,index,ctors⟩
+  return {d with name := {d.name with text := family}, params := params.reverse, index, ctors}
 
 
 private structure Binder where

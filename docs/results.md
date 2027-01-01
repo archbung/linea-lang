@@ -482,6 +482,14 @@ all-assignment proof for its plan. The correspondence between these plans
 and elaborating a concrete client is covered by
 [example tests](../CoreTests/Universes.lean).
 
+For [codata](codata.md), the universe frontend checks the declaration
+with an independent state level even if no client calls `intro`.
+[Level tests](../CoreTests/CodataLevels.lean) exercise this check.
+[Observation tests](../CoreTests/Codata.lean) distinguish returning
+an open function unchanged from wrapping it in another lambda. These
+tests cover the translation from source syntax. The Core theorems above
+start with the translated declarations.
+
 The [tests](../CoreTests/Schemes.lean) swap two reusable arguments and
 observe a different answer although both versions check. Symbolic
 definition inference requires visible function types and compares types

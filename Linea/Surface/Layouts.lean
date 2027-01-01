@@ -7,28 +7,39 @@ open Core Core.Scheme Core.Mixed.Spec
 local instance : BEq String := ⟨fun a b => decide (a = b)⟩
 variable {p : Nat}
 
-def Block.height (b : Block p) : Level p := Id.run do
-  if let .token _ :: .sort _ u :: _ := (b.rows.headD []).reverse then return u
-  return .zero
-
-def Block.answers (blocks : List (Block p)) (origin : Nat) : List (Grade × Level p) :=
-  blocks.flatMap fun b => b.rows.flatten.filterMap fun part => do
+-- A response layer implicitly uses its source family's linear eliminator
+-- at the target family's height. It shares a slot with an explicit request.
+def Block.answers (b : Block p) : List (Request p × Grade × Level p) :=
+  (b.rows.flatten.filterMap fun part => do
     let .ref _ r _ (some answer) := part | none
-    if r.origin == origin then some answer else none
+    some (r,answer)) ++ b.extra.map fun (r,v) => (r,.one,v)
 
 /-- Only split levels that could make two requests for one declaration
 coincide, or two heads at the same grade coincide on an owner. -/
 def comparisons (blocks : List (Block p)) : List (Level p) := Id.run do
   let mut us := []
+  let answers := blocks.flatMap Block.answers
   for b in blocks do
     let same := blocks.filter fun c => b.key.origin == c.key.origin
     for (u,i) in b.key.levels.zipIdx do
       if same.any fun c => c.key.levels[i]?.any (fun v => !u.equal v) then
         us := u :: us
     if b.decl.kind == .family then
-      for (_,v) in Block.answers blocks b.key.origin do
-        if !v.equal b.height then us := v :: b.height :: us
-  return us.eraseDups
+      for (r,_,v) in answers do
+        if r.origin == b.key.origin && !v.equal b.height then us := v :: b.height :: us
+      for u in b.seeds do
+        if same.any fun c => c.seeds.any (fun v => !u.equal v) then us := u :: us
+  -- Repeated target heights can have distinct syntax, as in max u u
+  -- and u. Only distinct level functions need a branch or consume fuel.
+  let mut seen := []
+  for u in us do
+    unless seen.any (fun v => u.equal v) do
+      seen := (if u.equal .zero then .zero else u) :: seen
+  -- Classes visits the list from the end. Keep constants as representatives
+  -- when a variable coincides with one, so a closed field such as Type 0
+  -- still has level 1 without lifting a branch equality under successor.
+  let (constants,openLevels) := seen.reverse.partition fun u => decide (∀ i, u.code i = 0)
+  return openLevels ++ constants
 
 structure Classes (p : Nat) where
   reps : List (Level p) := []
@@ -64,15 +75,25 @@ def allocate (blocks : List (Block p)) (c : Classes p) : Allocation p := Id.run 
   let mut levels := [Level.zero]
   for b in blocks do
     if kept.any (fun a => matchesKey (c.key a.key) (c.key b.key)) then continue
-    kept := b :: kept
+    -- Equal receiver instances can have different clients. Keep all
+    -- requested seeds and source motives before allocating their slots.
+    let aliases := blocks.filter fun x => matchesKey (c.key x.key) (c.key b.key)
+    let seeds := aliases.flatMap Block.seeds
+    let extra := aliases.flatMap Block.extra
+    kept := {b with seeds,extra} :: kept
+    for v in seeds do levels := c.repr v :: levels
+    for (_,v) in extra do levels := c.repr v :: levels
     -- A phantom level may occur only in the owner's request tuple.
     if b.decl.kind == .family then
       for u in b.key.levels do levels := c.repr u :: levels
     for part in b.rows.flatten do
       match part with
-      | .sort _ u | .ref _ _ _ (some (_,u)) => levels := c.repr u :: levels
+      | .sort _ u | .ref _ _ _ (some (_,u)) | .intro _ _ u => levels := c.repr u :: levels
       | _ => pure ()
-  return ⟨c,kept.reverse,levels.reverse.eraseDups⟩
+  -- Scheme.apart looks up the exact representatives used by comparisons.
+  -- Decode labels at that same spelling even for equivalent expressions.
+  let labels := levels.reverse.map fun u => (c.reps.find? (fun v => u.equal v)).getD u
+  return ⟨c,kept.reverse,labels.eraseDups⟩
 
 namespace Allocation
 variable (a : Allocation p)
@@ -106,12 +127,23 @@ def headName (x : String) (q : Grade) (v : Level p) :=
   let g := match q with | .one => "L" | .many => "W" | .zero => "Z"
   x ++ "@elim" ++ g ++ toString (a.label v)
 
+def introName (x : String) (v : Level p) :=
+  if a.label v == 0 then x ++ ".intro" else x ++ "@intro" ++ toString (a.label v)
+
+def intros (owner : Block p) : List (String × Nat) :=
+  let x := a.name owner.decl.name.text owner.key
+  (owner.seeds.map fun v => (a.introName x v,a.label v)).eraseDups
+
 def tokens (parts : List (Part p)) : Row := parts.flatMap fun part =>
   match part with
   | .token t => [t]
   | .sort t u =>
     let i := a.levels.findIdx fun v => (a.cls.repr u).equal v
     if a.label u == 0 then [t] else [{t with text := "Type@" ++ toString i}]
+  | .intro t key v =>
+    let x := a.name t.text key
+    if a.label v == 0 then [{t with text := x},⟨".",t.site⟩,⟨"intro",t.site⟩]
+    else [{t with text := a.introName x v}]
   | .ref t key suffix answer => Id.run do
     let x := a.name t.text key
     if let some (q,v) := answer then
@@ -124,12 +156,11 @@ def extra (owner : Block p) : List (String × ElimMode) := Id.run do
   let x := a.name owner.decl.name.text owner.key
   let mut slots : List (String × ElimMode) := []
   for b in a.blocks do
-    for part in b.rows.flatten do
-      if let .ref _ r _ (some (q,v)) := part then
-        if !matchesKey (a.cls.key r) (a.cls.key owner.key) || a.label v == a.label owner.height then
-          continue
-        let name := a.headName x q v
-        if (slots.lookup name).isNone then slots := (name,⟨q,some (a.label v)⟩) :: slots
+    for (r,q,v) in b.answers do
+      if !matchesKey (a.cls.key r) (a.cls.key owner.key) || a.label v == a.label owner.height then
+        continue
+      let name := a.headName x q v
+      if (slots.lookup name).isNone then slots := (name,⟨q,some (a.label v)⟩) :: slots
   return slots.reverse
 
 end Allocation
@@ -140,8 +171,11 @@ structure Data where
   height : Nat
   extra : List (String × ElimMode)
   qualifiedOnly : Bool
+  intros : List (String × Nat)
 
-def Data.width (x : Data) := x.decl.width + x.extra.length
+def Data.width (x : Data) :=
+  if x.decl.codata then 2 + x.decl.ctors.length + x.intros.length
+  else x.decl.width + x.extra.length
 
 structure Program where
   data : List Data := []
@@ -167,11 +201,13 @@ def Allocation.program (a : Allocation p) : Except Error Program := do
       let last::u::before := head.reverse | throw (failure .grammar t.site "missing family universe")
       let .token _ :: .sort .. :: _ := (b.rows.headD []).reverse
         | throw (failure .grammar u.site "expected Type and a level before 'where'")
-      let header := ⟨"data",t.site⟩ :: name :: (last :: {u with text := "Type"} :: before).reverse
+      let keyword := if b.decl.codata then "codata" else "data"
+      let header := ⟨keyword,t.site⟩ :: name :: (last :: {u with text := "Type"} :: before).reverse
       let d ← (UniverseSyntax.family header rest).mapError Error.invalid
       lexical (scopedDataNames d)
       let id : Mixed.InstanceId := ⟨b.key.origin,b.key.levels.map a.label⟩
-      result := {result with data := result.data ++ [⟨id,d,a.label b.height,a.extra b,!b.key.levels.isEmpty⟩]}
+      let f : Data := ⟨id,d,a.label b.height,a.extra b,!b.key.levels.isEmpty,a.intros b⟩
+      result := {result with data := result.data ++ [f]}
     | .equation,[sig,rhs] =>
       let eq ← (ModuleSyntax.equation (name::sig) (name::rhs)).mapError Error.invalid
       lexical (scopedNames [] eq.signature)
@@ -195,8 +231,10 @@ def Program.environment (prog : Program) (a : Allocation p) (fuel : Nat) :
       universeMax := fun i j => i ||| j}
   let mut offset := 0
   let mut owners := []
+  let carrierLevel := fun (origin pos : Nat) =>
+    (a.blocks.find? fun b => b.key.origin == origin).bind fun b => b.carriers.lookup pos
   for f in prog.data do
-    env ← f.decl.add env offset owners f.height f.extra f.qualifiedOnly f.id
+    env ← f.decl.add env offset owners f.height f.extra f.qualifiedOnly f.id f.intros carrierLevel
     owners := f.decl.name.text :: owners
     offset := offset + f.width
   return env
@@ -218,15 +256,28 @@ private def Allocation.bindings (a : Allocation p) (requested : List (Block p))
     let name := a.name t.text b.key
     let some f := prog.data.find? fun f => f.decl.name.text == name
       | throw (failure .scope t.site s!"missing specialization of '{t.text}'")
-    out := Binding.mk b.key .family (← slot t name) :: out
+    let recv := b.decl.codata
+    out := Binding.mk b.key (if recv then .receiver else .family) (← slot t name) :: out
     for ((c,_),i) in f.decl.ctors.zipIdx do
-      out := Binding.mk b.key (.ctor i) (← slot c (name ++ "." ++ c.text)) :: out
+      let op := if recv then Operation.observer i else Operation.ctor i
+      out := Binding.mk b.key op (← slot c (name ++ "." ++ c.text)) :: out
+    if recv then
+      out := Binding.mk b.key .roll (← slot t (name ++ ".roll")) :: out
+      for v in b.seeds do
+        out := Binding.mk b.key (.intro v) (← slot t (a.introName name v)) :: out
+      for (key,v) in b.extra do
+        let some owner := a.blocks.find? (fun x => matchesKey (a.cls.key x.key) (a.cls.key key))
+          | throw (failure .scope t.site "missing source response family")
+        let x := a.name owner.decl.name.text key
+        let head := if a.label v == a.label owner.height then x ++ ".elim" else a.headName x .one v
+        out := Binding.mk key (.elim .one v) (← slot t head) :: out
   for b in a.blocks do
     for part in b.rows.flatten do
       let .ref t key [_,field] answer := part | continue
       let some q := gradeOf field.text | continue
       let some owner := a.blocks.find? (fun x => matchesKey (a.cls.key x.key) (a.cls.key key))
         | throw (failure .scope t.site s!"missing owner '{t.text}'")
+      if owner.decl.codata then continue
       let v := (answer.map Prod.snd).getD owner.height
       let name := String.join ((a.tokens [part]).map Token.text)
       out := Binding.mk key (.elim q v) (← slot t name) :: out

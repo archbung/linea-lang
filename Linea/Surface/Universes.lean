@@ -8,6 +8,8 @@ open Core Core.Scheme Core.Mixed.Spec
 
 structure Uniform where
   name : String
+  /-- For codata, the last variable is the independent seed level.
+  It is supplied only on intro, never on the receiver type. -/
   arity : Nat
   plan : Plan arity
   certified : ∀ ρ, (plan.run ρ).Certified ρ
@@ -38,8 +40,8 @@ def unfinished {p : Nat} (fuel : Nat) : Plan p → Bool
     let some t := infer (Scheme.Expr.read b.labels e.term) | return false
     return possible t (Scheme.Expr.read b.labels e.type)
 
-def validate (ds : List Decl) (d : Decl) (fuel splitLimit : Nat) : Except Error Uniform := do
-  let blocks ← expand ds (roots ds d)
+private def validateBlocks {p : Nat} (blocks : List (Block p)) (d : Decl)
+    (fuel splitLimit : Nat) : Except Error Uniform := do
   -- Enumerating partitions can grow much faster than the input.
   let levels := comparisons blocks
   let uncertain := levels.filter fun u =>
@@ -47,7 +49,7 @@ def validate (ds : List Decl) (d : Decl) (fuel splitLimit : Nat) : Except Error 
   if uncertain.length > splitLimit then throw (.exhausted d.name.site)
   let plan ← layouts blocks fuel (classes levels)
   if h : plan.check fuel [] = true then
-    return ⟨d.name.text,d.vars.length,plan,Plan.certify h⟩
+    return ⟨d.name.text,p,plan,Plan.certify h⟩
   if unpaid plan then
     throw (failure .usage d.name.site s!"invalid demand in scheme '{d.name.text}'")
   if unfinished fuel plan then throw (.exhausted d.name.site)
@@ -57,6 +59,13 @@ def validate (ds : List Decl) (d : Decl) (fuel splitLimit : Nat) : Except Error 
   throw (failure .typing d.name.site
     s!"cannot establish the type of '{d.name.text}' for all levels with symbolic conversion")
 
+def validate (ds : List Decl) (d : Decl) (fuel splitLimit : Nat) : Except Error Uniform := do
+  if d.codata then
+    let seed : Level (d.vars.length + 1) := .var ⟨d.vars.length, Nat.lt_succ_self _⟩
+    let blocks ← expand ds (codataRoots ds d) (some (d.id, seed))
+    return ← validateBlocks blocks d fuel splitLimit
+  validateBlocks (← expand ds (roots ds d)) d fuel splitLimit
+
 def load (input : ByteArray) (fuel := 128) (prior : List Decl := [])
     (splitLimit := 7) : Except Error CheckedFile := do
   let ds ← declarations input prior
@@ -64,7 +73,9 @@ def load (input : ByteArray) (fuel := 128) (prior : List Decl := [])
   let mut seeds : List (Request 0) := []
   for d in ds do
     if d.vars.isEmpty then seeds := ⟨d.id,[]⟩ :: seeds
-    else schemes := (← validate ds d fuel splitLimit) :: schemes
+    -- Even an unused monomorphic receiver must accept arbitrary seed levels.
+    if d.codata || !d.vars.isEmpty then
+      schemes := (← validate ds d fuel splitLimit) :: schemes
   let blocks ← expand ds seeds.reverse
   let a := allocate blocks {}
   let prog ← a.program

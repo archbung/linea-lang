@@ -36,8 +36,8 @@ Use %0, %1 or %w at every binder and application. Compound terms
 require parentheses. Names use the surface identifier syntax with
 the nearest binder taking precedence in its body. Each binder needs
 a name. The parser accepts the same comments as surface files.
-The [printer](../Linea/Explicit.lean) numbers binders from x0 outwards
-and preserves levels and grades.
+The [printer](../Linea/Explicit.lean) numbers binders from `x0` outwards,
+adding underscores to avoid global names. It preserves levels and grades.
 
 ## Which declarations can I use?
 
@@ -61,6 +61,15 @@ The test prints and reparses each request and compares the resulting
 term and type. Changing the receiver argument to `%w` fails checking.
 A library declaring an erased receiver also fails. The test distinguishes
 both rejections from exhaustion in either checking or evaluation.
+
+When the environment comes from a [universe](universes.md) file, use
+the concrete instances it contains. Put decimal levels after the
+qualified name. In the [comparison tests](../CoreTests/ExplicitSurface.lean),
+`Tail.tail{0}` and `Tail.roll{0}` select a small receiver.
+`Tail.intro{0}{1}` also selects its [state level](codata.md#build-an-alternating-stream).
+For data, `Flag.elim{1}{0}` selects the family level and then the
+result level. Levels identify the declaration. Supply every term
+argument separately with its grade, including erased arguments.
 
 ## Check and evaluate
 

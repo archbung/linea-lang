@@ -134,6 +134,21 @@ private def Expr.bodySite : Expr → Span
   | .lam _ _ _ body => body.bodySite
   | e => e.site
 
+-- Receiver operations are qualified by their owner. A same-named local
+-- hides that qualification, just as it hides a universe instance.
+private def shadowedReceiver (env : Environment d) (ctx : Scope (d+n)) (x : String) : Bool :=
+  Id.run do
+    if n == 0 then return false
+    let [cs,_] := (x.toUTF8.data.toList.map fun b => Char.ofNat b.toNat).splitOn '.'
+      | return false
+    let owner := String.ofList cs
+    let some ((.var i,_),_) := ctx owner | return false
+    unless i.val < n do return false
+    let some k := env.names.lookup owner | return false
+    return env.library.any fun
+      | .codata D => D.key.name == k
+      | .data _ => false
+
 /-- A named head receives delayed callArgs in the caller's scope. For a
 direct lambda, pendingDomains has one slot per application, even when an
 annotation supplies the domain. Consume these slots before matching the
@@ -162,12 +177,17 @@ private def elaborate (env : Environment d) {n : Nat} (ctx : Scope (d+n))
   | .name tok =>
     let x := tok.text
     if let some ((fn,ty),slots) := ctx x then
+      if shadowedReceiver env ctx x then
+        throw (failure .scope tok.site "a local variable shadows this declaration")
       return ← Arguments.applyGraded env tok fn ty slots callArgs expected (equationSides goal)
     if env.ambiguous.contains x then
-      let candidates := env.names.filterMap fun (name,_) => do
+      let candidates := env.names.filterMap fun (name,k) => do
         let [_,short] := (name.toUTF8.data.toList.map fun b => Char.ofNat b.toNat).splitOn '.'
           | none
-        if String.ofList short == x then some name else none
+        guard (String.ofList short == x)
+        -- An observation or generated producer can share this suffix.
+        guard (env.library.catalog.any fun a => a.family.ctors.any fun c => c.key.name == k)
+        some name
       let choices := String.intercalate " or " candidates.reverse
       throw (failure .scope tok.site s!"ambiguous constructor '{x}', use {choices}")
     if env.unavailable.contains x then
@@ -332,6 +352,7 @@ namespace DataDecl
 -- Size the table before elaboration. Generation and admission independently
 -- check the actual slots, including eligibility for the last one.
 def width (decl : DataDecl) : Nat :=
+  if decl.codata then 3 + decl.ctors.length else
   3 + decl.ctors.length + match decl.ctors with
     | [(_, .pi ..)] => 0
     | [_] => 1
@@ -503,13 +524,151 @@ private def family (env : Environment d) (decl : DataDecl) (start height : Nat) 
     | throw (failure .declaration decl.name.site "cannot allocate eliminators")
   return result
 
+-- After marking fails, replay the failing row to identify the first
+-- offending field, including a later use of a changed successor.
+private def responseProblem {b : Bool} (indexed : Bool) {k : Nat}
+    (i x : Nat) (ok : Fin (d+k) → Bool) : Fields d b k → String
+  | .result _ => "result index"
+  | .child .. => s!"recursive field {i}"
+  | .field _ a rest =>
+    if Literal.inScope ok a then
+      responseProblem indexed (k := k+1) (i+1) (x+1) (Slot.cons true ok) rest
+    else if (Mixed.position indexed x ok a).isSome then
+      responseProblem indexed (k := k+1) (i+1) (x+1) (Slot.cons false ok) rest
+    else s!"field {i}"
+
+-- The user named the original family. Layout-specific label suffixes
+-- belong to the elaborated instance, even when reporting a bad field.
+private def responseName (name : String) : String := Id.run do
+  let chars := name.toUTF8.data.toList.map fun b => Char.ofNat b.toNat
+  let (owner,rest) := chars.span fun c => c != '{' && c != '@'
+  return String.ofList (owner ++ rest.dropWhile (· != '.'))
+
+-- A layer must use one uniform parameter of an earlier family. Its
+-- universe slot comes from the formal declaration, before two levels
+-- may have become equal. The other arguments and selector stay fixed.
+private def layer (env : Environment d) (carrierLevel : Nat → Nat → Option Nat)
+    (boundary : Fin d) (indexed : Bool) (site : Span) (self t : Term (d+n)) :
+    Except Error (Mixed.Layer d n) := do
+  let invalid := failure .declaration site "expected a direct successor or an earlier response family"
+  let some (j,spine) := Dispatch.view (d := d) t [] | throw invalid
+  if j.val == boundary.val then
+    throw (failure .declaration site "a successor must preserve the receiver parameters")
+  let some a := env.library.catalog.find? (fun x => x.family.key.level.val == j.val)
+    | throw invalid
+  let f := a.family
+  unless spine.length == f.arity + f.index.isSome.toNat && spine.all (·.1 == .zero) do
+    throw (failure .declaration site "expected a fully applied response family")
+  let args := spine.map Prod.snd
+  let params := args.take f.arity
+  let [carrier] := params.zipIdx.filterMap fun (x,i) => if x == self then some i else none
+    | throw (failure .declaration site "use the receiver as exactly one response parameter")
+  let some levelSlot := carrierLevel a.id.origin carrier
+    | throw (failure .declaration site "the response carrier needs its own level parameter")
+  let fixed := params.eraseIdx carrier
+  let selector := args[f.arity]?
+  unless fixed.all (Literal.inScope (earlier boundary)) &&
+      selector.all (Literal.inScope (earlier boundary)) do
+    throw (failure .declaration site "other response arguments cannot mention the receiver")
+  if (Mixed.header indexed carrier f none).isNone then
+    throw (failure .declaration site "invalid carrier or dependency in the response header")
+  for c in f.ctors do
+    if (Mixed.mark indexed carrier f c).isNone then
+      let name := responseName (globalName env.library env.names c.key.level)
+      let field := responseProblem indexed 1 (f.arity - 1 - carrier)
+        (Mixed.fixedSlot carrier f.arity) c.fields
+      throw (failure .declaration site
+        s!"unsupported successor occurrence in response constructor '{name}', {field}")
+  return ⟨a.id,levelSlot,carrier,fixed,selector⟩
+
+-- Check independence before decomposing arrows. A returned function
+-- with no successor is forwarded verbatim, even at an open variable.
+private def result (env : Environment d) (carrierLevel : Nat → Nat → Option Nat)
+    (boundary : Fin d) (indexed : Bool) {n : Nat} (src : Expr) (self t : Term (d+n)) :
+    Except Error (Mixed.Result d indexed n) := do
+  if Literal.inScope (earlier boundary) t then return .fixed t
+  if let some i := resultIndex self t indexed then
+    unless i.before boundary do
+      throw (failure .declaration src.site "a successor index cannot mention the receiver")
+    return .direct i
+  match src,t with
+  | .pi _ _ _ a body _, .pi q dom rest =>
+    unless Literal.inScope (earlier boundary) dom do
+      throw (failure .declaration a.site "a request domain cannot mention the receiver")
+    return .request q dom
+      (← result env carrierLevel boundary indexed (n := n+1) body self.weaken rest)
+  | _,_ => return .layer (← layer env carrierLevel boundary indexed src.site self t)
+termination_by structural src
+
+private def observation (env : Environment d) (carrierLevel : Nat → Nat → Option Nat)
+    (boundary : Fin d) (indexed : Bool) (ctx : Scope (d+n)) (self current : Term (d+n))
+    (k : Key d) (src : Expr) : Except Error (Mixed.Method d indexed n) := do
+  let .pi _ none q a body false := src
+    | throw (failure .declaration src.site "expected a graded receiver before the result")
+  unless q != .zero && (← domain env ctx a) == current do
+    throw (failure .declaration a.site "expected this receiver at its declared parameters and current index")
+  let t ← domain env ctx body
+  return ⟨k,q,← result env carrierLevel boundary indexed body self t⟩
+
+-- Bind the optional erased index in the result. The receiver itself
+-- introduces no variable into that scope.
+private def method (env : Environment d) (carrierLevel : Nat → Nat → Option Nat)
+    (boundary : Fin d) (ctx : Scope (d+n)) (self : Term (d+n))
+    (k : Key d) (src : Expr) (ix : Option (Term (d+n))) :
+    Except Error (Mixed.Method d ix.isSome (Mixed.depth n ix.isSome)) :=
+  match ix with
+  | none => observation env carrierLevel boundary false ctx self self k src
+  | some ty => do
+    let .pi _ x .zero a body false := src
+      | throw (failure .declaration src.site "expected an erased index before the receiver")
+    unless (← domain env ctx a) == ty do
+      throw (failure .declaration a.site "expected the declared receiver index type")
+    observation env carrierLevel boundary true (n := n+1) (extend ctx x ty) self.weaken
+      (.app .zero self.weaken (.var 0)) k body
+
+private def addReceiver (env : Environment d) (decl : DataDecl) (start height : Nat)
+    (id : Mixed.InstanceId) (intros : List (String × Nat))
+    (carrierLevel : Nat → Nat → Option Nat) : Except Error (Environment d) := do
+  let name := decl.name.text
+  let site := decl.name.site
+  if decl.ctors.isEmpty then
+    throw (failure .declaration site "expected at least one observation")
+  let p ← parameters env decl
+  let index ← decl.index.mapM fun e => domain env p.ctx e
+  let roll := start + 1 + decl.ctors.length
+  let mut names := (name,start) :: (name ++ ".roll",roll) :: env.names
+  let mut seeds := []
+  for ((x,u),i) in intros.zipIdx do
+    names := (x,roll+1+i) :: names
+    seeds := Mixed.Intro.mk (← key (d := d) site (roll+1+i)) u :: seeds
+  let D : Mixed.Receiver d := {
+    id, key := ← key site start, arity := p.count, params := p.params, index,
+    level := height, methods := [], roll := ← key site roll, intros := seeds.reverse }
+  let ctx : Scope (d+p.count) := fun x =>
+    if x == name then
+      some ((D.key.term, (Mixed.receiverType D).rename fun i => Slot.decl (n := p.count) i.rev),[])
+    else p.ctx x
+  let mut ms := []
+  for ((tok,e),i) in decl.ctors.zipIdx do
+    let k ← key (d := d) tok.site (start+1+i)
+    let m ← method env carrierLevel D.key.level ctx (Mixed.receiverHead D) k e index
+    ms := m :: ms
+    names := (name ++ "." ++ tok.text,k.name) :: names
+  let receiver := {D with methods := ms.reverse}
+  -- Only Core may validate the generated operation types. In particular,
+  -- a symbolic layout can be unreachable under its equality assumptions.
+  return {env with library := env.library ++ [.codata receiver], names}
+
 def add (env : Environment d) (decl : DataDecl) (start : Nat)
     (owners : List String) (height := 0) (answers : List (String × ElimMode) := [])
-    (qualifiedOnly := false) (id : Mixed.InstanceId := ⟨start,[]⟩) :
+    (qualifiedOnly := false) (id : Mixed.InstanceId := ⟨start,[]⟩)
+    (intros : List (String × Nat) := [(decl.name.text ++ ".intro",0)])
+    (carrierLevel : Nat → Nat → Option Nat := fun _ _ => none) :
     Except Error (Environment d) := do
   let name := decl.name.text
   if (env.names.lookup name).isSome || env.ambiguous.contains name then
     throw (failure .declaration decl.name.site "duplicate family or constructor name")
+  if decl.codata then return ← addReceiver env decl start height id intros carrierLevel
   let base ← family env decl start height
   let mut extra := []
   for ((_,mode),i) in answers.zipIdx do
@@ -579,7 +738,15 @@ def loadProgram (ds : List DataDecl) (defs : List Equation) (runs : List Expr)
     let (checked,requests) ← checkProgram env [] defs runs
     return ⟨size, env, h, owners.reverse, checked, requests⟩
   else
-    for (decl,f) in ds.zip env.library.families do
+    for (decl,block) in ds.zip env.library do
+      if let .codata D := block then
+        for ((x,e),m) in decl.ctors.zip D.methods do
+          unless Library.sorted env.library.types m.key.level.rev do
+            throw (failure .declaration e.site s!"invalid result in observation '{x.text}'")
+        unless Mixed.smallReceiver env.library.catalog env.library.types D do
+          throw (failure .declaration decl.name.site "observation types must fit the receiver universe")
+      let .data inst := block | continue
+      let f := inst.family
       let ctx := f.params.context env.library.types
       unless Library.sorted env.library.types f.key.level.rev do
         let domains := decl.params.map Prod.snd ++ decl.index.toList
