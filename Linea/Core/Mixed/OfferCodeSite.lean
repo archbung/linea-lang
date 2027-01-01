@@ -12,7 +12,7 @@ variable {d k n u : Nat} {ds : Table d} {B : Receiver d} {w : Val d}
   {v : Val (d+B.arity)} {e : Val (d+k)} {ps : Parameters d k}
   {R J a : Term (d+k)} {Γ : Context (d+k)}
 
-private theorem globals (ps : Parameters d k) (Δ : Context d) (j : Fin d) :
+theorem globals (ps : Parameters d k) (Δ : Context d) (j : Fin d) :
     ps.context Δ (Slot.decl j) =
       (Δ (Slot.decl (n := 0) j)).subst (fun i => .var (Slot.decl i.rev)) := by
   induction ps with

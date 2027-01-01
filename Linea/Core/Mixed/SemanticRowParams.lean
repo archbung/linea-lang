@@ -42,7 +42,7 @@ def domain (a : Option (Term (d+n))) (v : Val (d+n)) :=
 theorem valid_iff {a : Option (Term (d+n))} {v : Val (d+n)} {i : D} :
     Good a.isSome (domain a v) i ↔ valid a v i := by cases a <;> exact Iff.rfl
 
-private theorem literalSpine (ps : Parameters d n) {key : Key d} {a : Term (d+n)}
+theorem literalSpine (ps : Parameters d n) {key : Key d} {a : Term (d+n)}
     {s : Subst (d+n) (d+k)} {A : Term (d+k)} (hs : Fixed s)
     (lookup : Γ (Slot.decl key.level) =
       (ps.bind a).subst (fun i => .var (Slot.decl i.rev)))
@@ -124,7 +124,7 @@ theorem replace {m : Nat} (len : l.args.length + 1 = m) (bound : l.carrier < m)
     rw [(slot i hi).2]
     exact read j hj⟩
 
-private theorem ordinaryParam (len : l.args.length + 1 = n) (bound : l.carrier < n)
+theorem ordinaryParam (len : l.args.length + 1 = n) (bound : l.carrier < n)
     (R : Term (d+k)) (i : Fin n) (ok : fixedSlot l.carrier n (Slot.loc (d := d) i) = true) :
     parameters n (l.actuals Term.var R) (Slot.loc i) ∈ l.args := by
   let xs := l.args.map fun a => (Grade.zero,a)
