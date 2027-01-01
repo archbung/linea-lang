@@ -5,6 +5,8 @@
 For a library with explicit levels, see [the quantified prelude](universes.md#use-the-library).
 Use it with [the effects library](effects.md) to compose requests
 and interpret the same program with different handlers.
+The [coinduction library](coinduction.md) uses the same prelude for
+stream and source operations.
 
 The [prelude modules](../Prelude) declare Empty, Unit, Bit, Nat, Sigma,
 Id, Ur, List, Vec, Fin and Tree. Check the whole library with

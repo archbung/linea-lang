@@ -14,7 +14,8 @@ and [inspect the Lean proofs](docs/README.md#implementation-and-proofs).
 You can [declare codata](docs/codata.md) alongside data and use the
 generated observations, `intro` and `roll`. A finite sequence of observations can
 [pause and resume](docs/results.md#what-survives-a-pause-between-observations)
-with a checked continuation.
+with a checked continuation. The [library](docs/coinduction.md) includes
+map, zip and finite pulls with the remaining receiver.
 
 The [console runner](docs/console.md) can drive a checked client until EOF.
 Programs can define operations and pass handlers explicitly.

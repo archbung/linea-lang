@@ -169,3 +169,5 @@ and [what survives a pause](results.md#what-survives-a-pause-between-observation
 These examples inspect finite sequences of observations. They use
 ordinary total definitions. Agreement on observed answers does not
 add a conversion rule equating producers.
+
+Next, [pull a prefix and resume](coinduction.md) with the library.

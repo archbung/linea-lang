@@ -1,0 +1,82 @@
+-- Load with --universes --prelude before a client. See docs/coinduction.md.
+codata Stream {u : Level} (%0 A : Type u) : Type u where
+  head : %w Stream {u} A -> A
+  tail : %w Stream {u} A -> Stream {u} A
+
+-- Each transition consumes its box once. Unpacking exposes reusable streams.
+data StreamBox {u : Level} (%0 A : Type u) : Type u where
+  Wrap : %w Stream {u} A -> StreamBox {u} A
+
+data StreamPair {u v : Level} (%0 A : Type u) (%0 B : Type v) : Type (max u v) where
+  Both : %w Stream {u} A -> %w Stream {v} B -> StreamPair {u} {v} A B
+
+data Unit : Type where
+  Star : Unit
+
+codata Source {u : Level} (%0 A : Type u) : Type u where
+  next  : %1 Source {u} A -> Pair {u} {u} A (Source {u} A)
+  close : %1 Source {u} A -> Unit
+
+sourceMap {u v : Level} : (%0 A : Type u) -> (%0 B : Type v) ->
+  %w (%1 A -> B) -> %1 Source {u} A -> Source {v} B
+sourceMap A B f s = Source.intro {v} {u} B (Source {u} A)
+  (\x -> Pair.elim {u} {u} {max u v} A (Source {u} A)
+    (\_ -> Pair {v} {u} B (Source {u} A))
+    (\a rest -> Pair.Mk {v} {u} (f a) rest) (Source.next {u} A x))
+  (Source.close {u} A) s
+
+sourceZip {u v : Level} : (%0 A : Type u) -> (%0 B : Type v) ->
+  %1 Source {u} A -> %1 Source {v} B -> Source {max u v} (Pair {u} {v} A B)
+sourceZip A B s t = Source.intro {max u v} {max u v} (Pair {u} {v} A B)
+  (Pair {u} {v} (Source {u} A) (Source {v} B))
+  (\p -> Pair.elim {u} {v} (Source {u} A) (Source {v} B)
+    (\_ -> Pair {max u v} {max u v} (Pair {u} {v} A B) (Pair {u} {v} (Source {u} A) (Source {v} B)))
+    (\x y -> Pair.elim {u} {u} {max u v} A (Source {u} A)
+      (\_ -> Pair {max u v} {max u v} (Pair {u} {v} A B) (Pair {u} {v} (Source {u} A) (Source {v} B)))
+      (\a xs -> Pair.elim {v} {v} {max u v} B (Source {v} B)
+        (\_ -> Pair {max u v} {max u v} (Pair {u} {v} A B) (Pair {u} {v} (Source {u} A) (Source {v} B)))
+        (\b ys -> Pair.Mk {max u v} {max u v} (Pair.Mk {u} {v} a b) (Pair.Mk {u} {v} xs ys))
+        (Source.next {v} B y))
+      (Source.next {u} A x)) p)
+  (\p -> Pair.elim {u} {v} {0} (Source {u} A) (Source {v} B) (\_ -> Unit)
+    (\x y -> Unit.elim (\_ -> Unit) (Source.close {v} B y) (Source.close {u} A x)) p)
+  (Pair.Mk {u} {v} s t)
+
+sourcePull {u : Level} : (%0 A : Type u) -> %1 Nat -> %1 Source {u} A ->
+  Pair {u} {u} (List {u} A) (Source {u} A)
+sourcePull A n = Nat.elim {u} (\_ -> %1 Source {u} A -> Pair {u} {u} (List {u} A) (Source {u} A))
+  (\s -> Pair.Mk {u} {u} (List.Nil {u}) s)
+  (\_ pull s -> Pair.elim {u} {u} A (Source {u} A)
+    (\_ -> Pair {u} {u} (List {u} A) (Source {u} A))
+    (\a rest -> Pair.elim {u} {u} (List {u} A) (Source {u} A)
+      (\_ -> Pair {u} {u} (List {u} A) (Source {u} A))
+      (\xs final -> Pair.Mk {u} {u} (List.Cons {u} a xs) final)
+      (pull rest))
+    (Source.next {u} A s))
+  n
+
+streamMap {u v : Level} : (%0 A : Type u) -> (%0 B : Type v) ->
+  %w (%1 A -> B) -> %w Stream {u} A -> Stream {v} B
+streamMap A B f s = Stream.intro {v} {u} B (StreamBox {u} A)
+  (\box -> StreamBox.elim {u} {v} A (\_ -> B) (\t -> f (Stream.head {u} A t)) box)
+  (\box -> StreamBox.elim {u} A (\_ -> StreamBox {u} A)
+    (\t -> StreamBox.Wrap {u} (Stream.tail {u} A t)) box)
+  (StreamBox.Wrap {u} s)
+
+streamZip {u v : Level} : (%0 A : Type u) -> (%0 B : Type v) ->
+  %w Stream {u} A -> %w Stream {v} B -> Stream {max u v} (Pair {u} {v} A B)
+streamZip A B s t = Stream.intro {max u v} {max u v} (Pair {u} {v} A B) (StreamPair {u} {v} A B)
+  (\box -> StreamPair.elim {u} {v} A B (\_ -> Pair {u} {v} A B)
+    (\x y -> Pair.Mk {u} {v} (Stream.head {u} A x) (Stream.head {v} B y)) box)
+  (\box -> StreamPair.elim {u} {v} A B (\_ -> StreamPair {u} {v} A B)
+    (\x y -> StreamPair.Both {u} {v} (Stream.tail {u} A x) (Stream.tail {v} B y)) box)
+  (StreamPair.Both {u} {v} s t)
+
+streamPull {u : Level} : (%0 A : Type u) -> %1 Nat -> %w Stream {u} A ->
+  Pair {u} {u} (List {u} A) (Stream {u} A)
+streamPull A n = Nat.elim {u} (\_ -> %w Stream {u} A -> Pair {u} {u} (List {u} A) (Stream {u} A))
+  (\s -> Pair.Mk {u} {u} (List.Nil {u}) s)
+  (\_ rec s -> Pair.elim {u} {u} (List {u} A) (Stream {u} A)
+    (\_ -> Pair {u} {u} (List {u} A) (Stream {u} A))
+    (\xs rest -> Pair.Mk {u} {u} (List.Cons {u} (Stream.head {u} A s) xs) rest)
+    (rec (Stream.tail {u} A s))) n

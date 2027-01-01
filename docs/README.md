@@ -15,6 +15,7 @@ Start at the [installation steps](getting-started.md) if you need the tools.
 | [Getting started](getting-started.md) | Install the tools, check a function and fix a usage error. |
 | [Language basics](language-basics.md) | Read grades, dependent types, indexed data and a proof. |
 | [Universes](universes.md) | Define a pair at two levels, return a type from a case and fold a large list to a bit. |
+| [Coinduction library](coinduction.md) | Pull a prefix, save the receiver and resume. |
 | [Codata](codata.md) | Build an alternating stream and reply to a one-use request. |
 | [Writing proofs](proofs.md) | Try computation, cases, replacement and induction. |
 | [Surface syntax](surface.md) | Look up binders, [hidden arguments](surface.md#hidden-arguments), declarations, [experimental cases](surface.md#experimental-constructor-notation) and [diagnostics](surface.md#read-a-diagnostic). |
