@@ -123,6 +123,34 @@ carriers, and [the indexed case](../CoreTests/Mixed/IndexedAction.lean)
 tracks the actual reply. The general result concerns syntax. Typing
 and usage of generated actions remain to be established.
 
+### What can an open observation reduce to?
+
+[observe_roll_loaded and observe_intro_loaded](../Linea/Core/Mixed/Reach.lean)
+apply at the actual keys of a loaded declaration, for a method in its
+ordered list, a declared specialization for intro and matching argument
+grades. They derive successful lookup. The roll equation returns the
+selected argument literally. Intro fills the [generated template](../Linea/Core/Mixed/Compile.lean)
+from its own spine. [step_subst](../Linea/Core/Mixed/Reduction.lean)
+preserves a successful step through substitutions fixing declarations.
+A substitution can enable a new match.
+
+[compiled_separated](../Linea/Core/Mixed/Separation.lean) uses unique roles
+to show that no producer can also dispatch. This keeps both spines
+intact under parallel reduction before the root contracts. The
+[diamond proof](../Linea/Core/Mixed/Joining.lean) joins discarded as well
+as retained arguments. [join_loaded](../Linea/Core/Mixed/Integration.lean)
+gives a common reduct for arbitrary convertible open terms. Conv.apps_inj
+requires two rigid heads, each with no code at its key.
+
+[prefix_conservative](../Linea/Core/Mixed/Prefix.lean) assumes a loaded
+prefix and an admitted extension. Recompiling the earlier blocks
+relocates their code without changing their instance choices. New heads
+occupy fresh slots. Reflecting both paths to a common reduct gives
+conversion in the original prefix. [Tests](../CoreTests/Mixed/PairSteps.lean)
+exercise an actual extension, incorrect grades and cross-owner calls.
+These results leave mixed type preservation, normalization, semantics
+and resource accounting open.
+
 ### What does checking a universe scheme establish?
 
 [Scheme.Plan.instantiate](../Linea/Core/Instance.lean) takes a successful

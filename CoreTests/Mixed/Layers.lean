@@ -94,6 +94,19 @@ example : admit (dependentTable (.fixed bit)) = true ∧
 
 -- A nullary destination for Write cannot account for either source field.
 private def missingFields := table (response high 1) (response low 0 (.result .none))
-example : load (missingFields (.layer layer)) = false := by decide +kernel
+example : admit (missingFields (.fixed bit)) = true ∧
+    load (missingFields (.layer layer)) = false := by decide +kernel
+
+-- Isolate support before typing. In this raw row slot 0 is the
+-- continuation, slot 1 is the payload, and slot 2 is the carrier.
+-- The erased suffix mentions just one earlier value and never X.
+private def probe (i : Fin (21+3)) :=
+  let fs : Fields 21 false 1 :=
+    .field .one bit (.field .one (.pi .one bit (.var 2))
+      (.field .zero (.var i) (.result .none)))
+  let D := response low 0 fs
+  (mark false 0 D ⟨low.write,fs⟩).isSome
+
+example : probe 1 = true ∧ probe 0 = false := by decide +kernel
 
 end Linea.Core.Mixed.ConsoleTests
