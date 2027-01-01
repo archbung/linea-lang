@@ -68,6 +68,24 @@ check(scope, ["On", "Off"])
 check(change(scope, "pick b = handler", "pick bind = handler"), error="shadows an effect")
 nominal = example("nominal")
 check(nominal, ["On"])
+crossed = change(nominal, "program :", """first : {%0 A : Type} -> A -> A -> A
+first x y = x
+
+program :""")
+crossed = change(crossed, "reset b k -> k b", "reset b k -> k b)")
+check(change(crossed, "light k -> k On", r"light k -> k On) (first (\b k -> k (Bit.elim (\_ -> Bit) On Off b)"),
+      error="unmatched delimiter")
+check(change(nominal, "pure v", "pure (v"), error="unclosed delimiter")
+check(change(nominal, "light : Bit", "light : (Bit}"), error="unmatched delimiter")
+double = nominal.split("program :")[0] + """applyTwo : {%0 X : Type} -> ((%0 Y : Type) -> %1 Y -> %1 Y -> Y) -> %1 X -> %1 X -> X
+applyTwo f x y = f X x y
+
+program : ((%0 Y : Type) -> %1 Y -> %1 Y -> Y) -> Eff empty Bit
+program merge = handle Light session with
+  reset b k -> k b
+  light k -> applyTwo merge (k On) (k Off)
+"""
+check(double, error="error[usage]")
 check(change(nominal, "(Here empty) light", "(Here empty) switch"), error="error[type]")
 check(change(nominal, "  light k -> k On", ""), error="missing clause")
 check(change(nominal, "light k -> k On", "light k -> k On\n  light k -> k Off"), error="duplicate operation")

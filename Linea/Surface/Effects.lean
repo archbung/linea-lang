@@ -17,6 +17,18 @@ private def wordsAt (s : Span) (text : String) : Row :=
 private def par (r : Row) : Row :=
   wordsAt (site r) "(" ++ r ++ wordsAt (site r) ")"
 
+-- Each inserted fragment must leave the generated context intact.
+private def balanced (r : Row) : Except Error Unit := do
+  let mut stack : List String := []
+  for t in r do
+    if t.text == "(" then stack := ")" :: stack
+    if t.text == "{" then stack := "}" :: stack
+    if [")","}"].contains t.text then
+      unless stack.head? == some t.text do
+        throw (failure .grammar t.site "unmatched delimiter")
+      stack := stack.tail
+  unless stack.isEmpty do throw (failure .grammar (site r) "unclosed delimiter")
+
 -- Surface will parse the expressions. Here only split at top-level delimiters.
 private def cut (sep : String) (r : Row) : Row × Row := Id.run do
   let mut depth := 0
@@ -65,6 +77,7 @@ structure Signature where
 private def aligned (body : Block) : Except Error Unit := do
   let first :: _ := body | throw (failure .grammar default "expected an indented block")
   for row in body do
+    balanced row
     if (site row).column != (site first).column then
       throw (failure .grammar (site row) "align each line of the block")
 
@@ -73,6 +86,7 @@ private def declare (name : Token) (args : Row) (body : Block) :
   let w := wordsAt name.site
   unless args.getLast?.any (·.text == "where") && !body.isEmpty do
     throw (failure .grammar name.site "expected 'effect Name where' and operation signatures")
+  balanced args
   aligned body
   let mut rest := args.dropLast
   let mut params := []
@@ -108,6 +122,7 @@ private def clauseTerm (sig : Signature) (params : Row) (rows : Block)
   let mut arms := []
   for row in rows do
     let (lhs,rhs) := cut "->" row
+    balanced rhs
     let label :: vars := lhs | throw (failure .grammar (site row) "missing operation")
     let some (_,arity) := sig.operations.find? (fun p => p.1.text == label.text)
       | throw (failure .scope label.site "unknown operation in handler")
@@ -176,6 +191,8 @@ private def expandEquation (ops : List Signature) (ty : Row) (head : Row) (body 
   let (lhs,rhs) := cut "=" head
   let first :: more := rhs | return head :: body
   unless ["handler","handle","do"].contains first.text && !body.isEmpty do return head :: body
+  balanced ty
+  balanced head
   let w := wordsAt first.site
   let finish := fun (r : Row) => [lhs ++ w "=" ++ r]
   -- Guard erased binders too, since they are implicit in the equation.
