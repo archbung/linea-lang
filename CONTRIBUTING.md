@@ -25,7 +25,7 @@ change to the language, describe which programs would change behavior.
 Can someone follow the argument without a Lean goal display?
 
 - State the assumptions and conclusion so the theorem makes sense on
-  its own. Name facts by their role. In [normalizeBoth](Linea/Core/Normalization/Candidates.lean),
+  its own. Name facts by their role. In [normalizeBoth](Linea/Core/Mixed/NormGraph.lean),
   the identity substitution and typing of the type explain why we can
   apply the same argument twice. Give a reusable step its own lemma.
 - Keep short computations short. [Grade.linear_iff](Linea/Core/Grade.lean)

@@ -41,7 +41,8 @@ adding underscores to avoid global names. It preserves levels and grades.
 
 ## Which declarations can I use?
 
-The [command-line driver](../CoreDemo.lean) loads the ordinary prelude.
+The [command-line driver](../CoreDemo.lean) loads the level-zero prelude.
+It takes closed requests over that fixed table.
 An explicit request file has no declaration section. Lean clients can
 supply an environment with both data and codata to `Linea.Explicit.parse`
 and `Linea.Explicit.run`. The [library test](../CoreTests/ExplicitLibrary.lean)
@@ -62,8 +63,8 @@ term and type. Changing the receiver argument to `%w` fails checking.
 A library declaring an erased receiver also fails. The test distinguishes
 both rejections from exhaustion in either checking or evaluation.
 
-When the environment comes from a [universe](universes.md) file, use
-the concrete instances it contains. Put decimal levels after the
+When a Lean client supplies an environment from a [polymorphic
+file](universes.md), use the concrete instances it contains. Put decimal levels after the
 qualified name. In the [comparison tests](../CoreTests/ExplicitSurface.lean),
 `Tail.tail{0}` and `Tail.roll{0}` select a small receiver.
 `Tail.intro{0}{1}` also selects its [state level](codata.md#build-an-alternating-stream).

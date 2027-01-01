@@ -12,7 +12,7 @@ def path (i : T n) := g "Id" ·₀ (g "Nat") ·₀ (g "Nat.Zero") ·₀ i
 def refl : T n := g "Id.Refl" ·₀ (g "Nat") ·₀ (g "Nat.Zero")
 
 -- Transport a linear vector along an erased equality of lengths.
-def ctx : Locals 51 2 := .push (.push .empty (vec (g "Nat.Zero"))) (path (g "Nat.Zero"))
+def ctx : Locals width 2 := .push (.push .empty (vec (g "Nat.Zero"))) (path (g "Nat.Zero"))
 def motive : T 2 := .lam .zero (g "Nat")
   (.lam .zero (path (n := 3) (.var 0)) (vec (n := 4) (.var 1)))
 def carry (p : T 2) : T 2 :=

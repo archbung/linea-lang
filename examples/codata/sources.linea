@@ -49,8 +49,8 @@ sourceSend b = Bit.elim (\_ -> Pair {0} {0} Bit Bit)
 sourceStop : %1 Bit -> Unit
 sourceStop b = Bit.elim (\_ -> Unit) Star Star b
 
-sourceBits : Source {0} Bit
-sourceBits = Source.intro {0} {0} Bit Bit sourceSend sourceStop On
+sourceBits : Source Bit
+sourceBits = Source.intro Bit Bit sourceSend sourceStop On
 
 -- This transition is well typed, but returns the old seed after On.
 sourceStale : Source {0} Bit

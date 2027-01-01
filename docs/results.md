@@ -18,13 +18,19 @@ start with the generated terms.
 and distinct data origins, signature imports and hidden constructors
 and eliminators. [The token program](modules.md#declare-data-across-files)
 checks both file orders. Admission applies to the assembled table.
-These tests leave general hiding and table embedding proofs open.
+[Polymorphic module tests](../CoreTests/ModuleLevels.lean) check
+level applications across imports. These tests leave general hiding
+and table embedding proofs open.
 
 The [prelude](standard-library.md#how-the-prelude-is-built) exercises
 the same module checker without an existing library. The
 [interface test](../CoreTests/Prelude.lean) compares the ordered slots
-with 51 independently written types. This checks one library. Opening
-arbitrary modules can change name resolution.
+with 55 independently written types at level zero.
+[Default-level tests](../CoreTests/DefaultLevels.lean) compare the terms
+and types before reduction for omitted and explicit zeros and reject a
+partial level tuple. They also distinguish an independent pair from a
+dependent pair with a constant second type. Opening arbitrary modules
+can change name resolution.
 
 ## Where the guarantees begin
 
@@ -45,7 +51,7 @@ application grade and exhaustion of either search.
 
 A **Linea proof** is a program whose type states a claim. For example,
 it can take an arbitrary tree and return evidence about that tree.
-The [surface checker](../Linea/Surface.lean) returns a `Checked` value
+The [surface checker](../Linea/Surface/Elaboration.lean) returns a `Checked` value
 with Lean evidence about the expanded Core term and type. Parsing and
 expansion are exercised by [finite tests](../CoreTests/Implicit.lean).
 Those comparisons leave open whether every source program expands as intended.
@@ -482,7 +488,7 @@ all-assignment proof for its plan. The correspondence between these plans
 and elaborating a concrete client is covered by
 [example tests](../CoreTests/Universes.lean).
 
-For [codata](codata.md), the universe frontend checks the declaration
+For [codata](codata.md), the frontend checks the declaration
 with an independent state level even if no client calls `intro`.
 [Level tests](../CoreTests/CodataLevels.lean) exercise this check.
 [Observation tests](../CoreTests/Codata.lean) distinguish returning
@@ -718,11 +724,14 @@ prove the two byte round trips.
 
 [extend_layout](../Linea/Console/Load.lean) preserves family and
 constructor levels and field grades when growing the table and appending
-declarations. The loader also checks names against expected prefix
-levels and validates layouts and constructor types in the final admitted
-table. The source of that prefix and the mapping of operations to host
-meanings are trusted. This result assumes a table extension of the
-stated form. It does not verify parsing or name resolution.
+declarations. A client can also request a new eliminator on a protocol
+family, shifting the slots of later declarations. In that case
+[`protocol`](../Linea/Console/Load.lean) resolves each name and checks
+it against the expected family block and constructor position in the
+final table. It validates layouts, grades and constructor types there.
+The source of the prefix and the mapping of operations to host meanings
+are trusted. The extension theorem covers appending declarations.
+Parsing, specialization and name resolution have separate tests.
 
 [Program.script_iff](../Linea/Console/Machine.lean) characterizes
 successful finite prefixes in both directions. The reference

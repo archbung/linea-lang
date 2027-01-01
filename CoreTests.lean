@@ -1,3 +1,6 @@
+import CoreTests.PreludeLevels
+import CoreTests.DefaultLevels
+import CoreTests.ModuleLevels
 import CoreTests.Mixed.Pulls
 import CoreTests.ExplicitSurface
 import CoreTests.CodataDiagnostics

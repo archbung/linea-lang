@@ -93,10 +93,10 @@ open Tests.Prelude
 /-- Specialize the open call, then take any finite path. Both the
 residual and a common reduct with the ordered output retain exactly
 the substituted type and sum of allowances. -/
-theorem paths {lib : Library 51} {l : Locals 51 (n+1)} {r : Locals 51 m}
-    {t a : T (n+1)} {s : Subst (51+(n+1)) (51+m)} {out : T m}
+theorem paths {lib : Library width} {l : Locals width (n+1)} {r : Locals width m}
+    {t a : T (n+1)} {s : Subst (width+(n+1)) (width+m)} {out : T m}
     (c : Code) (ok : c.laws lib = true) (h : c.inert lib = true)
-    (i : Fin (51+(n+1))) (p : Nat → Fin (51+(n+1))) (xs : Rows)
+    (i : Fin (width+(n+1))) (p : Nat → Fin (width+(n+1))) (xs : Rows)
     (matchesCall : Mixed.Conv lib.program t (c.run (.var i) (c.num xs.length)
       (c.encode (.var i) (fun j => .var (p j)) xs)))
     (checked : Judgment lib l t a (live n))

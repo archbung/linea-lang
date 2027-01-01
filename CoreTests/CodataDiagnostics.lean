@@ -1,4 +1,4 @@
-import Linea.Surface.Universes
+import Linea.Surface
 
 /-! Check where each malformed declaration or client fails, then its repair. -/
 namespace Linea.CodataDiagnostics

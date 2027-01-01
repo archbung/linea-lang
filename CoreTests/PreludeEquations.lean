@@ -6,8 +6,8 @@ independently of dispatch. Check both endpoints at the same type and
 budget and compare the exact root step. -/
 namespace Tests.Prelude
 open Linea.Core Grade
-abbrev Ctx (n : Nat) := Locals 51 n
-abbrev Hit := Fin 51 × Fin 51
+abbrev Ctx (n : Nat) := Locals width n
+abbrev Hit := Fin width × Fin width
 local infixl:70 " ·₀ " => Term.app Grade.zero
 local infixl:70 " ·₁ " => Term.app Grade.one
 local infixl:70 " ·ω " => Term.app Grade.many
@@ -18,20 +18,20 @@ private def telescope (i : String) : (k : Nat) → Option (Ctx k × T k)
     let (l,.pi _ a b) ← telescope i k | none
     return (.push l a,b)
 
-private def plan {n} : T n → Certificate.Plan 51 n
+private def plan {n} : T n → Certificate.Plan width n
   | .var _ | .univ _ => .atom
   | .app _ f x => .app (plan f) (plan x)
   | .lam _ a b => .lam (plan a) (plan b)
   | .pi _ a b => .pi (plan a) (plan b)
 
-private def outline : {n : Nat} → Ctx n → Certificate.Outline 51 n
+private def outline : {n : Nat} → Ctx n → Certificate.Outline width n
   | _, .empty => .empty
   | _, .push l a => .push (outline l) (plan a)
 
 -- The text interface takes closed requests. Abstract each local with
 -- its actual allowance, newest first, on both sides of the equation.
 private def close : {n : Nat} → Ctx n → List Grade → T n → T n → T n →
-    Option (Linea.Explicit.Request 51 × T 0)
+    Option (Linea.Explicit.Request width × T 0)
   | _, .empty, [], x, y, a => some (⟨x,a⟩,y)
   | _, .push l b, q :: qs, x, y, a =>
     close l qs (.lam q b x) (.lam q b y) (.pi q b a)
@@ -92,12 +92,19 @@ private def products (q : Grade) : Option (List Hit) := do
   let split ← equation ctx [q,q,one,zero,zero,zero]
     (.app q (g e ·₀ .var 5 ·₀ .var 4 ·₀ .var 3 ·₁ .var 2) v)
     (.app q (.app q (.var 2) (.var 1)) (.var 0)) (.var 3 ·₀ v)
+  let e := head "Pair" q
+  let (l,_) ← telescope e 4
+  let ctx := (l.push (.var 3)).push (.var 3)
+  let v : T 6 := g "Pair.Mk" ·₀ .var 5 ·₀ .var 4 ·₁ .var 1 ·₁ .var 0
+  let pair ← equation ctx [q,q,one,zero,zero,zero]
+    (.app q (g e ·₀ .var 5 ·₀ .var 4 ·₀ .var 3 ·₁ .var 2) v)
+    (.app q (.app q (.var 2) (.var 1)) (.var 0)) (.var 3 ·₀ v)
   let i := head "Ur" q
   let (l,_) ← telescope i 3
   let p : T 4 := g "Ur.MkUr" ·₀ .var 3 ·ω .var 0
   let h ← equation (l.push (.var 2)) [many,one,zero,zero]
     (.app q (g i ·₀ .var 3 ·₀ .var 2 ·₁ .var 1) p) (.var 1 ·ω .var 0) (.var 2 ·₀ p)
-  return [split,h]
+  return [split,pair,h]
 
 private def bitsAndNats (q : Grade) : Option (List Hit) := do
   let i := head "Bit" q
@@ -202,7 +209,7 @@ def coverage : Bool := Id.run do
   unless data.length == families.length do return false
   let expected := data.flatMap fun D => D.rules.flatMap fun rule =>
     D.ctors.map fun c => (rule.key.level,c.key.level)
-  return seen.length == 34 && expected.length == 34 && decide seen.Nodup &&
+  return seen.length == 36 && expected.length == 36 && decide seen.Nodup &&
     (seen.all fun p => expected.any fun t => decide (p = t))
 
 #guard coverage

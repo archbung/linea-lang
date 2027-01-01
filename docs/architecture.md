@@ -15,14 +15,16 @@ each file and search for the declaration name.
 ## From bytes to a function
 
 1. [main](../SurfaceMain.lean) reads the file.
-   [Library.checkBytes](../Linea/Library.lean) starts with an ordinary
-   checked [prelude](standard-library.md#how-the-prelude-is-built) and passes the bytes to
-   [Source.client](../Linea/Surface.lean).
-2. [parseSource](../Linea/Surface/Parser.lean) separates the definition
-   from the run request. In `definition`, the equation [binder](glossary.md#binder) becomes a
+   [Library.checkFile](../Linea/Library.lean) checks it with the
+   [prelude](standard-library.md#how-the-prelude-is-built). The
+   [loader](../Linea/Surface/Universes.lean) checks [schemes](universes.md)
+   and prepares the concrete declaration table. Here all levels are zero.
+2. [parseBlocks](../Linea/Surface/Parser.lean) separates the definition
+   from the run request. In `definition`,
+   the equation [binder](glossary.md#binder) becomes a
    lambda. Think of the body as `\x -> Succ x`. The parser keeps token
    positions for later errors.
-3. [checkProgram](../Linea/Surface.lean) starts with prelude names.
+3. [checkProgram](../Linea/Surface/Elaboration.lean) starts with prelude names.
    `verify` asks `elaborate` for a [Core](glossary.md#core) type from the signature and
    uses it to guide the lambda. The signature supplies the missing
    domain `Nat` and [grade](glossary.md#grade) `%1`.
@@ -57,7 +59,7 @@ empty because the function is closed. Inside the lambda, `scan` sees
 one use of slot 0 as a [linear](glossary.md#linear) argument. That meets the binder's promise.
 
 Success supplies a proof of `Checker.Judgment`. Only then can
-[verify](../Linea/Surface.lean) package the term, type and proof in
+[verify](../Linea/Surface/Elaboration.lean) package the term, type and proof in
 `Checked`. These [guarantees](results.md) concern scoped Core.
 [CLI tests](../CliTests.lean) exercise this particular path through
 parsing and expansion. They give finite evidence for that translation.
@@ -82,7 +84,7 @@ as printed by [printRequest](../Linea/Explicit.lean).
 ((\ (%1 x0 : Nat) -> (Succ %1 x0)) %1 Zero) : Nat
 ```
 
-[Source.results](../Linea/Surface.lean) uses
+[Source.results](../Linea/Surface/Elaboration.lean) uses
 [Checker.evaluateTotal](../Linea/Core/Mixed/TotalEvaluation.lean) with the
 proof from the checked request. Substituting `Zero` for slot 0 gives
 `Succ Zero`. This computes the full source normal form. The separate

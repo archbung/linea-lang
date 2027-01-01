@@ -1,5 +1,9 @@
 module Prelude.List where
 
-  data List (%0 A : Type) : Type where
-    Nil  : List A
-    Cons : %1 A -> %1 List A -> List A
+  data List {u : Level} (%0 A : Type u) : Type u where
+    Nil  : List {u} A
+    Cons : %1 A -> %1 List {u} A -> List {u} A
+
+  fold {u v : Level} : (%0 A : Type u) -> (%0 B : Type v) -> %w B ->
+    %w (%1 A -> %1 B -> B) -> %1 List {u} A -> B
+  fold A B base step xs = List.elim {u} {v} A (\_ -> B) base (\x tail rec -> step x rec) xs

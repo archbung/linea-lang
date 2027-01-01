@@ -12,14 +12,14 @@
 streamFlip : %1 Bit -> Bit
 streamFlip b = Bit.elim (\_ -> Bit) On Off b
 
-ones : Stream {0} Bit
-ones = Stream.intro {0} {0} Bit Bit (\b -> b) (\b -> b) On
+ones : Stream Bit
+ones = Stream.intro Bit Bit (\b -> b) (\b -> b) On
 
-naturals : Stream {0} Nat
-naturals = Stream.intro {0} {0} Nat Nat (\n -> n) (\n -> Succ n) Zero
+naturals : Stream Nat
+naturals = Stream.intro Nat Nat (\n -> n) (\n -> Succ n) Zero
 
-alternating : Stream {0} Bit
-alternating = Stream.intro {0} {0} Bit Bit (\b -> b) streamFlip On
+alternating : Stream Bit
+alternating = Stream.intro Bit Bit (\b -> b) streamFlip On
 
 -- A different seed stores a whole stream one step ahead.
 alternateSeed : Stream {0} Bit

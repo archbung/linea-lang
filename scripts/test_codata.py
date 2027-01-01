@@ -17,7 +17,7 @@ def check(source, values=(), *, proof=None, diagnostic=None):
         path = Path(folder) / "test.linea"
         path.write_text(source)
         result = subprocess.run(
-            [".lake/build/bin/surface", "--universes", "--prelude", path],
+            [".lake/build/bin/surface", "--prelude", path],
             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120,
         )
     if diagnostic:
@@ -50,17 +50,17 @@ def reject_example(source, name, message):
 
 
 def sample(prefix, head):
-    xs = "List{0}.Nil Bit"
+    xs = "List.Nil Bit"
     for bit in reversed(prefix.split()):
-        xs = f"List{{0}}.Cons Bit {bit} ({xs})"
-    return f"Pair{{0}}{{0}}.Mk (List{{0}} Bit) Bit ({xs}) {head}"
+        xs = f"List.Cons Bit {bit} ({xs})"
+    return f"Mk (List Bit) Bit ({xs}) {head}"
 
 
 mixed = "Pair{0}{1}.Mk Bit Type On Nat"
 one = sample("On", "Off")
 four = sample("On Off On Off", "On")
 # Compare the paused run, a fresh four-element pull and the alternate seed.
-start = ["On", "Succ (Succ Zero)", "Pair{0}{0}.Mk Bit Nat Off (Succ Zero)", mixed, one]
+start = ["On", "Succ (Succ Zero)", "Mk Bit Nat Off (Succ Zero)", mixed, one]
 stale = sample("On", "On")
 check(STREAMS, start + [one, four, four, four], proof="streamMapHead")
 check(change(STREAMS, "streamPull {0} Bit n rest", "streamPull {0} Bit n alternating"),
@@ -85,7 +85,7 @@ check(CONSOLE, [
 ], proof="select")
 program = CONSOLE.split("#run", 1)[0]
 check(change(program, "Console.roll i h o) m", "Console.roll i h o) On"),
-      diagnostic="conflicting evidence")
+      diagnostic="Console.ask i (Console.roll i h o) On and h m reduce to different forms")
 check(change(program, "b (acknowledge T (Last T a) b)", "a (acknowledge T (Last T b) a)")
       + "#run send Ok (send Ok finish) afterAB\n", ["Sent Off (Sent On (Stopped Success))"])
 

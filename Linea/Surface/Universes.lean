@@ -46,7 +46,7 @@ private def validateBlocks {p : Nat} (blocks : List (Block p)) (d : Decl)
   let levels := comparisons blocks
   let uncertain := levels.filter fun u =>
     levels.any fun v => !u.equal v && !apart [] u v
-  if uncertain.length > splitLimit then throw (.exhausted d.name.site)
+  if uncertain.length > splitLimit then throw (.levelLimit d.name.site)
   let plan ← layouts blocks fuel (classes levels)
   if h : plan.check fuel [] = true then
     return ⟨d.name.text,p,plan,Plan.certify h⟩
@@ -66,25 +66,68 @@ def validate (ds : List Decl) (d : Decl) (fuel splitLimit : Nat) : Except Error 
     return ← validateBlocks blocks d fuel splitLimit
   validateBlocks (← expand ds (roots ds d)) d fuel splitLimit
 
-def load (input : ByteArray) (fuel := 128) (prior : List Decl := [])
-    (splitLimit := 7) : Except Error CheckedFile := do
-  let ds ← declarations input prior
+/-- Validate unused schemes too. An immutable prefix retains its certificates. -/
+private def certify (ds : List Decl) (start fuel splitLimit : Nat) :
+    Except Error (List Uniform) := do
   let mut schemes := []
-  let mut seeds : List (Request 0) := []
-  for d in ds do
-    if d.vars.isEmpty then seeds := ⟨d.id,[]⟩ :: seeds
-    -- Even an unused monomorphic receiver must accept arbitrary seed levels.
+  for d in ds.drop start do
     if d.codata || !d.vars.isEmpty then
       schemes := (← validate ds d fuel splitLimit) :: schemes
-  let blocks ← expand ds seeds.reverse
+  return schemes.reverse
+
+private def concrete (ds : List Decl) (fuel : Nat) (start := 0)
+    (prior : Option Source := none) : Except Error Source := do
+  let seeds := ds.filterMap fun d =>
+    if d.prelude || d.vars.isEmpty then some (d.zeroRequest (p := 0)) else none
+  let blocks ← expand ds seeds
   let a := allocate blocks {}
+  -- Reuse the admitted table only after resolving the complete namespace.
+  -- Even an unused family can reserve a name or disambiguate a constructor.
+  if let some base := prior then
+    if a.levels.all (·.base == 0) &&
+        a.blocks.all (fun b => if b.decl.id < start then b.key.levels.all (·.base == 0)
+          else b.decl.kind != .family) then
+      let client ← a.program start
+      let s ← base.checkBlock client.defs client.runs
+      return {s with definitions := s.definitions.drop base.definitions.length}
   let prog ← a.program
   let env ← prog.environment a fuel
   if h : env.library.admit = true then
     let families := prog.data.map fun d => d.decl.name.text
     let base : Source := ⟨prog.size,env,h,families,[],[]⟩
-    return ⟨schemes.reverse,← base.checkBlock prog.defs prog.runs⟩
-  throw (failure .declaration ((ds.head?.map fun d => d.name.site).getD default)
-    "Core rejected the concrete declaration table")
+    let src ← base.checkBlock prog.defs prog.runs
+    if start == 0 then return src
+    -- Count all imported instances before returning the client definitions.
+    let n := a.blocks.countP fun b =>
+      b.decl.id < start && b.decl.kind == .equation && b.decl.name.binding.isSome
+    return {src with definitions := src.definitions.drop n}
+  admissionError (prog.data.map (·.decl)) env
+
+def checkDecls (ds : List Decl) (fuel := 128) (splitLimit := 7) : Except Error CheckedFile := do
+  return ⟨← certify ds 0 fuel splitLimit, ← concrete ds fuel⟩
+
+def load (input : ByteArray) (fuel := 128) (prior : List Decl := [])
+    (splitLimit := 7) : Except Error CheckedFile := do
+  checkDecls (← declarations input prior) fuel splitLimit
+
+structure Prefix where
+  private mk ::
+  decls : List Decl
+  file : CheckedFile
+
+def checkedPrefix (ds : List Decl) : Except Error Prefix := do
+  return ⟨ds,← checkDecls ds⟩
+
+def Prefix.extend (prior : Prefix) (client : List Decl) (fuel := 128)
+    (splitLimit := 7) : Except Error CheckedFile := do
+  let ds := prior.decls ++ client
+  let start := prior.decls.length
+  return ⟨← certify ds start fuel splitLimit, ← concrete ds fuel⟩
+
+def Prefix.client (prior : Prefix) (input : ByteArray) : Except Error CheckedFile := do
+  let ds ← declarations input prior.decls
+  let start := prior.decls.length
+  let base := if prior.decls.all (·.prelude) then some prior.file.source else none
+  return ⟨← certify ds start 128 7, ← concrete ds 128 start base⟩
 
 end Linea.Surface.Universes

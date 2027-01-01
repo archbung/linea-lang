@@ -62,7 +62,7 @@ private def handlers (bind : ∀ {j}, Grade → T j → T (j+1) → T j)
 private def schema : T 4 :=
   c.handlers Term.pi (.var 3) (rel (.var 4) (.var 7) (.var 6) (.var 5))
 
-private def args (a i x y : T n) : Subst (51+4) (51+n) :=
+private def args (a i x y : T n) : Subst (width+4) (width+n) :=
   Template.extend (Template.extend (Template.extend (Template.extend initial a) i) x) y
 
 /-- The permutation type for two vectors of length i with element type a. -/
@@ -75,15 +75,15 @@ def perm (a i x y : T n) : T n := c.permutation (c.row a) i x y
 private def useProof (p : T n) : T n :=
   .app .many (.app .many (.app .many (.app .many (p ·₀ .var 4) (.var 3)) (.var 2)) (.var 1)) (.var 0)
 
-private def element : Locals 51 1 := .push .empty (.univ 0)
-private def permIndex : Locals 51 2 := .push element nat
-private def pairVec : Locals 51 4 :=
+private def element : Locals width 1 := .push .empty (.univ 0)
+private def permIndex : Locals width 2 := .push element nat
+private def pairVec : Locals width 4 :=
   .push (.push permIndex (vector (.var 1) (.var 0))) (vector (.var 2) (.var 1))
-private def keepCtx : Locals 51 5 :=
+private def keepCtx : Locals width 5 :=
   .push (.push (.push permIndex (.var 1)) (vector (.var 2) (.var 1))) (vector (.var 3) (.var 2))
-private def swapCtx : Locals 51 5 :=
+private def swapCtx : Locals width 5 :=
   .push (.push (.push permIndex (.var 1)) (.var 2)) (vector (.var 3) (.var 2))
-private def transCtx : Locals 51 5 := .push pairVec (vector (.var 3) (.var 2))
+private def transCtx : Locals width 5 := .push pairVec (vector (.var 3) (.var 2))
 
 private def nilProof : T 1 := c.handlers Term.lam (.var 0) (.var 3)
 private def nilType : T 1 :=
@@ -121,16 +121,16 @@ private def transType : T 5 :=
 
 /-- Check just the indexed relation and its four polymorphic introductions.
 The checks are independent of the number of elements and the permutation. -/
-def permLaws (ds : Library 51) : Bool :=
+def permLaws (ds : Library width) : Bool :=
   c.basic ds && Template.check ds pairVec c.schema (.univ 1) &&
   Template.check ds element c.nilProof c.nilType &&
   Template.check ds keepCtx c.keepProof c.keepType &&
   Template.check ds swapCtx c.swapProof c.swapType &&
   Template.check ds transCtx c.transProof c.transType
 
-variable {c} {ds : Library 51} {l : Locals 51 n} {a i x y z p : T n}
+variable {c} {ds : Library width} {l : Locals width n} {a i x y z p : T n}
 
-private structure Rules (c : Code) (ds : Library 51) : Prop where
+private structure Rules (c : Code) (ds : Library width) : Prop where
   basic : c.basic ds = true
   level : Typing ds pairVec c.schema (.univ 1)
   nil : Judgment ds element c.nilProof c.nilType empty
@@ -143,7 +143,7 @@ private theorem checkedRules (ok : c.permLaws ds = true) : Rules c ds := by
   obtain ⟨⟨⟨⟨⟨b,e⟩,h⟩,k⟩,s⟩,t⟩ := ok
   exact ⟨b, (Template.sound e).2.2.1, Template.sound h, Template.sound k, Template.sound s, Template.sound t⟩
 
-private theorem permSubst {s : Subst (51+n) (51+m)} (fix : Fixed s)
+private theorem permSubst {s : Subst (width+n) (width+m)} (fix : Fixed s)
     (c : Code) (a i x y : T n) :
     (c.permutation a i x y).subst s =
       c.permutation (a.subst s) (i.subst s) (x.subst s) (y.subst s) := by
@@ -153,7 +153,7 @@ private theorem permSubst {s : Subst (51+n) (51+m)} (fix : Fixed s)
   funext j
   match j with
   | 0 | 1 | 2 | 3 => rfl
-  | ⟨k+4,h⟩ => exact fix (⟨k,by omega⟩ : Fin 51).rev
+  | ⟨k+4,h⟩ => exact fix (⟨k,by omega⟩ : Fin width).rev
 
 private theorem baseInst (v : Valid ds l)
     (ha : Typing ds l a (.univ 0)) (hi : Typing ds l i nat) :
@@ -178,7 +178,7 @@ theorem permutationLevel (ok : c.permLaws ds = true) (v : Valid ds l)
 
 -- Apply a linear premise after specializing the data slots.
 private theorem supply {f : T n} {A : T m} {B : T (m+1)}
-    {s : Subst (51+m) (51+n)}
+    {s : Subst (width+m) (width+n)}
     (h : Judgment ds l f ((Term.pi .one A B).subst s) empty)
     (hp : Judgment ds l p (A.subst s) empty) :
     Judgment ds l (f ·₁ p) (B.subst (Template.extend s p)) empty := by
@@ -187,7 +187,7 @@ private theorem supply {f : T n} {A : T m} {B : T (m+1)}
   rw [Term.instantiate_lift, ← Slot.cons_eq] at t
   exact ⟨h.1,h.2.1,t,h.2.2.2.app (q := .one) (fun _ => hp.2.2.2)⟩
 
-private def Witness (c : Code) (ds : Library 51) (l : Locals 51 n) (a i x y : T n) :=
+private def Witness (c : Code) (ds : Library width) (l : Locals width n) (a i x y : T n) :=
   ∃ p, Judgment ds l p (c.permutation a i x y) empty
 
 private theorem Rules.start (h : Rules c ds) (v : Valid ds l) (ha : Typing ds l a (.univ 0)) :

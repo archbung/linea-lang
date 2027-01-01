@@ -24,7 +24,7 @@ def check(source, values=(), *, proofs=(), diagnostic=None):
         path = Path(folder) / "test.linea"
         path.write_text(source)
         result = subprocess.run(
-            [".lake/build/bin/surface", "--universes", "--prelude", path],
+            [".lake/build/bin/surface", "--prelude", path],
             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120,
         )
     if diagnostic:
@@ -41,11 +41,11 @@ def check(source, values=(), *, proofs=(), diagnostic=None):
 
 
 def pair(state):
-    return f"Pair{{0}}{{0}}.Mk Bit Bit Off {state}"
+    return f"Mk Bit Bit Off {state}"
 
 
 def trace(old, new, state):
-    ty = "(Pair{0}{0} Bit Bit)"
+    ty = "(Pair Bit Bit)"
     return f"Emit {ty} {old} (Emit {ty} {new} (Return {ty} ({pair(state)})))"
 
 
@@ -79,4 +79,4 @@ check(liar, diagnostic="loggerLaw b = Id.Refl")
 lost = change(CLIENT, "(k Star On) b", "(k Star Off) b")
 check(lost[:lost.index("putLaw :")] + RUN,
       [trace("Off", "Off", "Off"), trace("On", "Off", "Off"), pair("Off")])
-check(lost, diagnostic="conflicting evidence")
+check(lost, diagnostic="Refl cannot establish this equality by computation")

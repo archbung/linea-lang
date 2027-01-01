@@ -12,15 +12,15 @@ local infixl:70 " ·₀ " => Term.app Grade.zero
 local infixl:70 " ·₁ " => Term.app Grade.one
 
 structure Code where
-  zeroKey : Fin 51
-  succKey : Fin 51
-  nilKey : Fin 51
-  consKey : Fin 51
-  sigma : Fin 51
-  pack : Fin 51
-  bit : Fin 51
-  off : Fin 51
-  onKey : Fin 51
+  zeroKey : Fin width
+  succKey : Fin width
+  nilKey : Fin width
+  consKey : Fin width
+  sigma : Fin width
+  pack : Fin width
+  bit : Fin width
+  off : Fin width
+  onKey : Fin width
   insert : T 0
   cmp : T 0
   sort : T 0
@@ -29,7 +29,7 @@ structure Code where
 
 def closed (s : Linea.Surface.Source) (name : String) : Option (T 0) := do
   let e ← s.definitions.lookup name
-  if h : s.size = 51 then return (h ▸ e.term : Term 51)
+  if h : s.size = width then return (h ▸ e.term : Term width)
   else none
 
 def code (s : Linea.Surface.Source) : Option Code := do
@@ -43,13 +43,13 @@ variable {n : Nat} (c : Code)
 
 def lift (t : T 0) : T n := t.rename fun i => Slot.decl i.rev
 
-theorem lift_fixed {m : Nat} (t : T 0) {s : Subst (51+m) (51+n)} (h : Fixed s) :
+theorem lift_fixed {m : Nat} (t : T 0) {s : Subst (width+m) (width+n)} (h : Fixed s) :
     (lift t).subst s = lift t := by
   unfold lift
   rw [Term.subst_rename, Term.rename_eq_subst]
   exact congrArg (fun z => t.subst z) (funext fun i => h i.rev)
 
-def key (i : Fin 51) : T n := .var (Slot.decl i)
+def key (i : Fin width) : T n := .var (Slot.decl i)
 def zero : T n := key c.zeroKey
 def succ (k : T n) := key c.succKey ·₁ k
 def family (a : T n) : T n := .lam .zero (key c.bit) a.weaken
@@ -78,21 +78,21 @@ def equations (a k x y t : T n) : List (T n × T n) :=
         if b && !d then c.cons a (c.succ k) v (c.ins a k t u)
         else c.cons a (c.succ k) u (c.ins a k t v))
 
-private def searchTest (ds : Library 51) (x y : T n) : Bool :=
+private def searchTest (ds : Library width) (x y : T n) : Bool :=
   if ok : ds.load then
     match search ds x 128, search ds y 128 with
     | some l, some r => @decide (Mixed.Conv ds.program x y) (Checker.compare ok l r)
     | _, _ => false
   else false
 
-def test (ds : Library 51) (x y : T n) : Bool :=
+def test (ds : Library width) (x y : T n) : Bool :=
   Sweeps.test ds 8 x y || searchTest ds x y
 
-def laws (ds : Library 51) :=
+def laws (ds : Library width) :=
   (c.equations (n := 5) (.var 0) (.var 1) (.var 2) (.var 3) (.var 4)).all
     fun p => test ds p.1 p.2
 
-variable {ds : Library 51} {c : Code}
+variable {ds : Library width} {c : Code}
 
 theorem sound {x y : T n} (h : test ds x y = true) : Mixed.Conv ds.program x y := by
   rcases Bool.or_eq_true_iff.mp h with h | h
@@ -114,10 +114,10 @@ private def images (a k x y t : T n) : Fin 5 → T n :=
 -- bound or normalization premise is needed on the supplied terms.
 private theorem allLaws (ok : c.laws ds = true) (a k x y t : T n) :
     ∀ p ∈ c.equations a k x y t, Mixed.Conv ds.program p.1 p.2 := by
-  let s := Subst.ofLocals (Nat.le_refl 51) (images a k x y t)
+  let s := Subst.ofLocals (Nat.le_refl width) (images a k x y t)
   let f := fun p : T 5 × T 5 => (p.1.subst s, p.2.subst s)
   have fixed : Fixed s := Subst.preserves_ofLocals _ _
-  have decl (i : Fin 51) : s (Slot.decl i) = .var (Slot.decl i) := fixed i
+  have decl (i : Fin width) : s (Slot.decl i) = .var (Slot.decl i) := fixed i
   have e : c.equations a k x y t =
       (c.equations (.var 0) (.var 1) (.var 2) (.var 3) (.var 4)).map f := by
     simp only [equations, List.flatMap_cons, List.flatMap_nil, List.map_cons, List.map_nil,
@@ -206,12 +206,12 @@ use variables for the payloads so the target cannot step. -/
 
 open Dispatch
 
-private structure Inert (ds : Library 51) (t : T n) : Prop where
+private structure Inert (ds : Library width) (t : T n) : Prop where
   normal : Mixed.Marked.Normal ds.program t
   head : ∀ xs, ∃ ys i, view t xs = some (i,ys) ∧ Mixed.lookup ds.program i = none
   rigid : ∀ q a b, t ≠ .lam q a b
 
-private theorem inertKey {i : Fin 51} (h : Mixed.lookup ds.program i = none) :
+private theorem inertKey {i : Fin width} (h : Mixed.lookup ds.program i = none) :
     Inert ds (key (n := n) i) where
   normal := by intro _ e; cases e with | root k => contradiction
   head xs := ⟨xs, i, by simp only [key, view, spine, Slot.split_decl], h⟩
@@ -226,7 +226,7 @@ private theorem Inert.app {t u : T n} (h : Inert ds t)
     | root r =>
       obtain ⟨vs,i,v,f⟩ := h.head []
       rw [Mixed.step,v] at r
-      cases w : view (d := 51) u [] with
+      cases w : view (d := width) u [] with
       | none => rw [w] at r; contradiction
       | some z => cases z; simp [w,f] at r
     | appL r => exact h.normal r
@@ -235,16 +235,16 @@ private theorem Inert.app {t u : T n} (h : Inert ds t)
   head xs := h.head ((q,u)::xs)
   rigid := by intro _ _ _ e; cases e
 
-def inert (ds : Library 51) : Bool :=
+def inert (ds : Library width) : Bool :=
   [c.zeroKey,c.succKey,c.nilKey,c.consKey,c.sigma,c.pack,c.bit,c.off,c.onKey].all
     fun i => (Mixed.lookup ds.program i).isNone
 
-private theorem normalVar (i : Fin (51+n)) : Mixed.Marked.Normal ds.program (.var i) := by
+private theorem normalVar (i : Fin (width+n)) : Mixed.Marked.Normal ds.program (.var i) := by
   intro _ e
   cases e with | root k => contradiction
 
 private theorem normalOutput (h : c.inert ds = true)
-    (i : Fin (51+n)) (p : Nat → Fin (51+n)) (xs : Rows) :
+    (i : Fin (width+n)) (p : Nat → Fin (width+n)) (xs : Rows) :
     Mixed.Marked.Normal ds.program (c.encode (.var i) (fun j => .var (p j)) xs) := by
   simp only [inert, List.all_cons, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
   obtain ⟨z,s,e,k,r,u,b,f,t,_⟩ := h
@@ -273,10 +273,10 @@ private theorem normalOutput (h : c.inert ds = true)
 there gives a directed reduction. Substitution then allows arbitrary
 payloads, even when their own reductions would not terminate. -/
 theorem reduces (ok : c.laws ds = true) (loaded : ds.load = true)
-    (h : c.inert ds = true) (i : Fin (51+n)) (p : Nat → Fin (51+n)) (xs : Rows)
+    (h : c.inert ds = true) (i : Fin (width+n)) (p : Nat → Fin (width+n)) (xs : Rows)
     {t : T n} (matchesCall : Mixed.Conv ds.program t (c.run (.var i) (c.num xs.length)
       (c.encode (.var i) (fun j => .var (p j)) xs)))
-    {s : Subst (51+n) (51+m)} (fixed : Fixed s) :
+    {s : Subst (width+n) (width+m)} (fixed : Fixed s) :
     let v := c.encode (.var i) (fun j => .var (p j))
     Mixed.Steps ds.program (t.subst s)
       ((v (ordered xs)).subst s) := by

@@ -1,5 +1,5 @@
 import Linea.Explicit
-import Linea.Surface.Universes
+import Linea.Surface
 
 /-! Compare handwritten Core requests and printed requests to elaboration
 in the same admitted library, before reducing either side. -/

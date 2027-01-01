@@ -6,9 +6,9 @@ recompute the preceding passes at each variable occurrence. The replay
 checks every step, the lengths, and equality of the two endpoints. -/
 namespace Tests.Sorting.Sweeps
 open Linea.Core Tests.Prelude
-variable {n : Nat} {ds : Library 51}
+variable {n : Nat} {ds : Library width}
 
-def follow (ds : Library 51) : Nat → T n → List (T n) → Option (T n)
+def follow (ds : Library width) : Nat → T n → List (T n) → Option (T n)
   | 0, t, [] => some t
   | k+1, t, u::us => if sweep ds 64 t = u then follow ds k u us else none
   | _, _, _ => none
@@ -28,7 +28,7 @@ theorem follow_eq {k : Nat} {t u : T n} {xs : List (T n)}
         exact ih h
       · contradiction
 
-def replay (ds : Library 51) : List (T n × T n) → List (List (T n)) → Bool
+def replay (ds : Library width) : List (T n × T n) → List (List (T n)) → Bool
   | [], [] => true
   | (x,y)::ps, l::r::ts =>
     match follow ds 8 x l, follow ds 8 y r with
@@ -59,8 +59,8 @@ private def listExpr (a : Expr) (xs : List Expr) : Expr :=
     (mkApp (mkConst ``List.nil [.zero]) a)
 
 open Lean in
-def traces (name : Name) (ds : Library 51) (ps : List (T n × T n)) : Declaration :=
-  let term := mkApp (mkConst ``Linea.Core.Term) (toExpr (51+n))
+def traces (name : Name) (ds : Library width) (ps : List (T n × T n)) : Declaration :=
+  let term := mkApp (mkConst ``Linea.Core.Term) (toExpr (width+n))
   let list := (mkConst ``List [.zero])
   let emit := fun x : T n => Id.run do
     let mut t := x

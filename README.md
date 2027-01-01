@@ -32,6 +32,7 @@ lake exe surface --prelude examples/fold-nat.linea
 
 - [Get started](docs/getting-started.md) with a first file, a usage error and a calculation.
 - [Learn the language](docs/language-basics.md) through functions, data and proofs.
+- [Use one definition at different universe levels](docs/universes.md) for values and types.
 - [Declare codata](docs/codata.md) and observe an alternating stream or a one-use console.
 - [Pull a prefix and resume](docs/coinduction.md) with a reusable stream or a consuming source.
 - [Use the standard library](docs/standard-library.md) to mirror a tree with a proof or sort records without losing ties.
@@ -41,7 +42,7 @@ lake exe surface --prelude examples/fold-nat.linea
 - [Explore key results](docs/results.md) and [their implementation](docs/README.md#implementation-and-proofs).
 - [Contribute](CONTRIBUTING.md) by reproducing a bug, adding a test or checking a proof.
 
-The surface checker handles one ordered file with an optional prelude.
+Check one ordered file with an optional prelude, or link [static modules](docs/modules.md).
 Use [`#run`](docs/surface.md#run-a-closed-expression) to evaluate a closed
 expression in the same file, or evaluate [explicit Core](docs/explicit-core.md).
 The syntax and interfaces can change during research.

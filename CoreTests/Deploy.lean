@@ -14,8 +14,7 @@ private def stuck : Image 3 := ⟨[], .bits 0 1, .var 2⟩
 -- Alter the constant after elaboration. Even a change outside the used
 -- part of the table must fail before the first call.
 #guard Id.run do
-  let .ok lib := Linea.Library.preludeFile | return false
-  let .ok s := Build.fromFile lib ["surface","input","answer"] "answer : Nat\nanswer = Zero\n".toUTF8
+  let .ok ⟨_,s⟩ := Build.fromFile ["surface","input","answer"] "answer : Nat\nanswer = Zero\n".toUTF8
     | return false
   let v := s.image
   let .nat z succ := v.entry | return false

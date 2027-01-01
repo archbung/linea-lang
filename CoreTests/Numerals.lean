@@ -14,7 +14,7 @@ theorem exactCompact (t : Term 38) :
     (∃ k, compact.run mixed t = some k) ↔ Judgment mixed .empty t (g 9) Budget.empty :=
   compact.succeeds ⟨_,.tail _ (.tail _ (.tail _ (.head _))),rfl⟩
 
-private def shape : NatShape 51 :=
+private def shape : NatShape Prelude.width :=
   ⟨⟨13,13⟩, ⟨14,14⟩, ⟨15,15⟩, (⟨16,16⟩,.one), [(⟨17,17⟩,.many)], 0⟩
 
 open Prelude

@@ -2,9 +2,9 @@
 
 [All guides](README.md)
 
-For declaration-level parameters, use [universe syntax](universes.md) in a single file.
-
-For a multi-file program over the prelude, see [static modules](modules.md).
+[Universe parameters](universes.md) work in single files and
+[static modules](modules.md). Omit the levels at a use to select zero
+for every parameter, as in `List Bit`.
 
 ## Write a function
 
@@ -48,11 +48,14 @@ example : (%0 A : Type) -> %1 A -> A
 example A x = apply A (\y -> y) (id A x)
 ```
 
-`Type` denotes universe zero. Application associates left and binds
+`Type` denotes universe zero. Write `Type 1` for the next universe.
+Application associates left and binds
 tighter than the right-associative arrow. Types and values use the same
 binders and applications. Parentheses in `(%0 A : Type)` keep the argument
-visible, so the caller supplies `A` in `id A x`. Braces mark a
-[hidden argument](#hidden-arguments).
+visible, so the caller supplies `A` in `id A x`. Braces can supply a
+[level](universes.md#read-the-syntax) or a [hidden argument](#hidden-arguments).
+In `List.Nil {1} {Type}` the first argument sets the level and the
+second supplies the element type.
 
 A grade belongs to a binder. `%0` erases an input, `%1` requires one
 live use and `%w` permits dropping or repeating it. Unmarked domains,
@@ -238,7 +241,9 @@ supply each original parameter explicitly, so give those parameters names
 when declaring constructors.
 
 Resolve `Vec.Nil` by its owner. A short constructor name must be unique
-among visible declarations. Local binders take precedence. The reserved
+among visible declarations. In a single file, qualify constructors of
+your own [polymorphic families](universes.md#read-the-syntax) and of
+higher-level prelude instances. Local binders take precedence. The reserved
 names `elim` and `elimW` select linear and unrestricted scrutiny under
 the family name. Only a family with exactly one fieldless constructor
 also has `F.elim0`. See the [tests](../CoreTests/Data.lean).
@@ -262,13 +267,19 @@ grades and supported results. Use a single file for these declarations.
 
 ## Checking a file
 
-Without `--prelude`, the CLI starts with an empty table. [`Surface.loadBytes`](../Linea/Surface.lean)
-admits the complete table and checks signed definitions in order. Earlier
-definitions expand to checked closed terms. Use `Source.checkBytes` for
-further signed clients or `Source.client` for a file with run commands.
-Imports, general pattern matching and recursive equations remain open.
-Use [`Surface.check` or `Surface.checkFile`](../Linea/Surface.lean)
-with a library and a source name table for declared constants. The
+Plain `surface FILE` starts with an empty table. Add `--prelude` to use
+the [standard library](standard-library.md). Both forms check
+[polymorphic declarations](universes.md#know-the-checking-boundary),
+admit the complete concrete table and check signed definitions in order.
+Earlier definitions expand to checked closed terms. Use
+[`--modules`](modules.md) for imports. General pattern matching and
+recursive equations remain open.
+
+From Lean, [`Surface.loadBytes`](../Linea/Surface.lean) checks a file
+from scratch. [`Library.checkBytes`](../Linea/Library.lean) includes the
+prelude. Use [`Surface.check` or `Surface.checkFile`](../Linea/Surface/Elaboration.lean)
+for an expression or signed equations against an existing environment
+with fixed declaration slots. The
 [tests](../CoreTests/Surface.lean) supply Nat and check the exact elaboration
 of `(\x -> x) Zero`. Fuel bounds each normalization search. Exit status
 0 means checked and 1 means the program was rejected. Status 2 covers
@@ -345,7 +356,9 @@ separate inconclusive result for a length that exceeds the search budget.
 
 The Lean parser reports a `Diagnostic` with category, site, message and
 optional related site. Surface checking returns `Error.invalid` with that
-detail or `Error.exhausted` with a location. Syntax, scope and declaration
+detail. Inconclusive results include a location and distinguish normalization
+fuel (`Error.exhausted`) from the [universe checking limits](universes.md)
+(`Error.levelLimit`). Syntax, scope and declaration
 failures can occur before Core checking. After a negative Core decision,
 [the explanation pass](../Linea/Surface/Explain.lean) uses the same inference
 rules and usage scanner to localize type and usage failures. It respects

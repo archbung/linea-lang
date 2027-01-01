@@ -39,7 +39,7 @@ or write `%w` to require a reusable box.
 
 ## Build an alternating stream
 
-Run `lake exe surface --universes examples/codata/bits.linea`. This
+Run `lake exe surface examples/codata/bits.linea`. This
 excerpt from [bits.linea](../examples/codata/bits.linea) uses the same
 `Bit` declaration.
 
@@ -72,6 +72,11 @@ Read the arguments of `Stream.intro` from left to right.
 | `(\b -> b) flip` | One transition per observation, in declaration order |
 | `On` | Initial state |
 
+Here both levels default to zero. Omitting the braced zeros in
+the type and definition of `bits` and in both `#run` expressions
+gives the same answers. Keep the level parameter in the declaration of
+`Stream` so it can also hold elements of higher types.
+
 Each transition must be reusable, so it cannot capture a linear
 variable. It receives a state to use once on each call. The first
 transition returns an element. The second returns a new state, which
@@ -88,7 +93,7 @@ together in one answer, it adds their costs.
 
 ## Reply to a request
 
-Run `lake exe surface --universes examples/codata/console.linea`.
+Run `lake exe surface examples/codata/console.linea`.
 In this excerpt from [console.linea](../examples/codata/console.linea),
 the producer can finish with a bit or ask the client for one.
 
@@ -157,10 +162,9 @@ The result determines where Linea must turn states into receivers.
   field or another layer around it falls outside the supported forms.
 
 The index type, request domains and answers must fit in the receiver's
-universe. The state has its own level. For a declaration with level
-parameters, write all those levels and then the state level on `intro`.
-Without level parameters the state level defaults to zero. In
-`--universes` mode, `Console.intro {1}` takes a state type `S` in
+universe. The state has its own level. On `intro`, omit all levels for
+zero or supply the declaration levels followed by the state level.
+For example, `Console.intro {1}` takes a state type `S` in
 `Type 1`, a transition returning `Step {1} S` and a seed of type `S`.
 The client still observes `Step {0} Console`.
 

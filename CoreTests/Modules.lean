@@ -191,9 +191,9 @@ private def findLinear : {n : Nat} → (root : Cost n) →
   | _,_ => none
 
 private def liveRequest : Bool := Id.run do
-  let .ok (s,_) := link (inputs (root "identity : %1 Bit -> Bit
-  identity x = x
-  #run identity On")) | return false
+  let .ok (s,_) := link (inputs (root "identityBit : %1 Bit -> Bit
+  identityBit x = x
+  #run identityBit On")) | return false
   let [c] := s.runs | return false
   let some p := findLinear (Usage.scan s.env.library.signature (n := 0) c.term).out
     | return false

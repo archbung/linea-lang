@@ -1,10 +1,11 @@
 import Linea.Core.DeclarationEquality
-import Linea.Library
+import CoreTests.Prelude
 import Linea.Core
 import Linea.Core.Mixed.LibraryFacts
 import Linea.Core.Mixed.RealDataSound
 
 namespace SemanticTests
+open Tests.Prelude (width)
 open Linea.Core.Semantics
 open Linea.Core.Mixed.Marked (Declared)
 
@@ -662,62 +663,72 @@ namespace Prelude
 /- A literal table permits kernel reduction without evaluating the frontend
 in the kernel. The regression below compares every field, including names,
 indices, recursive markers, and alternative scrutiny modes. -/
-abbrev T := Term 51
-abbrev key (i : Fin 51) : Key 51 := ⟨i.val,i⟩
-abbrev g (i : Fin 51) : T := head (n := 0) i
-abbrev globalAt {n} (i : Fin 51) : Term (51+n) := head i
+abbrev T := Term width
+abbrev key (i : Fin width) : Key width := ⟨i.val,i⟩
+abbrev g (i : Fin width) : T := head (n := 0) i
+abbrev globalAt {n} (i : Fin width) : Term (width+n) := head i
 
-def emptyF : Family 51 :=
+def emptyF : Family width :=
   ⟨key 0,0,.nil,none,0,[],key 1,.one,[(key 2,.many)]⟩
-def unitF : Family 51 :=
+def unitF : Family width :=
   ⟨key 3,0,.nil,none,0,[⟨key 4,.result .none⟩],key 5,.one,[(key 6,.many),(key 7,.zero)]⟩
-def bitF : Family 51 :=
+def bitF : Family width :=
   ⟨key 8,0,.nil,none,0,[⟨key 9,.result .none⟩,⟨key 10,.result .none⟩],
     key 11,.one,[(key 12,.many)]⟩
-def natF : Family 51 :=
+def natF : Family width :=
   ⟨key 13,0,.nil,none,0,[⟨key 14,.result .none⟩,
     ⟨key 15,.child .one .none (.result .none)⟩],key 16,.one,[(key 17,.many)]⟩
-abbrev small : Parameters 51 1 := .snoc .nil (.univ 0)
-def sigmaF : Family 51 :=
+abbrev small : Parameters width 1 := .snoc .nil (.univ 0)
+def sigmaF : Family width :=
   ⟨key 18,2,.snoc small (.pi .zero (.var 0) (.univ 0)),none,0,
     [⟨key 19,.field .one (.var 1) (.field .one (.app .zero (.var 1) (.var 0)) (.result .none))⟩],
     key 20,.one,[(key 21,.many)]⟩
-def idF : Family 51 :=
+def idF : Family width :=
   ⟨key 22,2,.snoc small (.var 0),some (.var 1),0,
     [⟨key 23,.result (.atTerm (.var 0))⟩],key 24,.one,[(key 25,.many),(key 26,.zero)]⟩
-def urF : Family 51 :=
+def urF : Family width :=
   ⟨key 27,1,small,none,0,[⟨key 28,.field .many (.var 0) (.result .none)⟩],
     key 29,.one,[(key 30,.many)]⟩
-def listF : Family 51 :=
+def listF : Family width :=
   ⟨key 31,1,small,none,0,[⟨key 32,.result .none⟩,
     ⟨key 33,.field .one (.var 0) (.child .one .none (.result .none))⟩],
     key 34,.one,[(key 35,.many)]⟩
-def vecF : Family 51 :=
+def vecF : Family width :=
   ⟨key 36,1,small,some (globalAt 13),0,[⟨key 37,.result (.atTerm (globalAt 14))⟩,
     ⟨key 38,.field .zero (globalAt 13) (.field .one (.var 1)
       (.child .one (.atTerm (.var 1)) (.result (.atTerm (.app .one (globalAt 15) (.var 2))))))⟩],
     key 39,.one,[(key 40,.many)]⟩
-def finF : Family 51 :=
+def finF : Family width :=
   ⟨key 41,0,.nil,some (g 13),0,[
     ⟨key 42,.field .zero (g 13) (.result (.atTerm (.app .one (globalAt 15) (.var 0))))⟩,
     ⟨key 43,.field .zero (g 13) (.child .one (.atTerm (.var 0))
       (.result (.atTerm (.app .one (globalAt 15) (.var 1)))))⟩],
     key 44,.one,[(key 45,.many)]⟩
-def treeF : Family 51 :=
+def treeF : Family width :=
   ⟨key 46,1,small,some (globalAt 13),0,[
     ⟨key 47,.field .zero (globalAt 13) (.field .one (.var 1) (.result (.atTerm (.var 1))))⟩,
     ⟨key 48,.field .zero (globalAt 13) (.child .one (.atTerm (.var 0))
       (.child .one (.atTerm (.var 1)) (.result (.atTerm (.app .one (globalAt 15) (.var 2))))))⟩],
     key 49,.one,[(key 50,.many)]⟩
 
-def table : Library 51 :=
-  Library.ofFamilies [emptyF,unitF,bitF,natF,sigmaF,idF,urF,listF,vecF,finF,treeF]
+def pairF : Family width :=
+  ⟨key 51,2,.snoc small (.univ 0),none,0,
+    [⟨key 52,.field .one (.var 1) (.field .one (.var 1) (.result .none))⟩],
+    key 53,.one,[(key 54,.many)]⟩
+
+-- Origins count declarations, including intervening definitions. Each
+-- polymorphic block records all of its zero-level arguments.
+def table : Library width :=
+  [.data ⟨⟨0,[]⟩,emptyF⟩, .data ⟨⟨1,[]⟩,unitF⟩, .data ⟨⟨2,[]⟩,bitF⟩,
+   .data ⟨⟨4,[]⟩,natF⟩, .data ⟨⟨5,[0,0]⟩,sigmaF⟩, .data ⟨⟨6,[0]⟩,idF⟩,
+   .data ⟨⟨7,[0]⟩,urF⟩, .data ⟨⟨8,[0]⟩,listF⟩, .data ⟨⟨10,[0]⟩,vecF⟩,
+   .data ⟨⟨13,[]⟩,finF⟩, .data ⟨⟨14,[0]⟩,treeF⟩, .data ⟨⟨15,[0,0]⟩,pairF⟩]
 
 section
 def matchesSource : Bool := Id.run do
   let .ok src := Linea.Library.preludeFile | return false
-  if h : src.size = 51 then
-    return decide ((h ▸ src.env.library : Library 51) = table)
+  if h : src.size = width then
+    return decide ((h ▸ src.env.library : Library width) = table)
   return false
 
 #guard matchesSource
@@ -747,7 +758,7 @@ theorem noBottom (sn : SN) (i : Nat) (q : Grade) :
   Bridge.noBottom loaded sn i q t
 
 theorem finMem : Declared table finF :=
-  ⟨⟨⟨finF.key.level.val,[]⟩,finF⟩, by simp [table,Library.ofFamilies], rfl⟩
+  ⟨⟨⟨13,[]⟩,finF⟩, by simp [table], rfl⟩
 
 theorem finSucc (c : finF.Ctor) (m : c ∈ finF.ctors) :
     Forces finF.key.level 15 (n := 0) (finF.constructorType c) := by
@@ -764,7 +775,7 @@ theorem noFinZero (sn : SN) : ¬ Typing t (fin (g 14)) := by
     (by decide) finSucc (sn (l := .empty) trivial h) h
 
 theorem idMem : Declared table idF :=
-  ⟨⟨⟨idF.key.level.val,[]⟩,idF⟩, by simp [table,Library.ofFamilies], rfl⟩
+  ⟨⟨⟨6,[0]⟩,idF⟩, by simp [table], rfl⟩
 
 abbrev identityType (A x y : T) : T := spine 22 [(.zero,A),(.zero,x),(.zero,y)]
 abbrev reflAt (A x : T) : T := spine 23 [(.zero,A),(.zero,x)]
@@ -800,7 +811,7 @@ def numeral : Nat → T
   | k+1 => .app .one (g 15) (numeral k)
 
 theorem natMem : Declared table natF :=
-  ⟨⟨⟨natF.key.level.val,[]⟩,natF⟩, by simp [table,Library.ofFamilies], rfl⟩
+  ⟨⟨⟨4,[]⟩,natF⟩, by simp [table], rfl⟩
 
 theorem numeralOfNormal {t : T} (ty : Typing t (g 13)) (nf : NF table t) :
     ∃ k, t = numeral k := by
@@ -858,7 +869,7 @@ theorem distinctTrees : ¬ Eqv table original mirrored := by
             cases b with
             | cons x =>
               have d : Eqv table (spine 9 []) (spine 10 []) := x
-              exact (by decide : (9 : Fin 51) ≠ 10) (d.apps_inj (Mixed.disjoint loaded) rfl rfl).1
+              exact (by decide : (9 : Fin width) ≠ 10) (d.apps_inj (Mixed.disjoint loaded) rfl rfl).1
 
 /-- Also rules out identification of computed results converting to these two values. -/
 theorem swappedTree (sn : SN) (l : Eqv table x original) (r : Eqv table y mirrored) :
@@ -878,14 +889,14 @@ theorem finiteTests : Typing (g 0) (.univ 0) ∧ Typing (fin (g 14)) (.univ 0) �
 Their typing, budgets and computation require no normalization premise. -/
 open Linea.Core.Checker
 
-def tree {n : Nat} (A k : Term (51+n)) : Term (51+n) :=
+def tree {n : Nat} (A k : Term (width+n)) : Term (width+n) :=
   .app .zero (.app .zero (globalAt 46) A) k
 
-def motive : Term (51+1) :=
+def motive : Term (width+1) :=
   .lam .zero (globalAt 13)
     (.lam .zero (tree (n := 2) (.var 1) (.var 0)) (tree (n := 3) (.var 2) (.var 1)))
 
-def branch (swap : Bool) : Term (51+1) :=
+def branch (swap : Bool) : Term (width+1) :=
   .lam .zero (globalAt 13)
    (.lam .zero (tree (n := 2) (.var 1) (.var 0))
    (.lam .one (tree (n := 3) (.var 2) (.var 1))
@@ -1085,14 +1096,14 @@ namespace Prelude
 open Observations.Prelude
 
 def env := Mixed.Real.vals table
-def value (i : Fin 51) := den (g i) env
+def value (i : Fin width) := den (g i) env
 
 theorem realized : Real table.types env := Mixed.Real.real admitted
 
 theorem empty : Declared table emptyF :=
-  ⟨⟨⟨emptyF.key.level.val,[]⟩,emptyF⟩, by simp [table,Library.ofFamilies], rfl⟩
+  ⟨⟨⟨0,[]⟩,emptyF⟩, by simp [table], rfl⟩
 theorem bit : Declared table bitF :=
-  ⟨⟨⟨bitF.key.level.val,[]⟩,bitF⟩, by simp [table,Library.ofFamilies], rfl⟩
+  ⟨⟨⟨2,[]⟩,bitF⟩, by simp [table], rfl⟩
 
 theorem emptyVoid {x} (h : H x (value 0)) : False := by
   obtain ⟨c,j,p,posn,_⟩ := (layer admitted empty .nil (atom .refl) x).mp h
@@ -1181,7 +1192,7 @@ theorem idEqual {A x y z : D}
   exact Eq.symm eq
 
 theorem tree : Declared table treeF :=
-  ⟨⟨⟨treeF.key.level.val,[]⟩,treeF⟩, by simp [table,Library.ofFamilies], rfl⟩
+  ⟨⟨⟨14,[0]⟩,treeF⟩, by simp [table], rfl⟩
 
 theorem tipInject {x y} (e : den (tip x) env = den (tip y) env) : den x env = den y env := by
   let t : treeF.Ctor := ⟨key 47,.field .zero (globalAt 13) (.field .one (.var 1)
@@ -1214,9 +1225,9 @@ theorem swapped {x y t} (l : Observations.Eqv table x original) (r : Observation
   exact offNeOn (forkInject e).1
 
 /-- The second local over b : Bit requires b to be On. -/
-def proofType : Term (51+1) :=
+def proofType : Term (width+1) :=
   .app .zero (.app .zero (.app .zero (globalAt 22) (globalAt 8)) (.var 0)) (globalAt 10)
-def locals : Locals 51 2 := .push (.push .empty (g 8)) proofType
+def locals : Locals width 2 := .push (.push .empty (g 8)) proofType
 def valuation := push (push env (value 10)) (den (reflAt (g 8) (g 10)) env)
 
 theorem openTest :
@@ -1225,7 +1236,7 @@ theorem openTest :
     Real (locals.context table.signature) valuation ∧
     ∀ t a, Checker.Typing table locals t a → H (den t valuation) (den a valuation) := by
   have valid : Checker.Valid table locals := by
-    have one : Locals.Valid table.signature (Literal.literal 51) (.push .empty (g 8)) :=
+    have one : Locals.Valid table.signature (Literal.literal width) (.push .empty (g 8)) :=
       ⟨trivial,0,Library.check_term loaded rfl _⟩
     exact Mixed.ofLiteral (l := locals) ⟨one,0,Mixed.atLocals loaded one rfl⟩
   have pin : Mixed.Graph.Pinned table (n := 2) (Mixed.Real.codes table) valuation :=
@@ -1279,11 +1290,13 @@ theorem samples :
     sample (Observations.spine 38 [(.zero,g 8),(.zero,g 14),(.one,g 10),
       (.one,.app .zero (g 37) (g 8))]) (Observations.spine 36 [(.zero,g 8),(.zero,numeral 1)]) ∧
     sample (.app .zero (g 42) (g 14)) (fin (numeral 1)) ∧
-    sample original treeBit := by
+    sample original treeBit ∧
+    sample (Observations.spine 52 [(.zero,g 8),(.zero,g 13),(.one,g 10),(.one,numeral 1)])
+      (Observations.spine 51 [(.zero,g 8),(.zero,g 13)]) := by
   have check (t A : T) (ht : Literal.infer table.types t = some A) : sample t A := by
     have ty : Typing t A := Library.check_term loaded ht _
     exact ⟨ty, Mixed.Real.closed admitted ty⟩
-  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   all_goals apply check <;> rfl
 
 end Prelude

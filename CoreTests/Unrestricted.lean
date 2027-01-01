@@ -39,7 +39,7 @@ def compares : {n : Nat} → Term (18+n) → Term (18+n) → Bool
 def report (t a : String) : String :=
   match check scope t (some a) with
   | .ok _ => "accepted"
-  | .error (.exhausted _) => "exhausted"
+  | .error (.exhausted _) | .error (.levelLimit _) => "exhausted"
   | .error (.invalid d) => match d.category with
     | .typing => "type"
     | .usage => "usage"
