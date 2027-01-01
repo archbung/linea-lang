@@ -291,6 +291,28 @@ commutation with countable nonempty intersections at fixed syntax.
 Constructing the receiver interpretation and deriving these ordinary
 laws for all admitted terms remain part of the normalization proof.
 
+### Which observations survive erasure?
+
+For an admitted table, [forwardRoot and liveRootLift](../Linea/Core/Mixed/ErasedRoot.lean)
+commute successful source dispatch with erasure and recover a source
+step for every live root on an erased source. The same observation
+and arm match even when the arguments at grade zero differ.
+[Singleton reconstruction](../Linea/Core/Mixed/ErasedRootBase.lean)
+applies only to erased data scrutiny. In that case runtime dispatch
+can succeed before the source proof exposes its constructor.
+
+[Residual payment](../Linea/Core/Mixed/ErasedPaths.lean) requires
+loading and an incoming allowance. With admission and source payment,
+[simulateCounted](../Linea/Core/Mixed/ErasedPathsCounted.lean) gives
+an erased path of at most the source length. A step inside an erased
+argument can disappear. [Confluence](../Linea/Core/Mixed/ErasedJoin.lean)
+joins arbitrary runtime paths from the same erasure in an admitted
+table without requiring payment.
+
+[Controls](../CoreTests/Mixed/Erased.lean) distinguish two seed levels
+even at identical raw inputs, follow a live reply and reject cross-owner
+matches. Execution strategies and read bounds remain separate.
+
 ### What does checking a universe scheme establish?
 
 [Scheme.Plan.instantiate](../Linea/Core/Instance.lean) takes a successful
