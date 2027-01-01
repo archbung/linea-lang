@@ -188,6 +188,20 @@ the final check for a normal form. The computed type needs one β step.
 An exhausted call returns `none`, leaving the question open. Every
 `some` contains a Lean decision proving or refuting the judgment.
 
+When checking a file, [Surface](../Linea/Surface/Elaboration.lean) already
+has a proof that its declaration table passed admission. It supplies that
+proof to `Checker.tryCheckWithAdmission` for every equation and run
+request. The admission decision is indexed by the exact library. A
+different table needs its own decision. A negative decision rejects the
+request even at zero fuel. With an admitted table, the checker still
+validates the local context, type and usage of each term.
+
+`Checker.tryCheckWithAdmission_eq` proves equality with `tryCheck` for
+every fuel limit, context, term, proposed type and budget. The proof uses
+the fact that any two decisions of the same proposition are equal. The
+[regression tests](../CoreTests/Mixed/Decisions.lean) keep admission
+fixed while changing the budget and the available normalization steps.
+
 [Inference](../Linea/Core/Mixed/Inference.lean) visits the syntax and normalizes
 types after proving that they inhabit a universe. Regularity and preservation
 justify replacing an inferred type by its normal form. Uniqueness up to

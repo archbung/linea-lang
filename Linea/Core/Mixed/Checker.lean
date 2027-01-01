@@ -122,11 +122,26 @@ def decideEqual (ok : admit ds = true) (l : Locals d n)
     (x y a : Term (d+n)) : Decidable (EqualAt ds l x y a) :=
   equality (total ok) ok (fun t v h => normalize ds t (typedSN ok v h)) l x y a
 
+/-- Reuse the admission decision for this exact library. A negative
+decision rejects the request even at zero fuel. -/
+def tryCheckWithAdmission (ds : Library d) (admission : Decidable (admit ds = true))
+    (fuel : Nat) (l : Locals d n) (t a : Term (d+n)) (u : Budget n) :
+    Option (Decidable (Judgment ds l t a u)) :=
+  match admission with
+  | .isTrue ok => quantitative (bounded ds fuel) ok l t a u
+  | .isFalse bad => some (.isFalse fun h => bad h.1)
+
 /-- Every returned decision carries a proof. Only none denotes exhaustion. -/
 def tryCheck (ds : Library d) (fuel : Nat) (l : Locals d n)
     (t a : Term (d+n)) (u : Budget n) : Option (Decidable (Judgment ds l t a u)) :=
-  if ok : admit ds then quantitative (bounded ds fuel) ok l t a u
-  else some (.isFalse fun h => ok h.1)
+  tryCheckWithAdmission ds inferInstance fuel l t a u
+
+/-- Reusing admission preserves the full decision, including exhaustion. -/
+theorem tryCheckWithAdmission_eq (admission : Decidable (admit ds = true))
+    (fuel : Nat) (l : Locals d n) (t a : Term (d+n)) (u : Budget n) :
+    tryCheckWithAdmission ds admission fuel l t a u = tryCheck ds fuel l t a u :=
+  congrArg (fun h => tryCheckWithAdmission ds h fuel l t a u)
+    (Subsingleton.elim admission (decEq (admit ds) true))
 
 def tryEqual (ds : Library d) (fuel : Nat) (l : Locals d n)
     (x y a : Term (d+n)) : Option (Decidable (EqualAt ds l x y a)) :=

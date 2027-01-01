@@ -271,7 +271,8 @@ termination_by structural e
 
 -- Elaboration proposes a pair. Explain only a definitive Core rejection,
 -- using the aligned source trees for both sides.
-private def verify (env : Environment d) (ctx : Scope d) (body : Expr)
+private def verify (env : Environment d) (admission : Decidable (env.library.admit = true))
+    (ctx : Scope d) (body : Expr)
     (signature : Option Expr) (equationBinders := 0) : Except Error (Checked env.library) := do
   let declared ← signature.mapM fun s => do
     if let some issue := s.hiddenConflict then throw (.invalid issue)
@@ -282,7 +283,7 @@ private def verify (env : Environment d) (ctx : Scope d) (body : Expr)
   let ⟨t,inferred,src⟩ ← elaborate env (n := 0) ctx body expectedType [] (live := true) (goal := signature)
     (equationBinders := equationBinders)
   let target := expectedType.getD inferred
-  match Checker.tryCheck env.library env.fuel .empty t target Budget.empty with
+  match Checker.tryCheckWithAdmission env.library admission env.fuel .empty t target Budget.empty with
   | none => throw (.exhausted body.bodySite)
   | some (.isFalse _) =>
     throw (.invalid (explain env.library env.names env.fuel src (declared.map Prod.snd) t target))
@@ -293,9 +294,10 @@ def check (env : Environment d) (source : String) (signature : Option String := 
     Except Error (Checked env.library) := do
   let body ← (parse source).mapError Error.invalid
   let ty ← (signature.mapM parse).mapError Error.invalid
-  verify env (initial env) body ty
+  verify env inferInstance (initial env) body ty
 
-private def checkProgram (env : Environment d) (prior : List (String × Checked env.library))
+private def checkProgram (env : Environment d) (admission : Decidable (env.library.admit = true))
+    (prior : List (String × Checked env.library))
     (defs : List Equation) (runs : List Expr) :
     Except Error (List (String × Checked env.library) × List (Checked env.library)) := do
   let mut ctx := initial env
@@ -307,7 +309,8 @@ private def checkProgram (env : Environment d) (prior : List (String × Checked 
     if decl.name.binding.isSome &&
         ((ctx decl.name.text).isSome || env.ambiguous.contains decl.name.text) then
       throw (failure .scope decl.name.site s!"duplicate name '{decl.name.text}'")
-    let checked ← (verify env ctx decl.body (some decl.signature) decl.binderCount).mapError fun
+    let proposed := verify env admission ctx decl.body (some decl.signature) decl.binderCount
+    let checked ← proposed.mapError fun
       | .invalid d =>
         if d.site.line < decl.body.site.line then .invalid d
         else .invalid {d with note := d.note <|> some (decl.signature.site,"signature declared here")}
@@ -316,19 +319,20 @@ private def checkProgram (env : Environment d) (prior : List (String × Checked 
     entries := (name, checked) :: entries
     let prev := ctx
     ctx := fun x => if x == name then some ((checked.term,checked.type),checked.visibility) else prev x
-  let values ← runs.mapM fun e => verify env ctx e none
+  let values ← runs.mapM fun e => verify env admission ctx e none
   return (entries.reverse,values)
 
 /-- A definition-only client never executes commands. -/
-private def checkDefinitions (env : Environment d) (prior : List (String × Checked env.library))
+private def checkDefinitions (env : Environment d) (admission : Decidable (env.library.admit = true))
+    (prior : List (String × Checked env.library))
     (defs : List Equation) : Except Error (List (String × Checked env.library)) :=
-  Prod.fst <$> checkProgram env prior defs []
+  Prod.fst <$> checkProgram env admission prior defs []
 
 /-- Check every signed equation in order. Only named definitions are
 returned and available for expansion in later equations. -/
 def checkFileBytes (env : Environment d) (source : ByteArray) :
     Except Error (List (String × Checked env.library)) := do
-  checkDefinitions env [] (← (parseEquations source).mapError Error.invalid)
+  checkDefinitions env inferInstance [] (← (parseEquations source).mapError Error.invalid)
 
 def checkFile (env : Environment d) (source : String) := checkFileBytes env source.toUTF8
 
@@ -751,7 +755,8 @@ def admissionError (ds : List DataDecl) (env : Environment d) : Except Error α 
 /-- Check additional signed equations against a previously checked file. -/
 def Source.checkBytes (s : Source) (source : ByteArray) :
     Except Error (List (String × Checked s.env.library)) := do
-  checkDefinitions s.env s.definitions (← (parseEquations source).mapError Error.invalid)
+  let defs ← (parseEquations source).mapError Error.invalid
+  checkDefinitions s.env (.isTrue s.admitted) s.definitions defs
 
 /-- Check a client with the available declarations and earlier definitions.
 Only the new definitions and requests are returned. -/
@@ -759,14 +764,14 @@ def Source.client (s : Source) (input : ByteArray) : Except Error Source := do
   let (decls,defs,runs) ← (parseProgram input).mapError Error.invalid
   if let decl :: _ := decls then
     throw (failure .declaration decl.name.site "cannot add data declarations to a loaded table")
-  let (defs,runs) ← checkProgram s.env s.definitions defs runs
+  let (defs,runs) ← checkProgram s.env (.isTrue s.admitted) s.definitions defs runs
   return {s with definitions := defs, runs}
 
 /-- Check an elaborated block against earlier checked definitions, retaining
 the common admitted table. No run expression is evaluated here. -/
 def Source.checkBlock (s : Source) (defs : List Equation) (runs : List Expr) :
     Except Error Source := do
-  let (entries,values) ← checkProgram s.env s.definitions defs runs
+  let (entries,values) ← checkProgram s.env (.isTrue s.admitted) s.definitions defs runs
   return {s with definitions := s.definitions ++ entries, runs := values}
 
 end Linea.Surface
