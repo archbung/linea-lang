@@ -10,6 +10,7 @@ import CoreTests.Mixed.PairSteps
 import CoreTests.Mixed.LayerSteps
 import CoreTests.Mixed.IndexedSteps
 import CoreTests.Mixed.Normalization
+import CoreTests.Mixed.Decisions
 import Linea.Core.Mixed.ErasedJoin
 import CoreTests.Mixed.Erased
 import CoreTests.Mixed.MarkedDirect
