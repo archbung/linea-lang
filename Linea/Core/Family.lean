@@ -1,5 +1,6 @@
 import Linea.Core.Usage
 import Linea.Core.Literal
+import Linea.Core.Row
 
 /-! Generate inductive families in the same five-form syntax as their
 clients. Each block orders the family, its constructors and its eliminators.
@@ -14,10 +15,6 @@ structure Key (d : Nat) where
 inductive Parameters (d : Nat) : Nat → Type where
   | nil : Parameters d 0
   | snoc {k} : Parameters d k → Term (d+k) → Parameters d (k+1)
-
-inductive Index (d : Nat) : Bool → Nat → Type where
-  | none : Index d false k
-  | atTerm : Term (d+k) → Index d true k
 
 /-- Children always use the original uniform parameters. Only the index
 can vary. An ordinary field can depend on all parameters and prior fields. -/

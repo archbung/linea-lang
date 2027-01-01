@@ -1,4 +1,6 @@
 import CoreTests.Deploy
+import CoreTests.RowReference
+import CoreTests.RowScopes
 import CoreTests.Levels
 import CoreTests.Schemes
 import CoreTests.Universes
