@@ -9,6 +9,7 @@ import Linea.Core.Mixed.Reach
 import CoreTests.Mixed.PairSteps
 import CoreTests.Mixed.LayerSteps
 import CoreTests.Mixed.IndexedSteps
+import CoreTests.Mixed.Real
 import CoreTests.Mixed.Resources
 import CoreTests.Mixed.Preservation
 import Linea.Core.Mixed.Graph

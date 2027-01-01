@@ -160,12 +160,13 @@ private theorem Ready.push {a : Term (d+n)} (g : Ready f Γ p)
   · rw [Slot.decl_succ]
     exact g.headType.rename (s := Fin.succ) (fun _ e => e)
 
-private theorem initial {ds : Library d} (h : ds.load = true) (f : Fin d) :
-    Ready (n := 0) f ds.types (allowed (prior f)) := by
+private theorem initial {Δ : Context d}
+    (h : ∀ i : Fin d, inScope (earlier (k := 0) i.rev) (Δ i) = true) (f : Fin d) :
+    Ready (n := 0) f Δ (allowed (prior f)) := by
   have sorted (i : Fin d) (hi : i.rev.val ≤ f.val) :
-      Within (allowed (n := 0) (prior f)) (ds.types i) := by
-    have e := fromScope (n := 0) (Library.sorted_entry h i).1
-    rw [← Term.rename_id (ds.types i)]
+      Within (allowed (n := 0) (prior f)) (Δ i) := by
+    have e := fromScope (n := 0) (h i)
+    rw [← Term.rename_id (Δ i)]
     apply e.rename
     intro j u
     cases j using Slot.cases (d := d) (n := 0) with
@@ -191,9 +192,10 @@ private theorem initial {ds : Library d} (h : ds.load = true) (f : Fin d) :
     exact Nat.lt_irrefl _
   · exact sorted _ (by simp only [rev,Nat.le_refl])
 
-private theorem parameters {ds : Library d} (h : ds.load = true) (ps : Parameters d k)
+private theorem parameters {Δ : Context d}
+    (h : ∀ i : Fin d, inScope (earlier (k := 0) i.rev) (Δ i) = true) (ps : Parameters d k)
     (e : ps.before f = true) :
-    Ready (n := k) f (ps.context ds.types) (allowed (prior f)) := by
+    Ready (n := k) f (ps.context Δ) (allowed (prior f)) := by
   induction ps with
   | nil => exact initial h f
   | snoc ps a ih =>
@@ -256,17 +258,25 @@ private theorem fields {t : Term (d+n)} {j} (fs : Fields d b n)
 end Literal.Strengthening
 
 open Literal.Strengthening in
+/-- The support argument only reads the scopes of global types and the
+literal constructor derivation. It also applies to mixed contexts. -/
+theorem Fields.independent_of_literal {Δ : Context d} {D : Family d} {c : D.Ctor}
+    (h : ∀ i : Fin d, Literal.inScope (earlier (k := 0) i.rev) (Δ i) = true)
+    (ok : D.annotations = true) (hc : c ∈ D.ctors)
+    (body : Literal.Derives d (D.params.context Δ) (D.constructorBody c) (.univ D.universeLevel)) :
+    c.fields.independent (allowed (fun j => j.val < D.key.level.val)) := by
+  simp only [Family.annotations,Bool.and_eq_true,List.all_eq_true] at ok
+  exact fields c.fields (Uniform.params D.params id)
+    (parameters h D.params ok.1.1) (ok.2 c hc) body
+
 /-- In every admitted constructor, ordinary field types, child indices and
 the result index use only earlier declarations, parameters and preceding
 ordinary fields. No separate syntactic restriction on child references is
 needed. The conclusion concerns the stored annotations before substitution. -/
 theorem Library.independent {ds : Library d} (h : ds.admit = true)
     {D : Family d} (hd : D ∈ ds) {c : D.Ctor} (hc : c ∈ D.ctors) :
-    c.fields.independent (allowed (fun j => j.val < D.key.level.val)) := by
-  have ok := (constraints h hd).1
-  simp only [Family.annotations,Bool.and_eq_true,List.all_eq_true] at ok
-  exact fields c.fields (Uniform.params D.params id)
-    (parameters (loaded h) D.params ok.1.1) (ok.2 c hc)
-    (Literal.derives (Literal.complete (body_level h hd hc)))
+    c.fields.independent (allowed (fun j => j.val < D.key.level.val)) :=
+  Fields.independent_of_literal (fun i => (sorted_entry (loaded h) i).1)
+    (constraints h hd).1 hc (Literal.derives (Literal.complete (body_level h hd hc)))
 
 end Linea.Core
