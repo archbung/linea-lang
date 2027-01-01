@@ -1,0 +1,9 @@
+data Fetch : %0 Type -> Type where
+  From : (%1 n : Nat) -> Fetch (Vec Bit n)
+
+data State : %0 Type -> Type where
+  Get : State Bit
+  Put : %1 Bit -> State Unit
+
+data Reader (%0 A : Type) : %0 Type -> Type where
+  Ask : Reader A A

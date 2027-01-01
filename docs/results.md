@@ -687,6 +687,12 @@ of arbitrary producers. See the [library guide](coinduction.md).
 
 ### Which effect laws hold?
 
+For [ordered rows](rows.md#carry-state-through-a-request), the
+[Linea equations](../examples/rows/laws.linea) check both units and
+associativity under runRows. They quantify over the environment
+and return continuation, with small reply and result types.
+
+
 **Linea proofs.** Fix any small operation type O, reply family
 `R : O -> Type`, small result types and small answer X. The
 [effects library](../Effects.linea) proves `leftUnit`, `rightUnit`

@@ -1,0 +1,48 @@
+supply : (%0 A : Type) -> A -> Handler (Reader A)
+supply A a X B op = Reader.elim A (\D _ -> %1 (%1 D -> X) -> X) (\k -> k a) B op
+
+ask : (%0 A : Type) -> (%0 es : Rows) -> %1 Member (Reader A) es -> Eff es A
+ask A es path = perform (Reader A) es A path (Ask {A})
+
+withReader : (%0 A : Type) -> (%0 es : Rows) -> (%0 B : Type) ->
+  A -> %1 Eff (List.Cons {1} (Reader A) es) B -> Eff es B
+withReader A es B a = install (Reader A) es B (supply A a)
+
+tail : Rows
+tail = List.Cons {1} (Reader Bit) empty
+
+same : Rows
+same = List.Cons {1} (Reader Bit) tail
+
+test : %1 Member (Reader Bit) same -> Bit
+test m = finish Bit (withReader Bit empty Bit Off (withReader Bit tail Bit On (ask Bit same m)))
+
+both : (%0 es : Rows) -> %1 Member (Reader Bit) es ->
+  %1 Member (Reader Nat) es -> Eff es (Pair Bit Nat)
+both es b n = bind es Bit (Pair Bit Nat) (ask Bit es b) (\x ->
+  bind es Nat (Pair Bit Nat) (ask Nat es n) (\y -> pure es (Pair Bit Nat) (Pair.Mk x y)))
+
+nums : Rows
+nums = List.Cons {1} (Reader Nat) empty
+
+bitFirst : Pair Bit Nat
+bitFirst = finish (Pair Bit Nat)
+  (withReader Nat empty (Pair Bit Nat) Zero (withReader Bit nums (Pair Bit Nat) On
+    (both (List.Cons {1} (Reader Bit) nums) (Here nums) (There (Reader Bit) nums (Here empty)))))
+
+natFirst : Pair Bit Nat
+natFirst = finish (Pair Bit Nat)
+  (withReader Bit empty (Pair Bit Nat) On (withReader Nat tail (Pair Bit Nat) Zero
+    (both (List.Cons {1} (Reader Nat) tail) (There (Reader Nat) tail (Here empty)) (Here tail))))
+
+-- Pass the inner request to the outer Reader explicitly.
+delegate : Bit
+delegate = finish Bit (withReader Bit empty Bit Off
+  (handleWith (Reader Bit) tail Bit
+    (\X env -> select (Reader Bit) tail (Here empty) X env) (ask Bit same (Here tail))))
+
+#run delegate
+#run test (Here tail)
+#run test (There (Reader Bit) tail (Here empty))
+#run bitFirst
+#run natFirst
