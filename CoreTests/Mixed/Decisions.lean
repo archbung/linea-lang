@@ -84,4 +84,14 @@ private def expanded (x : T 1) : T 1 := .app .zero (.lam .zero result (@result 2
 #guard !@decide _ (equal ds (.push .empty off) unpaid unpaid result)
 #guard verdict (tryCheck (ds ++ ds) 0 .empty (.univ 0) (.univ 1) Budget.empty) == .rejected
 
+-- Reusing admission still checks every request, including the local
+-- telescope, the proposed type, the live budget and the search limit.
+private def admitted := tryCheckWithAdmission ds (.isTrue ok) (n := 1)
+
+#guard verdict (admitted 64 small unpaid result unused) == .accepted
+#guard verdict (admitted 64 small unpaid result live) == .rejected
+#guard verdict (admitted 64 small unpaid bit unused) == .rejected
+#guard verdict (admitted 64 (.push .empty off) unpaid result unused) == .rejected
+#guard verdict (admitted 1 small unpaid (expanded unpaid) unused) == .exhausted
+
 end Linea.Core.Mixed.DecisionTests

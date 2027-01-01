@@ -36,7 +36,8 @@ end Library
 
 namespace Checker
 export Mixed.Checker (Valid Typing Method Answer SortResult sorted infer inferTotal Judgment
-  EqualAt decideCheck decideEqual tryCheck tryEqual certificate_iff check equal
+  EqualAt decideCheck decideEqual tryCheck tryCheckWithAdmission tryCheckWithAdmission_eq
+  tryEqual certificate_iff check equal
   check_accepted check_rejected equal_accepted equal_rejected
   check_iff_certificate check_iff_no_certificate equal_iff_certificate equal_iff_no_certificate
   Result search normalize unique compare Evaluation evaluate evaluateTotal runTotal runTotal_eq_some

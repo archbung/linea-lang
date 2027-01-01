@@ -400,6 +400,12 @@ payment. Acceptance coincides with the existence of a replayable
 [certificate](../Linea/Core/Mixed/Certificate.lean). The bounded
 variants can exhaust their search before deciding.
 
+[Checker.tryCheckWithAdmission_eq](../Linea/Core/Mixed/Checker.lean)
+proves that [reusing the admission decision](checking.md#how-do-i-check-a-term-without-a-plan)
+for the same table preserves the entire bounded result at every fuel
+limit, including exhaustion. This permits one decision per table while
+each request still needs its own typing and usage checks.
+
 [runTotal](../Linea/Core/Mixed/TotalEvaluation.lean) succeeds exactly
 on checked inputs. The result is unique, retains the allowance and
 preserves the denotation. For closed terms, static typing alone on
