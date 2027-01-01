@@ -124,10 +124,13 @@ def Prefix.extend (prior : Prefix) (client : List Decl) (fuel := 128)
   let start := prior.decls.length
   return ⟨← certify ds start fuel splitLimit, ← concrete ds fuel⟩
 
-def Prefix.client (prior : Prefix) (input : ByteArray) : Except Error CheckedFile := do
-  let ds ← declarations input prior.decls
+def Prefix.clientBlocks (prior : Prefix) (blocks : List (List Row)) : Except Error CheckedFile := do
+  let ds ← declarationsOfBlocks blocks prior.decls
   let start := prior.decls.length
   let base := if prior.decls.all (·.prelude) then some prior.file.source else none
   return ⟨← certify ds start 128 7, ← concrete ds 128 start base⟩
+
+def Prefix.client (prior : Prefix) (input : ByteArray) : Except Error CheckedFile := do
+  prior.clientBlocks (← (UniverseSyntax.blocks input).mapError Error.invalid)
 
 end Linea.Surface.Universes

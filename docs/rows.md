@@ -56,3 +56,69 @@ unit and associativity by reflexivity under `runRows` for each row,
 answer type, environment and linear return path. They make no claim
 about handlers commuting. [Process tests](../scripts/test_rows.py)
 check the examples, including the deliberately lost update.
+
+## Write effects directly in a surface file
+
+With `lake build` complete, run the [signed example](../examples/rows/native.linea).
+
+```sh
+.lake/build/bin/surface --prelude examples/rows/native.linea
+.lake/build/bin/surface --prelude examples/rows/scope.linea
+.lake/build/bin/surface --prelude examples/rows/nominal.linea
+```
+
+Start with `using Effects` on a line by itself. This opts one file into
+the ordered library. Declare each effect before the definitions.
+
+```linea
+effect Fetch where
+  from : (%1 n : Nat) -> Vec Bit n
+```
+
+Each effect becomes a distinct data family with one erased reply index.
+An operation becomes a constructor whose result fixes the reply. The
+[Light example](../examples/rows/nominal.linea) rejects a Switch
+operation where a Light request is needed even though both return Bit.
+Parameterize an effect with erased binders as in
+[the two Readers](../examples/rows/scope.linea). Supply a parameterized
+effect in parentheses where a single name would go.
+
+Here is the central block from the signed example.
+
+```linea
+client : Eff full (Pair Bit (Vec Bit (Succ Zero)))
+client = do
+  b : Bit <- request Flag (Here device) ask
+  xs : Vec Bit (Succ Zero) <- request Fetch (There Flag device (Here empty)) (from (Succ Zero))
+  pure (Pair.Mk b xs)
+```
+
+Write the effect, membership path and operation after `request`.
+The binding supplies the expected reply type and the signature supplies
+the row. A binding can also take an ordinary computation after the arrow.
+End the block with `pure value` or a computation in that row.
+Each binding consumes its reply once. A reusable handler can itself be
+returned from a function.
+
+```linea
+fill : Bit -> Handler Fetch
+fill b = handler Fetch where
+  from n k -> k (repeatBit b n)
+
+local : Eff device (Pair Bit (Vec Bit (Succ Zero)))
+local = handle Flag client with
+  ask k -> k On
+```
+
+The inline form installs the head handler and leaves the declared tail.
+Write one clause per operation, in any order, with a name for each
+argument followed by the continuation. The first example returns pairs
+containing On and the two different vectors. The second returns On and
+Off. The third returns On.
+
+[Expansion](../Linea/Surface/Effects.lean) runs before specialization.
+Use these blocks as whole equation bodies, with one operation, binding
+or clause per indented line. Use the explicit library functions in nested
+expressions. The forms require signed definitions. Keep the generated
+library names in scope. The separate [finite frontend](handlers.md)
+still supports inferred closed programs.

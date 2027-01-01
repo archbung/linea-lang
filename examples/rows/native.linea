@@ -1,0 +1,36 @@
+using Effects
+
+effect Fetch where
+  from : (%1 n : Nat) -> Vec Bit n
+
+effect Flag where
+  ask : Bit
+
+device : Rows
+device = List.Cons {1} Fetch empty
+
+full : Rows
+full = List.Cons {1} Flag device
+
+repeatBit : Bit -> (%1 n : Nat) -> Vec Bit n
+repeatBit b n = Nat.elim (\i -> Vec Bit i) Vec.Nil (\i rec -> Vec.Cons i b rec) n
+
+fill : Bit -> Handler Fetch
+fill b = handler Fetch where
+  from n k -> k (repeatBit b n)
+
+client : Eff full (Pair Bit (Vec Bit (Succ Zero)))
+client = do
+  b : Bit <- request Flag (Here device) ask
+  xs : Vec Bit (Succ Zero) <- request Fetch (There Flag device (Here empty)) (from (Succ Zero))
+  pure (Pair.Mk b xs)
+
+local : Eff device (Pair Bit (Vec Bit (Succ Zero)))
+local = handle Flag client with
+  ask k -> k On
+
+run : Handler Fetch -> Pair Bit (Vec Bit (Succ Zero))
+run h = finish (Pair Bit (Vec Bit (Succ Zero))) (install Fetch empty (Pair Bit (Vec Bit (Succ Zero))) h local)
+
+#run run (fill Off)
+#run run (fill On)

@@ -1,6 +1,6 @@
 # Infer effects and handle them locally
 
-[All guides](README.md) · [The Eff library](effects.md)
+[All guides](README.md) · [The Eff library](effects.md) · [Signed Linea syntax](rows.md#write-effects-directly-in-a-surface-file)
 
 Build with `lake build`. From the repository root, run the same
 computation under two handlers in [reader.eff](../examples/handlers/reader.eff).

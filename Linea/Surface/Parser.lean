@@ -101,6 +101,8 @@ where
     return ⟨word,site⟩ :: ts
   scan : List Char → Nat → String → List Token → Except Diagnostic (List Token)
     | [], col, word, ts => List.reverse <$> flush col word ts
+    | '<' :: '-' :: cs, col, word, ts => do
+      scan cs (col+2) "" (⟨"<-",⟨line,col,2⟩⟩ :: (← flush col word ts))
     | '-' :: '>' :: cs, col, word, ts => do
       scan cs (col+2) "" (⟨"->",⟨line,col,2⟩⟩ :: (← flush col word ts))
     | c :: cs, col, word, ts => do
