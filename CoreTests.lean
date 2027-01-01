@@ -1,6 +1,12 @@
 import CoreTests.Deploy
 import CoreTests.RowReference
 import CoreTests.RowScopes
+import CoreTests.RowDispatch
+import CoreTests.RowTable
+import CoreTests.RowMutations
+import CoreTests.RowDecision
+import CoreTests.RowLibrary
+import CoreTests.RowTraversal
 import CoreTests.Levels
 import CoreTests.Schemes
 import CoreTests.Universes

@@ -7,7 +7,7 @@ warningAsError = true
 
 [[lean_lib]]
 name = "Linea"
-roots = ["Linea.Core", "Linea.Surface", "Linea.Surface.Universes", "Linea.Explicit", "Linea.Deploy.Runtime", "Linea.Deploy.Emit"]
+roots = ["Linea.Core", "Linea.Core.DeclarationEquality", "Linea.Surface", "Linea.Surface.Universes", "Linea.Explicit", "Linea.Deploy.Runtime", "Linea.Deploy.Emit"]
 
 # include_str embeds exact bytes, so trace line-ending changes too.
 [[input_file]]

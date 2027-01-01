@@ -20,8 +20,8 @@ def Index.before (level : Fin d) : Index d b k → Bool
 
 def Fields.before (level : Fin d) {k} : Fields d b k → Bool
   | .result i => i.before level
-  | .field _ a rest => Literal.inScope (earlier level) a && rest.before level
-  | .child _ i rest => i.before level && rest.before level
+  | .field _ a rest => Literal.inScope (earlier level) a && Fields.before level rest
+  | .child _ i rest => i.before level && Fields.before level rest
 
 namespace Family
 
