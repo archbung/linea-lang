@@ -11,7 +11,7 @@ open Dispatch
 variable {d e k n : Nat} (h : d ≤ e)
 
 /-- Transport a successful list traversal, preserving order. -/
-private theorem mapM_move {α β γ δ : Type} {f : α → Option β} {g : γ → Option δ}
+theorem mapM_move {α β γ δ : Type} {f : α → Option β} {g : γ → Option δ}
     {xs : List α} {ys : List β} (a : α → γ) (b : β → δ)
     (move : ∀ x y, f x = some y → g (a x) = some (b y))
     (ok : xs.mapM f = some ys) : (xs.map a).mapM g = some (ys.map b) := by
