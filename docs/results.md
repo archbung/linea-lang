@@ -102,7 +102,9 @@ the existing decisions and choice groups. The [indexed](../CoreTests/Mixed/Index
 and [mixed-level](../CoreTests/Mixed/Layers.lean) examples check
 specific signatures, index mismatches, missing modes and dependency
 violations. The [declaration guide](declarations.md#how-are-mixed-declaration-slots-checked)
-explains the boundary. No mixed typing or termination theorem is claimed.
+explains the boundary. Loading suffices for
+[finite type preservation](#does-a-mixed-reduction-preserve-its-type).
+Termination remains open.
 
 ### Does every loaded table generate actions?
 
@@ -120,8 +122,10 @@ declaration slots. The proof lifts the substitution once per request
 or reply, and separately once per stored field. It also covers failed
 generation. [Pair](../CoreTests/Mixed/PairAction.lean) checks coincident
 carriers, and [the indexed case](../CoreTests/Mixed/IndexedAction.lean)
-tracks the actual reply. The general result concerns syntax. Typing
-and usage of generated actions remain to be established.
+tracks the actual reply. See also
+[typing](#does-a-mixed-reduction-preserve-its-type),
+[scanner budgets](#how-much-can-an-observation-use) and
+[graph actions](#what-do-the-mixed-operations-denote) for these terms.
 
 ### What can an open observation reduce to?
 
@@ -199,6 +203,32 @@ and marked inputs.
 denotation of an earlier term when both tables load, the supplied type
 codes agree on old type slots and the locals agree. These equations
 do not establish smallness of the codes or realization of typing.
+
+### Does a mixed reduction preserve its type?
+
+[Mixed.preserve](../Linea/Core/Mixed/Preservation.lean) applies to
+any finite reduction path over a loaded table in a valid local
+telescope. The source must have its type under the table's own
+conversion. No payment or normalization premise is needed. This
+includes reductions under binders and in erased arguments.
+
+[Inversion](../Linea/Core/Mixed/Static.lean) recovers the principal
+spines through casts. [Receiver.inject](../Linea/Core/Mixed/ReceiverInject.lean)
+recovers agreement of their parameters and optional index. The roll
+case [selects a stored result](../Linea/Core/Mixed/ObserveTypedRoll.lean).
+The [intro case](../Linea/Core/Mixed/ObserveTyped.lean) types the
+[generated action](../Linea/Core/Mixed/ActionTyped.lean) at the producer's
+arguments, then converts to the observer's result. In the
+[row proof](../Linea/Core/Mixed/RowTyped.lean), source and target
+substitutions agree on ordinary fields. Marked fields may differ.
+The [dependent motive](../Linea/Core/Mixed/LayerTypedMotive.lean)
+reduces by β at the actual selector. [Data dispatch](../Linea/Core/Mixed/DataTyped.lean)
+uses the same mixed conversion.
+
+[Examples](../CoreTests/Mixed/Preservation.lean) include a mixed-level
+reduct that literal inference cannot type, a free indexed request,
+a visible step with coincident carriers and a typed observation that
+fails a linear budget. Mixed typing decisions and termination remain open.
 
 ### What does checking a universe scheme establish?
 
