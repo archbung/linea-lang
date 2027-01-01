@@ -175,8 +175,18 @@ same variable in both positions to expose the difference.
 
 [introContract_demand](../Linea/Core/Mixed/ChoiceContract.lean) pays
 the generated result from the introduction's incoming allowance.
-Transport from a surrounding observation and preservation of all
-checked paths remain separate obligations.
+[Mixed.charge](../Linea/Core/Mixed/Charge.lean) covers data elimination
+and both observation rules. Under a surrounding application the proof
+tracks pending choices as well as the cost already incurred.
+[Checked.preserve](../Linea/Core/Mixed/Resources.lean) keeps the same
+type and allowance along every finite compatible path in a loaded table.
+
+For [Checked.subst](../Linea/Core/Mixed/Resources.lean), every local
+image needs its substituted type. Only live images must pay. The matrix
+adds costs when images alias. In the [examples](../CoreTests/Mixed/Resources.lean)
+two simultaneous fields need both uses. When the same alias appears
+across roll alternatives, rescanning can certify a smaller allowance
+than the transported one. Erased execution remains separate.
 
 ### What do the mixed operations denote?
 
