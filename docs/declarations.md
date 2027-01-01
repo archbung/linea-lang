@@ -182,6 +182,22 @@ The [candidate checks](results.md#what-does-a-mixed-table-check)
 are available to Lean clients. The installed language still accepts
 data declarations only.
 
+### What does an observation map do?
+
+The [generator](../Linea/Core/Mixed/Action.lean) works on ordinary Core
+terms. It forwards a fixed function unchanged. For a request it binds
+the caller's argument, applies the offer to that variable and continues.
+For a layer it uses the earlier data eliminator and reconstructs the
+same constructor at the destination. A method supplies both the original
+payload and the continuation. Only marked fields get the callback.
+
+For instance, a Read branch holding a function `k` returns a function
+whose body is `g (k a)` on reply `a`. If the successor is indexed, the
+same `a` also selects the erased index passed to `g`. When the carrier
+types happen to coincide, skipping `g` can still change the next reply.
+See the [same-type mutation](../CoreTests/Mixed/LayerAction.lean)
+and the [generation results](results.md#does-every-loaded-table-generate-actions).
+
 ## Why loading alone isn't enough
 
 In [Negative.typed and Negative.cycle](../CoreTests/Declarations.lean),

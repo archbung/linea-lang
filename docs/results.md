@@ -104,6 +104,25 @@ specific signatures, index mismatches, missing modes and dependency
 violations. The [declaration guide](declarations.md#how-are-mixed-declaration-slots-checked)
 explains the boundary. No mixed typing or termination theorem is claimed.
 
+### Does every loaded table generate actions?
+
+[compile_total](../Linea/Core/Mixed/Total.lean) proves that compilation
+succeeds for every loaded candidate. The earlier instances supply a
+linear eliminator and a marked view of every constructor. The equal
+constructor counts let the generator consume both lists together.
+[compile_data](../Linea/Core/Mixed/Compile.lean) and
+[step_dataProgram](../Linea/Core/Mixed/Data.lean) recover data dispatch,
+including failed matches, without assuming loading.
+
+[action_subst and action_rename](../Linea/Core/Mixed/ActionSubst.lean)
+commute generation with open substitutions and renamings fixing the
+declaration slots. The proof lifts the substitution once per request
+or reply, and separately once per stored field. It also covers failed
+generation. [Pair](../CoreTests/Mixed/PairAction.lean) checks coincident
+carriers, and [the indexed case](../CoreTests/Mixed/IndexedAction.lean)
+tracks the actual reply. The general result concerns syntax. Typing
+and usage of generated actions remain to be established.
+
 ### What does checking a universe scheme establish?
 
 [Scheme.Plan.instantiate](../Linea/Core/Instance.lean) takes a successful
