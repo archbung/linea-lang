@@ -132,7 +132,7 @@ private theorem range_order (n : Nat) : (List.range n).Pairwise (· < ·) := by
     rw [List.mem_singleton.mp hj]
     exact List.mem_range.mp hi
 
-private theorem find_unique {α : Type} (f : α → Nat) {xs : List α}
+theorem find_unique_nat {α : Type} (f : α → Nat) {xs : List α}
     (nd : (xs.map f).Nodup) {x : α} (mem : x ∈ xs) :
     xs.find? (fun y => f y == f x) = some x := by
   induction xs with
@@ -147,13 +147,16 @@ private theorem find_unique {α : Type} (f : α → Nat) {xs : List α}
       rw [Bool.eq_false_iff.mpr ne]
       exact ih nd.2 tail
 
+theorem role_nodup (ok : allocated ds = true) :
+    ((roles ds).map (fun e => e.1.level.val)).Nodup := by
+  rw [role_levels ok]
+  exact (range_order d).imp fun h => Nat.ne_of_lt h
+
 theorem role_eq (ok : allocated ds = true) {key : Key d} {r : Role}
     (p : (key, r) ∈ roles ds) : role ds key.level = some r := by
-  have nd : ((roles ds).map (fun e => e.1.level.val)).Nodup := by
-    rw [role_levels ok]
-    exact (range_order d).imp fun h => Nat.ne_of_lt h
+  have nd := role_nodup ok
   unfold role
-  rw [find_unique _ nd p]
+  rw [find_unique_nat _ nd p]
   rfl
 
 /-- Even a specialized intro and its owner's roll have distinct levels. -/
@@ -176,7 +179,7 @@ theorem covers_role (ok : allocated ds = true) (j : Fin d) :
 theorem resolveName_eq (ok : allocated ds = true) {key : Key d} {t : Term d}
     (p : (key, t) ∈ entries ds) : resolveName ds key.name = some key.level := by
   unfold resolveName
-  rw [find_unique _ (layout ok).2 p]
+  rw [find_unique_nat _ (layout ok).2 p]
   rfl
 
 /-- Entry positions count forward from zero. Context variables count

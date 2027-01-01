@@ -148,8 +148,31 @@ relocates their code without changing their instance choices. New heads
 occupy fresh slots. Reflecting both paths to a common reduct gives
 conversion in the original prefix. [Tests](../CoreTests/Mixed/PairSteps.lean)
 exercise an actual extension, incorrect grades and cross-owner calls.
-These results leave mixed type preservation, normalization, semantics
-and resource accounting open.
+These are raw reduction theorems. They make no typing, normalization,
+semantic or usage assumptions.
+
+### How much can an observation use?
+
+[map_demand](../Linea/Core/Mixed/MapDemand.lean) constructs a payable
+map for every method and introduction in a loaded table. Its callback
+is reusable and its input linear. Each request and reply is checked
+under its own binder before the surrounding cost scales its captures.
+[applyTemplate_demand](../Linea/Core/Mixed/MapDemand.lean) allows the
+callback and input to share variables. Their costs combine as ω·a + u.
+The erased successor index adds no second charge for a live reply.
+
+[roll_payment and roll_partial](../Linea/Core/Mixed/ChoiceSpines.lean)
+use the allocated scanner groups. A roll with several methods pays
+each alternative at the same allowance. A partial group cannot escape
+in a live position. A single method uses ordinary linear application.
+[Simultaneous fields](../Linea/Core/Mixed/MapDemandRows.lean) add costs
+instead. [The scanner tests](../CoreTests/Mixed/Demand.lean) use the
+same variable in both positions to expose the difference.
+
+[introContract_demand](../Linea/Core/Mixed/ChoiceContract.lean) pays
+the generated result from the introduction's incoming allowance.
+Transport from a surrounding observation and preservation of all
+checked paths remain separate obligations.
 
 ### What does checking a universe scheme establish?
 
