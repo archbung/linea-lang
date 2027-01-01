@@ -6,13 +6,13 @@ bound can be raised semantically while the receiver stays at its own
 declared level. -/
 namespace Linea.Core.Mixed.Real
 open Semantics Domain Operations Rows
-variable {d k n u : Nat} {ds : Table d} {B : Receiver d} {l : Layer d k}
+variable {d k n u : Nat} {ds : Library d} {B : Receiver d} {l : Layer d k}
   {e : Val (d+k)} {v : Val (d+B.arity)} {w : Val d} {Γ : Context (d+k)}
   {R : Term (d+k)} {F T : Family d} {S g x : D} {X : D → D} {i : Intro d}
 
 namespace Rows
 
-structure Resolved (ds : Table d) (B : Receiver d) (l : Layer d k)
+structure Resolved (ds : Library d) (B : Receiver d) (l : Layer d k)
     (i : Intro d) (F T : Family d) : Prop where
   target : resolve (catalog ds) l.target = some T
   source : resolve (catalog ds) (l.source i.level) = some F

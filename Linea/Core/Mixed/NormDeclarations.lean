@@ -8,7 +8,7 @@ import Linea.Core.Mixed.NormResult
 node uses the ordinary domains of its methods. Its recursive positions
 refer to the indexed fixed point at the same parameters. -/
 namespace Linea.Core.Mixed.Marked
-variable {d : Nat} {ds : Table d} {B : Receiver d}
+variable {d : Nat} {ds : Library d} {B : Receiver d}
 
 theorem receiverRead (ok : admit ds = true) (hb : Block.codata B ∈ ds)
     (prior : Prior (model (loaded ok)) B.key.level) : ReceiverRead (model (loaded ok)) B := by

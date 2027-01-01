@@ -9,7 +9,7 @@ open Dispatch (head)
 open Usage
 open Linea.Core.Runtime (erase mask dummy subst Funded funded split instantiate)
 
-variable {d n : Nat} {ds : Table d} {ρ : Store d n} {x y : Term (d+n)}
+variable {d n : Nat} {ds : Library d} {ρ : Store d n} {x y : Term (d+n)}
   {e : Event n} {t A : Term d} {u : Budget 0}
 
 private theorem app_inv {q : Grade} {f a : Term d}
@@ -136,7 +136,7 @@ private theorem advances {m z : Term d} (p : Steps (program ds) (n := 0) t m)
 
 /-- All weak machine steps, with the successor first for accessibility.
 The strategies can choose different paths through this relation. -/
-def Next (ds : Table d) (ρ : Store d n) (y x : Term (d+n)) :=
+def Next (ds : Library d) (ρ : Store d n) (y x : Term (d+n)) :=
   ∃ e, Transition ds ρ x e y
 
 /-- With a checked closed representative every weak machine path ends.

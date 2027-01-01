@@ -20,7 +20,7 @@ structure Inst (ds : Library 51) (l : Locals 51 m) (r : Locals 51 n)
     (s : Subst (51+m) (51+n)) : Prop where
   valid : Valid ds r
   fixed : Fixed s
-  images : Images ds (l.context ds.signature) (r.context ds.signature) s
+  images : Mixed.Images ds (l.context ds.signature) (r.context ds.signature) s
 
 def initial : Subst (51+0) (51+n) := fun i => Code.key i.rev
 def extend (s : Subst (51+m) (51+n)) (x : T n) : Subst (51+(m+1)) (51+n) :=
@@ -89,14 +89,14 @@ theorem Inst.key (i : Inst ds l r s) (j : Fin 51) :
     (Code.key j).subst s = Code.key j := i.fixed j
 
 theorem Inst.typed (i : Inst ds l r s) (h : Typing ds l t a) :
-    Typing ds r (t.subst s) (a.subst s) := h.subst i.fixed i.images
+    Typing ds r (t.subst s) (a.subst s) := Mixed.Typed.subst h i.fixed i.images
 
 theorem Inst.proof (i : Inst ds l r s) (h : Judgment ds l t a Budget.empty) :
     Judgment ds r (t.subst s) (a.subst s) Budget.empty := by
   let M : Matrix m n := ⟨fun _ => Budget.empty, rfl, fun _ _ => rfl, fun q _ => by
     funext j; cases q <;> rfl, fun _ => Budget.fits_self⟩
   have pay : Usage.Rows ds.signature s M Budget.empty := fun _ h => False.elim (h rfl)
-  exact ⟨h.1,h.2.subst i.valid i.fixed i.images pay⟩
+  exact ⟨h.1,Mixed.Checked.subst h.2 i.valid i.fixed i.images pay⟩
 
 theorem closed (v : Valid ds r) {t a : T 0} (h : Judgment ds .empty t a Budget.empty) :
     Judgment ds r (Code.lift t) (Code.lift a) Budget.empty := by
@@ -108,7 +108,7 @@ theorem applyTy {f a : T n} {b : T (n+1)} {q}
     (ok : ds.load = true) (v : Valid ds r)
     (hf : Typing ds r f (.pi q a b)) (hx : Typing ds r x a) :
     Typing ds r (.app q f x) (b.instantiate x) :=
-  (Locals.Valid.ready v ok).apply hf hx (.refl _)
+  (Mixed.Ready.ofValid v ok).apply hf hx (.refl _)
 
 theorem lift_fixed (t : T 0) (h : Fixed s) : (Code.lift t).subst s = Code.lift t :=
   Code.lift_fixed t h
@@ -116,7 +116,7 @@ theorem lift_fixed (t : T 0) (h : Fixed s) : (Code.lift t).subst s = Code.lift t
 theorem Inst.lift (i : Inst ds l r s) (t : T 0) :
     (Code.lift t).subst s = Code.lift t := lift_fixed t i.fixed
 
-theorem soundConv (h : Code.test ds x y = true) : Conv ds x y := Code.sound h
+theorem soundConv (h : Code.test ds x y = true) : Mixed.Conv ds.program x y := Code.sound h
 
 def idTy (a x y : T n) := Term.app .zero (.app .zero (.app .zero (Code.key 22) a) x) y
 def refl (a x : T n) := Term.app .zero (.app .zero (Code.key 23) a) x
@@ -131,7 +131,7 @@ def identity (ds : Library 51) : Bool :=
 both endpoints have been typed and their conversion established. -/
 theorem witness {a : T n} (ok : identity ds = true) (v : Valid ds r)
     (ha : Typing ds r a (.univ 0)) (hx : Typing ds r x a) (hy : Typing ds r y a)
-    (e : Conv ds x y) : Judgment ds r (refl a y) (idTy a x y) Budget.empty := by
+    (e : Mixed.Conv ds.program x y) : Judgment ds r (refl a y) (idTy a x y) Budget.empty := by
   simp only [identity, Bool.and_eq_true] at ok
   obtain ⟨p,q⟩ := ok
   have A := (start v).push (a := .univ 0) ha

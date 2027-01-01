@@ -2,7 +2,7 @@ import Linea.Core.Reducibility.Candidate
 
 /-! β expansion and action on further arguments in a fixed local scope. -/
 namespace Linea.Core.Reducibility
-variable {d n : Nat} {ds : Library d} {q : Grade} {P X : Pred (d+n)}
+variable {d n : Nat} {ds : Families d} {q : Grade} {P X : Pred (d+n)}
   {a x : Term (d+n)} {b : Term (d+(n+1))}
 
 theorem snLam (q : Grade) (ha : StronglyNormalizing ds a) (hb : StronglyNormalizing ds b) :
@@ -45,7 +45,7 @@ theorem Candidate.beta (c : Candidate ds P)
 /-- A local test for a method that still needs further arguments.
 This only asks for applications in the current scope. The Kripke
 interpretation of function types is FunctionAt. -/
-def Acts (ds : Library d) (q : Grade) (X P : Pred (d+n)) (f : Term (d+n)) :=
+def Acts (ds : Families d) (q : Grade) (X P : Pred (d+n)) (f : Term (d+n)) :=
   StronglyNormalizing ds f ∧ ∀ x, X x → P (.app q f x)
 
 theorem Candidate.acts (c : Candidate ds P) (dX : Candidate ds X) (q : Grade) :

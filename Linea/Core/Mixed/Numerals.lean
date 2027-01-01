@@ -1,21 +1,11 @@
+import Linea.Core.Mixed.NumeralSyntax
 import Linea.Core.Mixed.TotalEvaluation
 
 /-! Reading closed unary naturals. The family may occur anywhere in the
 table. Constructor levels are converted to variable indices before decoding. -/
 namespace Linea.Core.Mixed.Checker
 
-variable {d : Nat} {ds : Table d}
-
-/-- Decode exactly the grade-one successor spine ending at zero.
-The caller identifies the two constructor slots. -/
-def readNat (z s : Fin d) : Term d → Option Nat
-  | .var i => if i = z then some 0 else none
-  | .app .one (.var i) x => if i = s then Nat.succ <$> readNat z s x else none
-  | _ => none
-
-def numeral (z s : Fin d) : Nat → Term d
-  | 0 => .var z
-  | k+1 => .app .one (.var s) (numeral z s k)
+variable {d : Nat} {ds : Library d}
 
 theorem readNumeral (z s : Fin d) (k : Nat) :
     readNat z s (numeral z s k) = some k := by
@@ -123,10 +113,10 @@ theorem natural (load : load ds = true) (mem : Marked.Declared ds N.family)
 
 /-- Check the closed source at Nat with the empty budget and decode its
 normal form. The membership premise of `succeeds` fixes the intended slots. -/
-def run (ds : Table d) (t : Term d) : Option Nat :=
+def run (ds : Library d) (t : Term d) : Option Nat :=
   (runTotal ds .empty t N.typeTerm Budget.empty).bind fun r => readNat N.z N.s r.value
 
-theorem run_iff (ds : Table d) (k : Nat) :
+theorem run_iff (ds : Library d) (k : Nat) :
     N.run ds t = some k ↔ Judgment ds .empty t N.typeTerm Budget.empty ∧
       Steps (program ds) (n := 0) t (numeral N.z N.s k) ∧
       Marked.Normal (program ds) (n := 0) (numeral N.z N.s k) := by

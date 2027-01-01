@@ -5,7 +5,8 @@ open Linea.Core
 
 -- No empty-block exception and no room for a third head.
 def empty : Family 3 := ⟨⟨51,0⟩,0,.nil,none,0,[],⟨19,1⟩,.one,[]⟩
-def generated (D : Family d) (w z : Nat) : Library d := (D.generate w z).toList
+def generated (D : Family d) (w z : Nat) : Library d :=
+  Library.ofFamilies (D.generate w z).toList
 #guard (generated empty 71 51).admit
 #guard !(generated empty 51 17).allocated
 #guard (generated empty 71 12).resolve 12 == none
@@ -19,7 +20,7 @@ def based (name : Nat) : Family 5 :=
 def test (name : Nat) : Bool :=
   let ds := generated (based name) 8 33
   ds.admit && ds.entries.map (fun e => e.1.name) == [name,72,12,8,33] &&
-    (List.finRange 5).map (fun i => (Dispatch.find ds i).map Rule.scrut) ==
+    (List.finRange 5).map (fun i => (Mixed.lookup ds.program i).map Mixed.Code.grade) ==
       [none,none,some .one,some .many,some .zero]
 #guard test 0 && test 109
 #guard !(generated (based 0) 8 8).allocated

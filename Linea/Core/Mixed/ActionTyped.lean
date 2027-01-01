@@ -6,7 +6,7 @@ import Linea.Core.Mixed.LayerTyped
 binds a fresh variable even when the final answer is a fixed function. -/
 namespace Linea.Core.Mixed
 open Dispatch
-variable {d k n : Nat} {ds : Table d} {Γ : Context (d+n)}
+variable {d k n : Nat} {ds : Library d} {Γ : Context (d+n)}
 
 /-- A well-formed destination result supplies the sorts under all requests.
 The introduction level is independent of the receiver level. -/

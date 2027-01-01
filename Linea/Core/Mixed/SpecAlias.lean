@@ -54,7 +54,7 @@ private def operations : Block d → List (Key d × InstanceId × Operation Nat)
       (B.methods.zipIdx.map (fun (m, n) => (m.key, B.id, .observer n)) ++
        (B.roll, B.id, .roll) :: B.intros.map (fun i => (i.key, B.id, .intro i.level)))
 
-def operationAt (ds : Table d) (j : Fin d) : Option (InstanceId × Operation Nat) :=
+def operationAt (ds : Library d) (j : Fin d) : Option (InstanceId × Operation Nat) :=
   ((ds.flatMap operations).find? fun a => a.1.level.val == j.val).map Prod.snd
 
 private theorem discardIndex (g : α → β) (xs : List α) (n : Nat) :
@@ -70,7 +70,7 @@ private theorem operation_roles (b : Block d) :
   case data a => rw [discardIndex (xs := a.family.ctors) (fun c => (c.key, Role.ctor a.id))]
   case codata B => rw [discardIndex (xs := B.methods) (fun m => (m.key, Role.observer B.id))]
 
-theorem role_operationAt (ds : Table d) (j : Fin d) :
+theorem role_operationAt (ds : Library d) (j : Fin d) :
     Mixed.role ds j = (operationAt ds j).map (fun a => a.2.role a.1) := by
   have e : roles ds = (ds.flatMap operations).map (fun a => (a.1, a.2.2.role a.2.1)) := by
     simp only [roles, List.map_flatMap, operation_roles]
@@ -91,7 +91,7 @@ private theorem operations_map (f : Nat → Nat) (b : Block d) :
     cases ix <;> simp only [block, receiver, operations, List.map_cons, List.map_append,
       List.zipIdx_map, List.map_map] <;> rfl
 
-theorem operationAt_map (f : Nat → Nat) (ds : Table d) (j : Fin d) :
+theorem operationAt_map (f : Nat → Nat) (ds : Library d) (j : Fin d) :
     operationAt (table f ds) j =
       (operationAt ds j).map (fun a => (ident f a.1, a.2.map f)) := by
   have e : (table f ds).flatMap operations =
@@ -100,7 +100,7 @@ theorem operationAt_map (f : Nat → Nat) (ds : Table d) (j : Fin d) :
   rw [operationAt, e, List.find?_map, operationAt, Option.map_map, Option.map_map]
   rfl
 
-structure BindingsValid (L : Labels p) (ρ : Val p) (ds : Table d)
+structure BindingsValid (L : Labels p) (ρ : Val p) (ds : Library d)
     (bindings : List (Binding p d)) : Prop where
   exactAt : ∀ x ∈ bindings, operationAt (table (assign L ρ) ds) x.slot = some (x.key ρ)
   roleAt : ∀ x ∈ bindings, Mixed.role (table (assign L ρ) ds) x.slot =
@@ -123,7 +123,7 @@ private def agree (r : Level p → Level p → Bool) (x : Binding p d)
     (origin : Nat) (levels : List (Level p)) (op : Operation (Level p)) : Bool :=
   decide (x.owner.origin = origin) && tupleBy r x.owner.levels levels && opBy r x.op op
 
-private def slotOK (L : Labels p) (es : Equalities p) (ds : Table d) (x : Binding p d) :=
+private def slotOK (L : Labels p) (es : Equalities p) (ds : Library d) (x : Binding p d) :=
   match operationAt ds x.slot with
   | none => false
   | some (id, op) => agree es.equal x id.origin (id.levels.map L) (op.map L)
@@ -134,12 +134,24 @@ private def separate (xs : Apart p) (x y : Binding p d) : Bool :=
   decide (x.slot = y.slot) ||
     !agree (fun u v => !apart xs u v) x y.owner.origin y.owner.levels y.op
 
-def checkBindings (L : Labels p) (xs : Apart p) (es : Equalities p) (ds : Table d)
+/-- Branches record inequalities between the chosen representatives.
+If v aliases u, the request at v and a competing request at w can
+therefore use the recorded u ≠ w, even when v ≠ w is absent. -/
+private def representative (L : Labels p) (ds : Library d) (x : Binding p d) : Binding p d :=
+  match operationAt ds x.slot with
+  | none => x
+  | some (id, op) => ⟨⟨id.origin,id.levels.map L⟩,op.map L,x.slot⟩
+
+private def disjointSlots (xs : Apart p) (bs : List (Binding p d)) :=
+  bs.all fun x => bs.all (separate xs x)
+
+def checkBindings (L : Labels p) (xs : Apart p) (es : Equalities p) (ds : Library d)
     (bindings : List (Binding p d)) : Bool :=
-  bindings.all fun x => slotOK L es ds x && bindings.all (separate xs x)
+  bindings.all (slotOK L es ds) &&
+    (disjointSlots xs bindings || disjointSlots xs (bindings.map (representative L ds)))
 
 variable {L : Labels p} {xs : Apart p} {es : Equalities p} {ρ : Val p}
-  {ds : Table d} {bindings : List (Binding p d)}
+  {ds : Library d} {bindings : List (Binding p d)}
 
 private theorem tuple_eq (facts : es.Hold ρ) {us vs : List (Level p)}
     (h : tupleBy es.equal us vs = true) :
@@ -214,19 +226,38 @@ private theorem separate_sound (apartOK : Valid xs ρ) {x y : Binding p d}
     op_mayAgree apartOK operation, Bool.and_true, Bool.not_true, Bool.or_false,
     decide_eq_true_eq] using h
 
+private theorem representative_eq {x : Binding p d}
+    (h : operationAt (table (assign L ρ) ds) x.slot = some (x.key ρ)) :
+    (representative L ds x).slot = x.slot ∧ (representative L ds x).key ρ = x.key ρ := by
+  rw [operationAt_map] at h
+  obtain ⟨⟨id,op⟩,e,key⟩ := Option.map_eq_some_iff.mp h
+  rw [representative,e,← key]
+  cases op <;> simp only [Binding.key,ident,Operation.map,List.map_map] <;> exact ⟨trivial,rfl⟩
+
 theorem checkBindings_sound (facts : es.Hold ρ) (apartOK : Valid xs ρ)
     (ok : checkBindings L xs es ds bindings = true) : BindingsValid L ρ ds bindings := by
-  simp only [checkBindings, List.all_eq_true, Bool.and_eq_true] at ok
-  have bound (x) (mem : x ∈ bindings) := slot_sound facts (ok x mem).1
+  obtain ⟨slots,distinct⟩ := Bool.and_eq_true_iff.mp ok
+  have bound (x) (mem : x ∈ bindings) := slot_sound facts (List.all_eq_true.mp slots x mem)
+  simp only [Bool.or_eq_true,disjointSlots,List.all_eq_true] at distinct
   refine ⟨bound, ?_, ?_⟩
   · intro x hx
     rw [role_operationAt, bound x hx]
     rfl
   · intro x hx y hy
-    refine ⟨fun same => ?_, separate_sound apartOK ((ok x hx).2 y hy)⟩
-    have h := bound x hx
-    rw [same, bound y hy] at h
-    exact (Option.some.inj h).symm
+    constructor
+    · intro same
+      have h := bound x hx
+      rw [same, bound y hy] at h
+      exact (Option.some.inj h).symm
+    · intro eq
+      rcases distinct with requested | chosen
+      · exact separate_sound apartOK (requested x hx y hy) eq
+      · obtain ⟨slotX,keyX⟩ := representative_eq (bound x hx)
+        obtain ⟨slotY,keyY⟩ := representative_eq (bound y hy)
+        rw [← slotX,← slotY]
+        exact separate_sound apartOK
+          (chosen _ (List.mem_map_of_mem hx) _ (List.mem_map_of_mem hy))
+          (keyX.trans (eq.trans keyY.symm))
 
 /-- First-occurrence resolution identifies owners. Sharing an operation
 slot additionally requires agreement on the member, mode or seed. -/
@@ -249,7 +280,7 @@ def roleLevels (f : Nat → Nat) : Role → Role
   | .roll a => .roll (ident f a)
   | .intro a v => .intro (ident f a) (f v)
 
-theorem role_map (f : Nat → Nat) (ds : Table d) (j : Fin d) :
+theorem role_map (f : Nat → Nat) (ds : Library d) (j : Fin d) :
     Mixed.role (table f ds) j = (Mixed.role ds j).map (roleLevels f) := by
   rw [role_operationAt, operationAt_map, role_operationAt]
   cases operationAt ds j with

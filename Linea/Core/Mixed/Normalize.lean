@@ -4,16 +4,16 @@ import Linea.Core.Mixed.Normalization
 `Marked.reductionCase`. On loaded tables, `unique` identifies any two
 convertible normal forms, including in open contexts. -/
 namespace Linea.Core.Mixed.Checker
-variable {d n : Nat} {ds : Table d} {a b : Term (d+n)}
+variable {d n : Nat} {ds : Library d} {a b : Term (d+n)}
 
-abbrev Result (ds : Table d) (t : Term (d+n)) :=
+abbrev Result (ds : Library d) (t : Term (d+n)) :=
   {u // Steps (program ds) t u ∧ Marked.Normal (program ds) u}
 
 private def prepend (s : Step (program ds) a b) (r : Result ds b) : Result ds a :=
   ⟨r.val,Path.trans (.snoc .nil s) r.property.1,r.property.2⟩
 
 /-- Fuel counts probes per normalization, including the final normality test. -/
-def search (ds : Table d) (t : Term (d+n)) : Nat → Option (Result ds t)
+def search (ds : Library d) (t : Term (d+n)) : Nat → Option (Result ds t)
   | 0 => none
   | k+1 =>
     match Marked.reductionCase (program ds) t with
@@ -33,7 +33,7 @@ local instance :
       exact ih u e
 
 /-- Accessibility supplies recursion for the unbounded driver. -/
-def normalize (ds : Table d) (t : Term (d+n)) (h : Marked.StronglyNormalizing (program ds) t) :
+def normalize (ds : Library d) (t : Term (d+n)) (h : Marked.StronglyNormalizing (program ds) t) :
     Result ds t :=
   match Marked.reductionCase (program ds) t with
   | .done r => ⟨t,.nil,r⟩

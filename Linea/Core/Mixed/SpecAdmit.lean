@@ -35,16 +35,16 @@ private def methodsOK (L : Labels p) (es : Equalities p) (cat : Catalog d)
   | some a, ms => typeOK L es Γ u a &&
       ms.all fun m => resultOK L es cat (k := k+1) (Context.push Γ a) u m.result
 
-private def blockOK (L : Labels p) (es : Equalities p) (ds : Table d) : Block d → Bool
+private def blockOK (L : Labels p) (es : Equalities p) (ds : Library d) : Block d → Bool
   | .data a =>
     a.family.annotations && a.family.erasedOK && Scheme.smallOK L (types ds) a.family es
   | .codata B =>
     methodsOK L es (catalog ds) (B.params.context (types ds)) B.level B.index B.methods
 
-def sortedSmall (L : Labels p) (es : Equalities p) (ds : Table d) : Bool :=
+def sortedSmall (L : Labels p) (es : Equalities p) (ds : Library d) : Bool :=
   decide (∀ i, Scheme.rowsOK L (types ds) i = true) && ds.all (blockOK L es ds)
 
-variable {L : Labels p} {es : Equalities p} {ρ : Val p} {cat : Catalog d} {ds : Table d}
+variable {L : Labels p} {es : Equalities p} {ρ : Val p} {cat : Catalog d} {ds : Library d}
 
 private theorem fits_sound (facts : es.Hold ρ) {v u : Level p} (ok : fits es v u = true) :
     v.eval ρ ≤ u.eval ρ := by
@@ -106,7 +106,7 @@ theorem sortedSmall_sound (facts : es.Hold ρ)
     (md : ∀ D ∈ (catalog ds).map Instance.family, (Specialize.family (assign L ρ) D).modesOK = true)
     (ty : types (table (assign L ρ) ds) = fun i => (types ds i).levels (assign L ρ))
     (ok : sortedSmall L es ds = true) :
-    (∀ i, Library.sorted (types (table (assign L ρ) ds)) i = true) ∧
+    (∀ i, Families.sorted (types (table (assign L ρ) ds)) i = true) ∧
     (∀ B, Block.codata B ∈ ds → smallReceiver (catalog (table (assign L ρ) ds))
       (types (table (assign L ρ) ds)) (receiver (assign L ρ) B) = true) ∧
     (table (assign L ρ) ds).all (admissible (types (table (assign L ρ) ds))) = true := by

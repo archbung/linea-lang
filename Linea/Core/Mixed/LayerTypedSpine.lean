@@ -7,7 +7,7 @@ with the same parameter telescope. In particular, this supplies the
 eliminator of the offer and every constructor of the response. -/
 namespace Linea.Core.Mixed.Layer
 open Dispatch
-variable {d n k a : Nat} {ds : Table d} {Γ : Context (d+n)} {L : Layer d k}
+variable {d n k a : Nat} {ds : Library d} {Γ : Context (d+n)} {L : Layer d k}
   {s : Subst (d+k) (d+n)} {S : Term (d+n)} {D T : Family d}
 
 /-- Reuse the parameter images of a typed spine at another declaration

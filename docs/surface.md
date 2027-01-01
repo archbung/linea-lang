@@ -276,7 +276,7 @@ The last line of output will be `Succ (Succ Zero)`.
 
 The command checks the entire file before printing any results. Even a
 bad final expression suppresses earlier output. After checking, `Source.results`
-uses [`Checker.evaluateTotal`](../Linea/Core/TotalEvaluation.lean) on each
+uses [`Checker.evaluateTotal`](../Linea/Core/Mixed/TotalEvaluation.lean) on each
 checked expression in order. It prints full source normal forms, including
 type arguments and proofs. The printer shows hidden arguments in Core
 order without braces, so reinsert braces before using that output in a

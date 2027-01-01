@@ -4,7 +4,7 @@ import Linea.Core.Mixed.ActionTypedBase
 /-! A layer parameter can be the receiver being formed. Require its
 sort but use only ordinary parameters in later domain computations. -/
 namespace Linea.Core.Mixed.Marked
-variable {d k n : Nat} {ds : Table d}
+variable {d k n : Nat} {ds : Library d}
 
 structure Scoped (M : Atoms ds) (x : Nat) (ok : Fin (d+k) → Bool) (p : Fin (d+k) → Prop)
     (Γ : Context (d+k)) (e : Subst (d+k) (d+n)) (b : Bool) (J : Term (d+n)) : Prop where

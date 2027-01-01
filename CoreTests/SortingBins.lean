@@ -46,11 +46,11 @@ def binTests (ds : Library 51) :=
 variable {ds : Library 51} {c : Code}
 
 private theorem binRules (ok : c.binTests b ds = true) (a k t x l r : T n) :
-    Conv ds (observeBins b a c.zero (c.nil a)) (c.buckets a (blank a) (blank a)) ∧
+    Mixed.Conv ds.program (observeBins b a c.zero (c.nil a)) (c.buckets a (blank a) (blank a)) ∧
     ∀ flag,
-      Conv ds (observeBins b a (c.succ k) (c.cons a k (c.record a flag x) t))
+      Mixed.Conv ds.program (observeBins b a (c.succ k) (c.cons a k (c.record a flag x) t))
         (c.collect a flag x ·₁ observeBins b a k t) ∧
-      Conv ds (c.collect a flag x ·₁ c.buckets a l r) (c.put a flag x l r) := by
+      Mixed.Conv ds.program (c.collect a flag x ·₁ c.buckets a l r) (c.put a flag x l r) := by
   let terms : Fin 6 → T n := Fin.cases a (Fin.cases k (Fin.cases t
     (Fin.cases x (Fin.cases l (Fin.cases r Fin.elim0)))))
   let s := Subst.ofLocals (Nat.le_refl 51) terms
@@ -67,7 +67,7 @@ private theorem binRules (ok : c.binTests b ds = true) (a k t x l r : T n) :
       Bool.false_eq_true, ↓reduceIte, Term.subst_weaken, Term.subst, decl, decl₂,
       Template.lift_fixed _ fixed]
     rfl
-  have h : ∀ p ∈ c.equationsBins b a k t x l r, Conv ds p.1 p.2 := by
+  have h : ∀ p ∈ c.equationsBins b a k t x l r, Mixed.Conv ds.program p.1 p.2 := by
     rw [eq]
     intro p hp
     obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hp
@@ -86,14 +86,15 @@ def expectedBins (a : T n) (f : Nat → T n) (xs : Rows) :=
   c.buckets a (contents a f (block false xs)) (contents a f (block true xs))
 
 private theorem extract (ok : c.binTests b ds = true) (a : T n) (f : Nat → T n) (xs : Rows) :
-    Conv ds (observeBins b a (c.num xs.length) (c.encode a f xs)) (c.expectedBins a f xs) := by
+    Mixed.Conv ds.program (observeBins b a (c.num xs.length) (c.encode a f xs))
+      (c.expectedBins a f xs) := by
   induction xs with
   | nil => exact (binRules b ok a a a a a a).1
   | cons z xs ih =>
     obtain ⟨flag,i⟩ := z
     obtain ⟨start,finish⟩ := (binRules b ok a (c.num xs.length) (c.encode a f xs) (f i)
       (contents a f (block false xs)) (contents a f (block true xs))).2 flag
-    have step := start.trans ((Conv.app .one (.refl _) ih).trans finish)
+    have step := start.trans ((Mixed.Conv.app .one (.refl _) ih).trans finish)
     cases flag <;> exact step
 
 variable (c)
@@ -119,7 +120,7 @@ private theorem observeTyped (ok : c.binsLaws b ds = true) (v : Valid ds l)
     (ha : Typing ds l a (.univ 0)) (hi : Typing ds l i nat) (ht : Typing ds l t (c.vec a i)) :
     Typing ds l (observeBins b a i t) (c.binsTy a) := by
   have j := c.observer b ok
-  have w := Locals.Valid.ready v (Library.loaded j.1)
+  have w := Mixed.Ready.ofValid v (Library.loaded j.1)
   have e := Template.start v
   have p := e.push (a := .univ 0) ha
   have r := indexedInst v ha hi
@@ -161,7 +162,7 @@ theorem stability (basic : c.basic ds = true) (ok : c.binsLaws b ds = true) (v :
     (ha : Typing ds l a (.univ 0)) (f : Nat → T n) (xs : Rows)
     (pay : ∀ z ∈ xs, Typing ds l (f z.2) a) {out : T n}
     (call : Typing ds l out (c.vec a (c.num xs.length)))
-    (go : Steps ds out (c.encode a f (ordered xs))) :
+    (go : Mixed.Steps ds.program out (c.encode a f (ordered xs))) :
     Judgment ds l (c.stableProof b a (c.num xs.length) (c.encode a f xs))
       (c.stableTy b a (c.num xs.length) (c.encode a f xs) out) Budget.empty := by
   have hi := c.numTyped basic v xs.length
@@ -177,6 +178,6 @@ theorem stability (basic : c.basic ds = true) (ok : c.binsLaws b ds = true) (v :
   obtain ⟨_,perm,ties⟩ := correct xs
   rw [← perm.length_eq, expectedBins, ties false, ties true] at result
   exact Template.witness idOk v bins after before
-    ((Conv.app .one (.refl _) go.conv).trans (result.trans (extract b eqs a f xs).symm))
+    ((Mixed.Conv.app .one (.refl _) go.conv).trans (result.trans (extract b eqs a f xs).symm))
 
 end Tests.Sorting.Code

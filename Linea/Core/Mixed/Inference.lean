@@ -4,27 +4,27 @@ import Linea.Core.Mixed.Preservation
 /-! Infer a normal type or rule out every type. Only terms already
 proved to inhabit a universe reach the normalization method. -/
 namespace Linea.Core.Mixed.Checker
-variable {d n : Nat} {ds : Table d} {Γ : Context (d+n)} {l : Locals d n}
+variable {d n : Nat} {ds : Library d} {Γ : Context (d+n)} {l : Locals d n}
   {t a b f x : Term (d+n)} {q : Grade}
 
-abbrev Valid (ds : Table d) (l : Locals d n) := l.Valid (signature ds) (Conv (program ds))
-abbrev Typing (ds : Table d) (l : Locals d n) (t a : Term (d+n)) :=
+abbrev Valid (ds : Library d) (l : Locals d n) := l.Valid (signature ds) (Conv (program ds))
+abbrev Typing (ds : Library d) (l : Locals d n) (t a : Term (d+n)) :=
   Typed ds (l.context (signature ds)) t a
 
 /-- A method may run out of fuel. It can only return a reachable normal form. -/
-abbrev Method (ds : Table d) (M : Type → Type) :=
+abbrev Method (ds : Library d) (M : Type → Type) :=
   ∀ {n} {l : Locals d n} (t : Term (d+n)), Valid ds l →
     (∃ i, Typing ds l t (.univ i)) → M (Result ds t)
 
-inductive Answer (ds : Table d) (l : Locals d n) (t : Term (d+n)) where
+inductive Answer (ds : Library d) (l : Locals d n) (t : Term (d+n)) where
   | ok (a : Term (d+n)) (ty : Typing ds l t a) (nf : Marked.Normal (program ds) a)
   | no (refute : ∀ {a}, Typing ds l t a → False)
 
-inductive SortResult (ds : Table d) (l : Locals d n) (t : Term (d+n)) where
+inductive SortResult (ds : Library d) (l : Locals d n) (t : Term (d+n)) where
   | ok (i : Nat) (ty : Typing ds l t (.univ i))
   | no (refute : ∀ {i}, Typing ds l t (.univ i) → False)
 
-private theorem normalUniv (ds : Table d) (i : Nat) :
+private theorem normalUniv (ds : Library d) (i : Nat) :
     Marked.Normal (program ds) (n := n) (.univ i) := by
   intro y h
   cases h with | root e => contradiction

@@ -9,12 +9,12 @@ open Mixed.Checker Usage Budget
 open Dispatch (head)
 open Linea.Core.Runtime (erase again demand subst agree funded)
 
-variable {d n : Nat} {ds : Table d} {ρ : Store d n} {x y : Term (d+n)}
+variable {d n : Nat} {ds : Library d} {ρ : Store d n} {x y : Term (d+n)}
   {z : Term d} (N : NatShape d)
 
 /-- A successful name tick takes priority. The only extra evaluation
 context is the child of this family's literal successor. -/
-def spineTick (ds : Table d) (ρ : Store d n) (t : Term (d+n)) :
+def spineTick (ds : Library d) (ρ : Store d n) (t : Term (d+n)) :
     Option (Tick ds ρ t) :=
   match tick ds .name ρ t with
   | some k => some k
@@ -147,7 +147,7 @@ private theorem spineEnd (h : Acc (Next ds ρ) x)
 /-- The source decoder, the literal machine numeral and the lookup
 guarantee refer to the same execution. The final term also passes the
 strict stopping test, without asserting equal logs for the strategies. -/
-def SpineResult (ds : Table d) (ρ : Store d n) (x : Term (d+n))
+def SpineResult (ds : Library d) (ρ : Store d n) (x : Term (d+n))
     (u : Budget n) (r : Term (d+n) × List (Fin n)) : Prop :=
   spineTick N ds ρ r.1 = none ∧ tick ds .strict ρ r.1 = none ∧
   (∃ k, N.run ds (x.subst (close ρ)) = some k ∧

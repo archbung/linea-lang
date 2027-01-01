@@ -6,7 +6,7 @@ import Linea.Core.Mixed.DataTypedRecovery
 the type of the source layer, which may have an open index. -/
 namespace Linea.Core.Mixed.Layer
 open Dispatch
-variable {d n k : Nat} {ds : Table d} {Γ : Context (d+n)} {L : Layer d k}
+variable {d n k : Nat} {ds : Library d} {Γ : Context (d+n)} {L : Layer d k}
   {s : Subst (d+k) (d+n)} {S R f x : Term (d+n)} {D T : Family d}
 
 theorem finish {u : Nat} (w : Ready ds Γ) (len : L.args.length + 1 = D.arity)

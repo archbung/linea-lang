@@ -6,7 +6,7 @@ telescope still agrees with a target constructor. In particular the
 ordinary domains retain the bounds proved at the target level. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (parameters)
-variable {d k n : Nat} {ds : Table d} {M : Atoms ds} {B : Receiver d}
+variable {d k n : Nat} {ds : Library d} {M : Atoms ds} {B : Receiver d}
   {b : Bool} {D T : Family d} {L : Layer d k}
   {J S : Term (d+n)} {e : Subst (d+k) (d+n)}
 

@@ -14,7 +14,7 @@ def Block.entries (cat : Catalog d) : Block d → List (Key d × Term d)
       (D.methods.map (fun m => (m.key, observerType cat D m)) ++
        (D.roll, rollType cat D) :: D.intros.map (fun i => (i.key, introType cat D i)))
 
-def entries (ds : Table d) := ds.flatMap (Block.entries (catalog ds))
+def entries (ds : Library d) := ds.flatMap (Block.entries (catalog ds))
 
 /-- The slot key identifies a particular constructor or observer. Retain
 the evaluated owner tuple and the additional level of each intro. -/
@@ -38,19 +38,19 @@ def Block.roles : Block d → List (Key d × Role)
       (D.methods.map (fun m => (m.key, .observer D.id)) ++
        (D.roll, .roll D.id) :: D.intros.map (fun i => (i.key, .intro D.id i.level)))
 
-def roles (ds : Table d) := ds.flatMap Block.roles
+def roles (ds : Library d) := ds.flatMap Block.roles
 
-def role (ds : Table d) (j : Fin d) : Option Role :=
+def role (ds : Library d) (j : Fin d) : Option Role :=
   ((roles ds).find? fun p => p.1.level.val == j.val).map Prod.snd
 
-def resolveName (ds : Table d) (name : Nat) : Option (Fin d) :=
+def resolveName (ds : Library d) (name : Nat) : Option (Fin d) :=
   ((entries ds).find? fun p => p.1.name == name).map fun p => p.1.level
 
-def allocated (ds : Table d) : Bool :=
+def allocated (ds : Library d) : Bool :=
   decide ((entries ds).map (fun e => e.1.level.val) = List.range d) &&
   decide ((entries ds).map (fun e => e.1.name)).Nodup
 
-def types (ds : Table d) : Context d := fun i =>
+def types (ds : Library d) : Context d := fun i =>
   ((entries ds)[i.rev.val]?.map Prod.snd).getD (.univ 0)
 
 def Receiver.group (D : Receiver d) : Option Choice :=
@@ -64,32 +64,32 @@ def Block.choices : Block d → List (Fin d × Option Choice)
   | .data a => a.family.rules.map fun r => (r.key.level, r.owner.group)
   | .codata D => [(D.roll.level, D.group)]
 
-def choice (ds : Table d) (j : Fin d) : Option Choice :=
+def choice (ds : Library d) (j : Fin d) : Option Choice :=
   ((ds.flatMap Block.choices).find? fun p => p.1.val == j.val).bind Prod.snd
 
-def signature (ds : Table d) : Signature d := ⟨types ds, choice ds⟩
+def signature (ds : Library d) : Signature d := ⟨types ds, choice ds⟩
 
 @[simp] theorem entries_data (xs : Catalog d) :
-    entries (xs.map Block.data) = Library.entries (xs.map Instance.family) := by
-  simp only [entries, Library.entries, List.flatMap_map]
+    entries (xs.map Block.data) = Families.entries (xs.map Instance.family) := by
+  simp only [entries, Families.entries, List.flatMap_map]
   rfl
 
 @[simp] theorem resolveName_data (xs : Catalog d) (name : Nat) :
-    resolveName (xs.map Block.data) name = Library.resolve (xs.map Instance.family) name := by
+    resolveName (xs.map Block.data) name = Families.resolve (xs.map Instance.family) name := by
   rw [resolveName, entries_data]
   rfl
 
 @[simp] theorem allocated_data (xs : Catalog d) :
-    allocated (xs.map Block.data) = Library.allocated (xs.map Instance.family) := by
-  simp only [allocated, entries_data, Library.allocated]
+    allocated (xs.map Block.data) = Families.allocated (xs.map Instance.family) := by
+  simp only [allocated, entries_data, Families.allocated]
 
 @[simp] theorem types_data (xs : Catalog d) :
-    types (xs.map Block.data) = Library.types (xs.map Instance.family) := by
+    types (xs.map Block.data) = Families.types (xs.map Instance.family) := by
   funext i
-  simp only [types, entries_data, Library.types]
+  simp only [types, entries_data, Families.types]
 
 @[simp] theorem choice_data (xs : Catalog d) (j : Fin d) :
-    choice (xs.map Block.data) j = (Library.signature (xs.map Instance.family)).choice j := by
+    choice (xs.map Block.data) j = (Families.signature (xs.map Instance.family)).choice j := by
   have rows : (xs.map Block.data).flatMap Block.choices =
       ((xs.map Instance.family).flatMap Family.rules).map (fun r => (r.key.level, r.owner.group)) := by
     simp only [List.flatMap_map, List.map_flatMap]
@@ -98,7 +98,7 @@ def signature (ds : Table d) : Signature d := ⟨types ds, choice ds⟩
   rfl
 
 @[simp] theorem signature_data (xs : Catalog d) :
-    signature (xs.map Block.data) = Library.signature (xs.map Instance.family) := by
+    signature (xs.map Block.data) = Families.signature (xs.map Instance.family) := by
   rw [signature, types_data, funext (choice_data xs)]
   rfl
 
@@ -106,11 +106,11 @@ theorem Block.roles_keys (cat : Catalog d) (b : Block d) :
     b.roles.map Prod.fst = (b.entries cat).map Prod.fst := by
   cases b <;> simp [Block.roles, Block.entries, Family.entries, Rule.entry, Function.comp_def]
 
-theorem roles_keys (ds : Table d) :
+theorem roles_keys (ds : Library d) :
     (roles ds).map Prod.fst = (entries ds).map Prod.fst := by
   simp only [roles, entries, List.map_flatMap, Block.roles_keys (catalog ds)]
 
-variable {ds : Table d}
+variable {ds : Library d}
 
 theorem layout (ok : allocated ds = true) :
     (entries ds).map (fun e => e.1.level.val) = List.range d ∧
@@ -200,7 +200,7 @@ theorem entry (ok : allocated ds = true) {key : Key d} {t : Term d}
   simp only [signature, types, pos, List.getElem?_eq_getElem hi, eq, Option.map_some,
     Option.getD_some]
 
-theorem entry_levels_append (xs ys : Table d) :
+theorem entry_levels_append (xs ys : Library d) :
     (entries (xs ++ ys)).map (fun e => e.1.level.val) =
     (entries xs).map (fun e => e.1.level.val) ++ (entries ys).map (fun e => e.1.level.val) := by
   have keys : (entries (xs ++ ys)).map Prod.fst =
@@ -211,7 +211,7 @@ theorem entry_levels_append (xs ys : Table d) :
 
 /-- A later block cannot claim an earlier slot. The catalog may change
 the types of unresolved references but never their slot positions. -/
-theorem prefix_order {xs ys : Table d} (ok : allocated (xs ++ ys) = true)
+theorem prefix_order {xs ys : Library d} (ok : allocated (xs ++ ys) = true)
     {k l : Key d} {t u : Term d} (p : (k, t) ∈ entries xs) (q : (l, u) ∈ entries ys) :
     k.level.val < l.level.val := by
   have ordered := range_order d

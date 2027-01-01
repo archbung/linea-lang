@@ -255,7 +255,7 @@ judgments. The source generator and printer have separate finite tests.
 
 ## Use one judgment throughout
 
-[`Joint.checked`](../Linea/Core/Joint.lean) takes a quantitative judgment
+[`Joint.checked`](../Linea/Core/Mixed/Joint.lean) takes a quantitative judgment
 for any admitted library and valid locals. It supplies a successful
 decision and certificate, strong normalization, total evaluation and
 uniqueness of the source normal form. Graph membership quantifies over

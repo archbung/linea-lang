@@ -6,7 +6,7 @@ A legal event acts on the actual saved residual. The typed representative
 supplies the protocol view, including any erased index. -/
 namespace Linea.Core.Mixed.Runtime.Script
 open Linea.Core.Runtime (erase)
-variable {d : Nat} {ds : Table d} {E V : Type} {s : Strategy}
+variable {d : Nat} {ds : Library d} {E V : Type} {s : Strategy}
   {x y z : Cursor ds} {p : Protocol ds E V} {es fs : List E} {vs ws : List V}
 
 /-- Read back a weak stop in a typed store as a closed cursor.

@@ -5,7 +5,7 @@ import Linea.Core.Mixed.Roots
 including the optional index. No typing premise is needed. -/
 namespace Linea.Core.Mixed
 open Dispatch (applyArgs head uniform)
-variable {d n k : Nat} {ds : Table d}
+variable {d n k : Nat} {ds : Library d}
 
 def Receiver.head (B : Receiver d) : Term (d+B.arity) :=
   B.params.applyTo B.key.term (fun i => .var (Slot.loc i))

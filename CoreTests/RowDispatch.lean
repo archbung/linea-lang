@@ -84,11 +84,11 @@ theorem contract_eq (r : Rule d) (c : r.owner.Ctor) (xs ys : Args (d+n)) :
 
 /-- Duplicate levels can occur before admission. Search in declaration
 order, checking a family's primary slot before its additional slots. -/
-def find (ds : Library d) (j : Fin d) : Option (Rule d) :=
+def find (ds : Families d) (j : Fin d) : Option (Rule d) :=
   let rules := ds.flatMap fun D => ((D.elim, D.primary) :: D.additional).map (Rule.mk D)
   rules.find? (fun r => r.slot.1.level.val == j.val)
 
-theorem find_eq (ds : Library d) (j : Fin d) : find ds j = Dispatch.find ds j := rfl
+theorem find_eq (ds : Families d) (j : Fin d) : find ds j = Dispatch.find ds j := rfl
 
 def pick (D : Family d) (j : Fin d) :=
   D.ctors.find? (fun c => c.key.level.val == j.val)
@@ -111,7 +111,7 @@ theorem fire_eq (r : Rule d) (a : Fin d) (q : Grade) (xs ys : Args (d+n)) :
   | none => rfl
   | some c => simp only [elimGrades_eq, ctorGrades_eq, contract_eq]
 
-def step (ds : Library d) : Term (d+n) → Option (Term (d+n))
+def step (ds : Families d) : Term (d+n) → Option (Term (d+n))
   | .app q f x =>
     match view (d := d) f [], view (d := d) x [] with
     | some (e, xs), some (a, ys) =>
@@ -121,7 +121,7 @@ def step (ds : Library d) : Term (d+n) → Option (Term (d+n))
     | _, _ => none
   | _ => none
 
-theorem step_eq (ds : Library d) (x : Term (d+n)) : step ds x = Dispatch.step ds x := by
+theorem step_eq (ds : Families d) (x : Term (d+n)) : step ds x = Dispatch.step ds x := by
   cases x with
   | app q f x =>
     rw [step, Dispatch.step]
@@ -139,7 +139,7 @@ theorem step_eq (ds : Library d) (x : Term (d+n)) : step ds x = Dispatch.step ds
         | some r => exact fire_eq r i q xs ys
   | _ => rfl
 
-def patch (ds : Library d) : Term (d+n) → Term (d+n)
+def patch (ds : Families d) : Term (d+n) → Term (d+n)
   | .app .zero f _ =>
     let tag := do
       let (j,_) ← view (d := d) f []
@@ -149,14 +149,14 @@ def patch (ds : Library d) : Term (d+n) → Term (d+n)
     .app .zero f (tag.getD dummy)
   | t => t
 
-theorem patch_eq (ds : Library d) (x : Term (d+n)) : patch ds x = Runtime.patch ds x := by
+theorem patch_eq (ds : Families d) (x : Term (d+n)) : patch ds x = Runtime.patch ds x := by
   cases x with
   | app q => cases q <;> rfl
   | _ => rfl
 
-def root (ds : Library d) (x : Term (d+n)) := (step ds (patch ds x)).map erase
+def root (ds : Families d) (x : Term (d+n)) := (step ds (patch ds x)).map erase
 
-theorem root_eq (ds : Library d) (x : Term (d+n)) : root ds x = Runtime.root ds x := by
+theorem root_eq (ds : Families d) (x : Term (d+n)) : root ds x = Runtime.root ds x := by
   rw [root, patch_eq, step_eq, Runtime.root]
 
 end RowDispatch

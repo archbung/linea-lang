@@ -6,7 +6,7 @@ binder. At the last two producer arguments the same actual index and seed
 open both the callback type and the selected transition type. -/
 namespace Linea.Core.Mixed.Observation
 open Dispatch
-variable {d n k : Nat} {ds : Table d} {Γ : Context (d+n)} {B : Receiver d}
+variable {d n k : Nat} {ds : Library d} {Γ : Context (d+n)} {B : Receiver d}
   {s : Subst (d+k) (d+n)} {I : Intro d} {S g f x : Term (d+n)}
 
 def finish (R : Term (d+k)) (a : Option (Term (d+k))) : Term (d+k+1) :=

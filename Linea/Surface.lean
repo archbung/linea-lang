@@ -32,7 +32,7 @@ private def initial (env : Environment d) : Scope d := fun x => do
   -- Hand-built environments may have no source labels. In that case
   -- inherited parameters are still hidden and can be supplied by position.
   let slots := (env.visibility.lookup key).getD <| Id.run do
-    let some f := env.library.find? fun f => (Dispatch.pick f level).isSome | return []
+    let some f := env.library.families.find? fun f => (Dispatch.pick f level).isSome | return []
     return List.replicate f.arity (some "_")
   return ((.var i, env.library.types i),slots)
 
@@ -74,7 +74,7 @@ private def caseHead (env : Environment d) (scrut : Expr) (ty : Term (d+n))
   let domain ← normal scrut.site env ty
   let bad := failure .typing scrut.site "expected a flat Bit or Decision scrutinee"
   let some (key,args) := Dispatch.view (d := d) (n := n) domain [] | throw bad
-  let some f := env.library.find? fun f => f.key.level.val == key.val | throw bad
+  let some f := env.library.families.find? fun f => f.key.level.val == key.val | throw bad
   let family := globalName env.library env.names key
   unless ["Bit","Decision"].contains family && !f.recursive && f.index.isNone &&
       f.arity == args.length && f.ctors.length == 2 && f.scrut == .one do throw bad
@@ -505,7 +505,8 @@ private def family (env : Environment d) (decl : DataDecl) (start height : Nat) 
 
 def add (env : Environment d) (decl : DataDecl) (start : Nat)
     (owners : List String) (height := 0) (answers : List (String × ElimMode) := [])
-    (qualifiedOnly := false) : Except Error (Environment d) := do
+    (qualifiedOnly := false) (id : Mixed.InstanceId := ⟨start,[]⟩) :
+    Except Error (Environment d) := do
   let name := decl.name.text
   if (env.names.lookup name).isSome || env.ambiguous.contains name then
     throw (failure .declaration decl.name.site "duplicate family or constructor name")
@@ -538,7 +539,7 @@ def add (env : Environment d) (decl : DataDecl) (start : Nat)
       | .zero => ".elim0"
     names := (name ++ suffix,r.key.name) :: names
   let unavailable := if f.singleton then env.unavailable else (name ++ ".elim0") :: env.unavailable
-  return {env with library := env.library ++ [f], names, ambiguous, unavailable, visibility}
+  return {env with library := env.library ++ [.data ⟨id,f⟩], names, ambiguous, unavailable, visibility}
 
 end DataDecl
 
@@ -578,7 +579,7 @@ def loadProgram (ds : List DataDecl) (defs : List Equation) (runs : List Expr)
     let (checked,requests) ← checkProgram env [] defs runs
     return ⟨size, env, h, owners.reverse, checked, requests⟩
   else
-    for (decl,f) in ds.zip env.library do
+    for (decl,f) in ds.zip env.library.families do
       let ctx := f.params.context env.library.types
       unless Library.sorted env.library.types f.key.level.rev do
         let domains := decl.params.map Prod.snd ++ decl.index.toList

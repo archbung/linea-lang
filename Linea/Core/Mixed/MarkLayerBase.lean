@@ -6,7 +6,7 @@ result head. Interpret dependent fields at the expected parameters.
 Only marked successors use the separate family of predicates. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (Args applyArgs head pick ctorGrades parameters)
-variable {d n k : Nat} {ds : Table d}
+variable {d n k : Nat} {ds : Library d}
 
 def layer (M : Ordinary (program ds)) (X : FamilyAt d n) (b : Bool)
     (L : Layer d k) (D : Family d) (s : Subst (d+k) (d+n)) (R x : Term (d+n)) : Prop :=

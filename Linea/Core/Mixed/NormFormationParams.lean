@@ -6,16 +6,16 @@ import Linea.Core.Parameters
 order counts levels from the first slot, in reverse variable order. -/
 namespace Linea.Core.Mixed.Marked
 
-abbrev Application.interpret {d n : Nat} {ds : Table d} (M : Atoms ds)
+abbrev Application.interpret {d n : Nat} {ds : Library d} (M : Atoms ds)
     (a t : Term (d+n)) := Comp M t a
 
 /-- Computability of the local parameter slots, with no requirement on other entries. -/
-abbrev ParamComp {d k n : Nat} {ds : Table d} (M : Atoms ds) (p : Parameters d k)
+abbrev ParamComp {d k n : Nat} {ds : Library d} (M : Atoms ds) (p : Parameters d k)
     (s : Subst (d+k) (d+n)) :=
   ∀ i : Fin k, Comp M (s (Slot.loc i)) (((p.context (types ds)) (Slot.loc i)).subst s)
 
 open Dispatch
-variable {d k n m : Nat} {ds : Table d} {M : Atoms ds} {p : Parameters d k}
+variable {d k n m : Nat} {ds : Library d} {M : Atoms ds} {p : Parameters d k}
   {s : Subst (d+k) (d+n)} {r : Ren (d+n) (d+m)}
 
 theorem valuesLen (p : Parameters d k) (s : Subst (d+k) (d+n)) :

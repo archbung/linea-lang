@@ -8,7 +8,7 @@ namespace Linea.Core.Mixed.Marked
 open Dispatch Indexed
 variable {d n m k : Nat} {b : Bool}
 
-def Plain (ds : Table d) (I : Term (d+n) → Pred (d+n)) (F Y : Term (d+n))
+def Plain (ds : Library d) (I : Term (d+n) → Pred (d+n)) (F Y : Term (d+n))
     {k} (s : Subst (d+k) (d+n)) : Fields d b k → Args (d+n) → Prop
   | .result i, [] => Conv (program ds) (i.applyTo F s) Y
   | .field _ a rest, (_,x)::xs =>
@@ -17,7 +17,7 @@ def Plain (ds : Table d) (I : Term (d+n) → Pred (d+n)) (F Y : Term (d+n))
       Plain ds I F Y (k := k+1) (Slot.cons x s) rest xs
   | _, _ => False
 
-inductive Data (ds : Table d) (D : Family d) (I : Term (d+n) → Pred (d+n))
+inductive Data (ds : Library d) (D : Family d) (I : Term (d+n) → Pred (d+n))
     (F : Term (d+n)) : Index d D.index.isSome n → Term (d+n) → Prop where
   | intro {j w} : StronglyNormalizing (program ds) w →
       (∀ (a : D.Ctor) ys, pick D a.key.level = some a → ys.map Prod.fst = ctorGrades D a →
@@ -35,7 +35,7 @@ end Linea.Core.Mixed.Marked
 
 namespace Linea.Core.Mixed.Marked
 open Dispatch Indexed
-variable {d n m k : Nat} {b : Bool} {D : Family d} {ds : Table d}
+variable {d n m k : Nat} {b : Bool} {D : Family d} {ds : Library d}
   {I : Term (d+n) → Pred (d+n)} {F G Y w : Term (d+n)}
   {j : Index d D.index.isSome n} {r : Ren (d+n) (d+m)}
   {s : Subst (d+k) (d+n)} {fs : Fields d b k} {xs : Args (d+n)}
@@ -203,7 +203,7 @@ end Linea.Core.Mixed.Marked
 
 namespace Linea.Core.Mixed.Marked
 open Dispatch Indexed
-variable {d n k : Nat} {ds : Table d} {D : Family d}
+variable {d n k : Nat} {ds : Library d} {D : Family d}
   {I J : Interp d} {R S : Rel d}
 
 private theorem plainResult {b : Bool} {u : Subst (d+k) (d+n)} {F Y : Term (d+n)}

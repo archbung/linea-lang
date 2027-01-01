@@ -5,7 +5,7 @@ import Linea.Core.Mixed.Validation
 matches a constructor, roll or intro. `compiled_separated` uses allocation
 alone to exclude a second redex at any of these producer heads. -/
 namespace Linea.Core.Mixed
-variable {d : Nat} {cat : Catalog d} {ds : Table d} {p : Program d} {r : Code d}
+variable {d : Nat} {cat : Catalog d} {ds : Library d} {p : Program d} {r : Code d}
 
 theorem compiled_from (h : compile cat ds = some p) (hr : r ∈ p) :
     ∃ b ∈ ds, ∃ rs, compileBlock cat b = some rs ∧ r ∈ rs := by
@@ -34,7 +34,7 @@ def Role.active : Role → Bool
   | .elim .. | .observer .. => true
   | _ => false
 
-private def AtLevel (ds : Table d) (j : Fin d) (active : Bool) : Prop :=
+private def AtLevel (ds : Library d) (j : Fin d) (active : Bool) : Prop :=
   ∃ k a, (k, a) ∈ roles ds ∧ k.level = j ∧ a.active = active
 
 /-- Recover both sides of the dispatch test from the original block.

@@ -8,13 +8,13 @@ open Mixed.Checker Usage
 open Dispatch (head)
 open Linea.Core.Runtime (erase again mask subst)
 
-variable {d n : Nat} {ds : Table d} {l : Locals d n} {u : Budget n}
+variable {d n : Nat} {ds : Library d} {l : Locals d n} {u : Budget n}
   {ρ : Store d n} {x y a : Term (d+n)} {s : Strategy} {fuel : Nat} {log : List (Fin n)}
 
 /-- Every image has its substituted type, including those used only in
 types. Live images must additionally be paid. In particular, a bare
 declaration awaiting a shared method group need not be a paid image. -/
-structure Closing (ds : Table d) (l : Locals d n) (u : Budget n) (ρ : Store d n) : Prop where
+structure Closing (ds : Library d) (l : Locals d n) (u : Budget n) (ρ : Store d n) : Prop where
   typed : Images ds (m := 0) (l.context (signature ds)) (types ds) (close ρ)
   paid : ∀ i, u i ≠ .zero → Usage.Demand (signature ds) (close ρ (Slot.loc i)) (Budget.empty : Budget 0)
 

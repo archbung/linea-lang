@@ -1,11 +1,12 @@
-import Linea.Core.Semantics.Declarations
+import Linea.Core.Semantics.Parameters
+import Linea.Core.Growth
 
 namespace Linea.Core.Semantics
 
-/-! Coherence under insertion of new declaration levels.
-The old values, including their graph function tokens, agree on the nose. -/
+/-! Data codes and operations commute with relocation. The comparison
+uses an arbitrary valuation restricted to the old declaration levels. -/
 namespace GraphExtend
-open Operations GraphBuild GraphCode GraphStable Meaning
+open Operations GraphBuild GraphCode
 open Domain (D Val push lam app)
 
 variable {d e n : Nat} {b : Bool} (h : d ≤ e)
@@ -133,81 +134,6 @@ theorem elimGrow (F : Family d) : elim (F.grow h) = elim F := by
   cases F with
   | mk _ _ p i _ cs _ _ _ =>
     cases i <;> simp only [Family.grow,elim,recG,List.length_map,chooseGrow] <;> rfl
-
-variable {ds : Library d} {es : Library e}
-  (ok : ds.load = true) (ext : (ds.grow h ++ es).load = true)
-
-include ok ext in
-theorem worldGrow {A : Family d → D} {B : Family e → D}
-    (eq : ∀ F ∈ ds, B (F.grow h) = A F) :
-    restrict (n := 0) h (world (ds.grow h ++ es) B) = world ds A := by
-  funext i
-  obtain ⟨k,T,mem,rfl⟩ := Library.covers ok i
-  rw [restrict,Ren.extend,Slot.split_decl,Meaning.pin (codes := B),Meaning.pin (codes := A)]
-  obtain ⟨F,m,row⟩ := List.mem_flatMap.mp mem
-  have mg : F.grow h ∈ ds.grow h ++ es := List.mem_append_left _ (List.mem_map_of_mem m)
-  rw [Family.entries,List.mem_append,List.mem_cons] at row
-  rcases row with (u|row)|row
-  · cases u
-    have key : F.key.level.castLE h = (F.grow h).key.level := by
-      cases F with | mk _ _ _ i _ _ _ _ _ => cases i <;> rfl
-    rw [key,getType ext mg,getType ok m,eq F m]
-  · obtain ⟨c,mc,u⟩ := List.mem_map.mp row
-    cases u
-    obtain ⟨c',mc',key,val⟩ := ctorGrow h F mc
-    change globals _ _ (c.key.grow h).level = _
-    rw [← key,getCtor ext mg mc',getCtor ok m mc,val]
-  · obtain ⟨r,mr,u⟩ := List.mem_map.mp row
-    cases u
-    have mr' : r.grow h ∈ (F.grow h).rules := by
-      rw [Family.grow_rules]
-      exact List.mem_map_of_mem mr
-    change globals _ _ (r.grow h).key.level = _
-    rw [getElim ext mg mr',getElim ok m mr]
-    exact elimGrow h r.owner
-
-include ok ext in
-theorem approxGrow (k : Nat) (F : Family d) :
-    approx (ds.grow h ++ es) k (F.grow h) = approx ds k F := by
-  induction k generalizing F with
-  | zero => rfl
-  | succ k ih =>
-    rw [approx,approx,interpGrow,worldGrow h ok ext (fun F _ => ih F)]
-
-include h in
-theorem later (ok : ds.admit = true) {F : Family d} (m : F ∈ ds) :
-    approx ds e F = codes ds F := by
-  induction h with
-  | refl => rfl
-  | @step k hk ih =>
-    exact (fixedBelow ok k m (Nat.lt_of_lt_of_le F.key.level.isLt hk)).symm.trans ih
-
-theorem coherent (a : ds.admit = true) (b : (ds.grow h ++ es).admit = true) :
-    restrict (n := 0) h (GraphReal.vals (ds.grow h ++ es)) = GraphReal.vals ds := by
-  apply worldGrow h (Library.loaded a) (Library.loaded b)
-  intro F m
-  exact (approxGrow h (Library.loaded a) (Library.loaded b) e F).trans (later h a m)
-
-theorem openTerm (a : ds.admit = true) (b : (ds.grow h ++ es).admit = true)
-    (t : Term (d+n)) (u : Val n) :
-    den (t.grow h) (Slot.split u (globals (ds.grow h ++ es) (codes (ds.grow h ++ es)))) =
-    den t (Slot.split u (globals ds (codes ds))) := by
-  rw [term]
-  apply congrArg (den t)
-  funext i
-  cases i using Slot.cases (d := d) (n := n) with
-  | l j => rw [restrict,Ren.extend,Slot.split_loc,Slot.split_loc,Slot.split_loc]
-  | g j =>
-    rw [restrict,Ren.extend,Slot.split_decl,Slot.split_decl,Slot.split_decl]
-    have eq := congrFun (coherent h a b) (Slot.decl (n := 0) j)
-    rw [restrict,Ren.extend,Slot.split_decl,GraphReal.pinned,GraphReal.pinned] at eq
-    exact eq
-
-theorem realizedExtension (a : ds.admit = true) (b : (ds.grow h ++ es).admit = true) :
-    Real (ds.grow h ++ es).types (GraphReal.vals (ds.grow h ++ es)) ∧
-    Real ds.types (restrict (n := 0) h (GraphReal.vals (ds.grow h ++ es))) := by
-  rw [coherent h a b]
-  exact ⟨GraphReal.real b, GraphReal.real a⟩
 
 end GraphExtend
 

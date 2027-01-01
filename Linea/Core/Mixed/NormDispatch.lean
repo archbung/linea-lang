@@ -6,11 +6,11 @@ A method consumes children at their actual indices and receives the
 recursive answers there. -/
 namespace Linea.Core.Mixed.Marked.Indexed
 open Dispatch
-variable {d n k : Nat} {ds : Table d} {r : Rule d} {b : Bool}
+variable {d n k : Nat} {ds : Library d} {r : Rule d} {b : Bool}
   {s t : Subst (d+k) (d+n)} {P E F G c c' f w Y : Term (d+n)}
   {I : Term (d+n) → Pred (d+n)}
 
-def IndexSN (ds : Table d) : Index d b n → Prop
+def IndexSN (ds : Library d) : Index d b n → Prop
   | .none => True
   | .atTerm i => StronglyNormalizing (program ds) i
 
@@ -23,7 +23,7 @@ def Child (j : Index d b n) (x : Term (d+n)) {k} (s : Subst (d+k) (d+n)) :
   | _,_ => False
 
 /-- Read the actual constructor telescope, including a conversion at the result. -/
-def Payload (ds : Table d) (I : Term (d+n) → Pred (d+n)) (F Y : Term (d+n))
+def Payload (ds : Library d) (I : Term (d+n) → Pred (d+n)) (F Y : Term (d+n))
     {k} (s : Subst (d+k) (d+n)) : Fields d b k → Args (d+n) → Prop
   | .result i, [] => Conv (program ds) (i.applyTo F s) Y
   | .field _ a rest, (_,x)::xs =>
@@ -32,7 +32,7 @@ def Payload (ds : Table d) (I : Term (d+n) → Pred (d+n)) (F Y : Term (d+n))
       I (i.applyTo F s) x ∧ Payload ds I F Y (k := k+1) (Slot.cons x s) rest xs
   | _, _ => False
 
-structure Interpretation (ds : Table d) (I : Term (d+n) → Pred (d+n)) : Prop where
+structure Interpretation (ds : Library d) (I : Term (d+n) → Pred (d+n)) : Prop where
   conv : ∀ {A B}, Conv (program ds) A B → I A = I B
   app : ∀ {q A B f x}, I (.pi q A B) f → I A x → I (B.instantiate x) (.app q f x)
 
@@ -100,7 +100,7 @@ abbrev CEnv (D : Family d) (ys : Args (d+n)) := parameters (d := d) D.arity ys
 abbrev HeadAt (D : Family d) (s : Subst (d+D.arity) (d+n)) := (D.head D.key).subst s
 
 /-- Membership does not depend on a motive, chosen rule or methods. -/
-inductive Members (ds : Table d) (D : Family d) (I : Term (d+n) → Pred (d+n))
+inductive Members (ds : Library d) (D : Family d) (I : Term (d+n) → Pred (d+n))
     (F : Term (d+n)) (Good : Index d D.index.isSome n → Prop) : Index d D.index.isSome n → Term (d+n) → Prop where
   | intro {j w} : StronglyNormalizing (program ds) w →
       (∀ (a : D.Ctor) ys, pick D a.key.level = some a → ys.map Prod.fst = ctorGrades D a →
@@ -254,7 +254,7 @@ theorem contractEq (hp : ps.length = r.scheme.arity) (hm : ms.length = r.scheme.
 abbrev FamilyAt (D : Family d) (ps : List (Term (d+n))) :=
   HeadAt D (env D.arity ps)
 
-def Action (ds : Table d) (D : Family d) (ps : List (Term (d+n))) (P : Term (d+n))
+def Action (ds : Library d) (D : Family d) (ps : List (Term (d+n))) (P : Term (d+n))
     (ms : List (Term (d+n))) (I : Term (d+n) → Pred (d+n)) :=
   ∀ (a : D.Ctor) ys (j : Index d D.index.isSome n) f, pick D a.key.level = some a → ys.map Prod.fst = ctorGrades D a →
     ms[slotOf D a]? = some f →

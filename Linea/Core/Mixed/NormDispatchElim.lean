@@ -4,7 +4,7 @@ import Linea.Core.Mixed.NormDispatch
 the grades needed for `run_dataArm`, including the optional erased index. -/
 namespace Linea.Core.Mixed.Marked.Indexed
 open Dispatch
-variable {d n : Nat} {ds : Table d} {r : Rule d}
+variable {d n : Nat} {ds : Library d} {r : Rule d}
   {P w : Term (d+n)} {ps ms : List (Term (d+n))}
   {I : Term (d+n) → Pred (d+n)}
 

@@ -5,7 +5,7 @@ Only a recursive block needs to fund both a selected method and its
 recursive calls. -/
 namespace Linea.Core.Usage
 open Budget Dispatch
-variable {d n k : Nat} {b : Bool} {S : Signature d} {ds : Library d} {D : Family d}
+variable {d n k : Nat} {b : Bool} {S : Signature d} {ds : Families d} {D : Family d}
   {a v : Budget n} {r f x t : Term (d+n)}
 
 private theorem erasedSupply (off : D.scrut = .zero) (hf : Demand S f a)
@@ -130,7 +130,7 @@ theorem distinctIota (nd : (ds.flatMap keys).Nodup) (e : step ds x = some t) :
     have sep := disjoint_of_nodup nd (selected hd).1
       (.tail _ (List.mem_map_of_mem mem))
     have startEq : scan (n := n) ds.signature c.key.term = .run (.var (Slot.decl c.key.level)) := by
-      simp [Key.term,scan,Slot.split_decl,start,Library.signature,sep]
+      simp [Key.term,scan,Slot.split_decl,start,Families.signature,sep]
     have run : Running (n := n) ds.signature c.key.term := by
       unfold Running; rw [startEq]; rfl
     have use := hv on

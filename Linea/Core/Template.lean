@@ -6,22 +6,22 @@ full context and every constructor under its original parameters. -/
 namespace Linea.Core.Specialize
 variable {d n k : Nat} {b : Bool} (f : Nat → Nat)
 
-def table (ds : Library d) : Library d := ds.map (family f)
+def table (ds : Families d) : Families d := ds.map (family f)
 
-theorem rows (ds : Library d) :
+theorem rows (ds : Families d) :
     (table f ds).entries = ds.entries.map (fun a => (a.1,a.2.levels f)) := by
-  simp only [table,Library.entries,List.flatMap_map,List.map_flatMap,entries]
+  simp only [table,Families.entries,List.flatMap_map,List.map_flatMap,entries]
 
-theorem allocated (ds : Library d) : (table f ds).allocated = ds.allocated := by
-  simp only [Library.allocated,rows,List.map_map,Function.comp_def]
+theorem allocated (ds : Families d) : (table f ds).allocated = ds.allocated := by
+  simp only [Families.allocated,rows,List.map_map,Function.comp_def]
 
-theorem types {ds : Library d} (h : ds.allocated = true) :
+theorem types {ds : Families d} (h : ds.allocated = true) :
     (table f ds).types = fun i => (ds.types i).levels f := by
   have size := congrArg List.length (of_decide_eq_true (Bool.and_eq_true_iff.mp h).1)
   simp only [List.length_map,List.length_range] at size
   funext i
   have valid : i.rev.val < ds.entries.length := size.symm ▸ i.rev.isLt
-  simp only [Library.types,rows,List.getElem?_map,List.getElem?_eq_getElem valid]
+  simp only [Families.types,rows,List.getElem?_map,List.getElem?_eq_getElem valid]
   rfl
 
 theorem beforeParams (p : Parameters d k) (j : Fin d) :
@@ -78,17 +78,17 @@ theorem group (D : Family d) : (family f D).group = D.group := by
     cases i <;> simp only [family,Family.group,Family.recursive,List.any_map,List.length_map,
       Function.comp_def,ctor,recursive] <;> rfl
 
-theorem find (ds : Library d) (j : Fin d) :
+theorem find (ds : Families d) (j : Fin d) :
     Dispatch.find (table f ds) j = (Dispatch.find ds j).map (rule f) := by
   have hs : (table f ds).flatMap Family.rules = (ds.flatMap Family.rules).map (rule f) := by
     simp only [table,List.flatMap_map,List.map_flatMap,rules]
   rw [Dispatch.find,hs,List.find?_map]
   rfl
 
-theorem scan (ds : Library d) (t : Term (d+n)) :
+theorem scan (ds : Families d) (t : Term (d+n)) :
     Usage.scan (n := n) (table f ds).signature (t.levels f) = Usage.scan (n := n) ds.signature t := by
   have choice (i : Fin d) : (table f ds).signature.choice i = ds.signature.choice i := by
-    simp only [Library.signature,find]
+    simp only [Families.signature,find]
     cases Dispatch.find ds i <;> simp only [Option.map,Option.bind,rule,group]
   induction n, t using Usage.scan.induct with
   | case1 n i =>

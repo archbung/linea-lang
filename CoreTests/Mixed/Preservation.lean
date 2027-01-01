@@ -9,9 +9,9 @@ by preservation along the actual compiled paths. -/
 namespace Linea.Core.Mixed.PreservationTests
 
 section Inputs
-variable {d n : Nat} {ds : Table d} {l : Locals d n} {x A : Term (d+n)}
+variable {d n : Nat} {ds : Library d} {l : Locals d n} {x A : Term (d+n)}
 
-abbrev Valid (ds : Table d) (l : Locals d n) :=
+abbrev Valid (ds : Library d) (l : Locals d n) :=
   l.Valid (signature ds) (Conv (program ds))
 
 private theorem inferred (ok : load ds = true) (v : Valid ds l)
@@ -20,7 +20,7 @@ private theorem inferred (ok : load ds = true) (v : Valid ds l)
   (Literal.infer_sound (S := signature ds) (C := Conv (program ds))
     (fun e p => e.subst p) (formedTypes ok) v h).1
 
-private def sorted (ds : Table d) : {n : Nat} → Locals d n → Bool
+private def sorted (ds : Library d) : {n : Nat} → Locals d n → Bool
   | _, .empty => true
   | _, .push l A => sorted ds l && match Literal.infer (l.context (signature ds)) A with
     | some (.univ _) => true

@@ -8,13 +8,13 @@ the principal spine through casts, including erased arguments.
 reduces compatible preservation to the generated root cases. -/
 namespace Linea.Core.Mixed
 open Dispatch (Args applyArgs many uniform)
-variable {d n m k : Nat} {ds : Table d} {Γ : Context (d+n)} {Δ : Context (d+m)}
+variable {d n m k : Nat} {ds : Library d} {Γ : Context (d+n)} {Δ : Context (d+m)}
 
 section Transport
 variable {a t x : Term (d+n)} {b u : Term (d+(n+1))}
 
 /-- No usage or normalization premises enter this judgment. -/
-abbrev Typed (ds : Table d) {n : Nat} := @HasType d (Conv (program ds)) n
+abbrev Typed (ds : Library d) {n : Nat} := @HasType d (Conv (program ds)) n
 
 theorem Typed.rename (h : Typed ds Γ t a) {r : Ren (d+n) (d+m)}
     (p : Ren.Fixed r) (k : Literal.Respects Γ Δ r) : Typed ds Δ (t.rename r) (a.rename r) := by
@@ -32,7 +32,7 @@ theorem Typed.weaken (h : Typed ds Γ t a) (c : Term (d+n)) :
     Typed ds (n := n+1) (Context.push Γ c) t.weaken a.weaken :=
   h.rename Ren.fixed_succ (fun _ => rfl)
 
-def Images (ds : Table d) (Γ : Context (d+n)) (Δ : Context (d+m))
+def Images (ds : Library d) (Γ : Context (d+n)) (Δ : Context (d+m))
     (s : Subst (d+n) (d+m)) := ∀ i, Typed ds Δ (s i) ((Γ i).subst s)
 
 variable {s : Subst (d+n) (d+m)}
@@ -87,7 +87,7 @@ theorem Typed.rebase {i} (h : Typed ds (n := n+1) (Context.push Γ a) u b)
     | succ i => exact .var
   simpa only [Term.subst_var] using h.subst Subst.preserves_id k
 
-def Formed (ds : Table d) (Γ : Context (d+n)) :=
+def Formed (ds : Library d) (Γ : Context (d+n)) :=
   ∀ j, ∃ i, Typed ds Γ (Γ j) (.univ i)
 
 theorem Formed.push (v : Formed ds Γ) {i} (h : Typed ds Γ a (.univ i)) :
@@ -129,7 +129,7 @@ theorem formedTypes (ok : load ds = true) : Formed ds (n := 0) (types ds) := by
     rename_i j eq
     have v : Literal.Valid (n := 0) (d := d) (types ds) (earlier i.rev) := by
       intro l p
-      have := (Library.earlier_slot i.rev l).mp p
+      have := (Families.earlier_slot i.rev l).mp p
       exact ih l (Nat.lt_of_lt_of_le this (Nat.le_of_lt_succ lt))
     exact ⟨j, ((Literal.derives (d := d) (n := 0) eq).sound v scope).1⟩
 
@@ -138,7 +138,7 @@ variable {a c x f t A : Term (d+n)} {b : Term (d+(n+1))} {q : Grade}
 
 /-- Lookups in an extended telescope are the original entries weakened
 past the locals. State this for any map fixing every declaration. -/
-structure Ready (ds : Table d) (Γ : Context (d+n)) : Prop where
+structure Ready (ds : Library d) (Γ : Context (d+n)) : Prop where
   load : load ds = true
   valid : Formed ds Γ
   lookup : ∀ {key U}, (key,U) ∈ entries ds → ∀ {s : Subst (d+0) (d+n)}, Fixed s →
@@ -241,11 +241,11 @@ theorem Conv.univ_inj {p : Program d} {i j} (ok : separated p = true)
   obtain ⟨_,m,l⟩ := h.join ok
   exact Term.univ.inj ((pathUniv m).symm.trans (pathUniv l))
 
-/-- Predicative, noncumulative universes make the two sorts of a Π rigid. -/
-theorem Typed.unique (w : Ready ds Γ) (h : Typed ds Γ t a) (k : Typed ds Γ t A) :
+/-- Predicative, noncumulative universes make the two sorts of a Π rigid.
+Loading suffices, even for a context without a formation derivation. -/
+theorem Typed.unique_of_load (loaded : load ds = true) (h : Typed ds Γ t a) (k : Typed ds Γ t A) :
     Conv (program ds) a A := by
-  have ok := disjoint w.load
-  clear w
+  have ok := disjoint loaded
   induction h with
   | var => exact k.var_inv
   | univ => exact universe_inv k
@@ -262,6 +262,10 @@ theorem Typed.unique (w : Ready ds Γ) (h : Typed ds Γ t a) (k : Typed ds Γ t 
     obtain ⟨_,_,fn,_,e⟩ := k.app_inv
     exact (((i fn).pi_inj ok).2.2.instantiate (.refl _)).trans e
 
+theorem Typed.unique (w : Ready ds Γ) (h : Typed ds Γ t a) (k : Typed ds Γ t A) :
+    Conv (program ds) a A :=
+  Typed.unique_of_load w.load h k
+
 theorem Ready.apply (w : Ready ds Γ) (hf : Typed ds Γ f (.pi q a b))
     (hx : Typed ds Γ x c) (r : Conv (program ds) c a) :
     Typed ds Γ (.app q f x) (b.instantiate x) := by
@@ -269,11 +273,11 @@ theorem Ready.apply (w : Ready ds Γ) (hf : Typed ds Γ f (.pi q a b))
   obtain ⟨_,_,ha,hb⟩ := p.pi_inv
   exact .app ha hb hf (.conv hx ha r)
 
-structure Principal (ds : Table d) (Γ : Context (d+n)) (f A : Term (d+n)) : Prop where
+structure Principal (ds : Library d) (Γ : Context (d+n)) (f A : Term (d+n)) : Prop where
   ty : Typed ds Γ f A
   unique : ∀ {B}, Typed ds Γ f B → Conv (program ds) A B
 
-def Has (ds : Table d) (Γ : Context (d+n)) (f : Term (d+n)) := ∃ A, Typed ds Γ f A
+def Has (ds : Library d) (Γ : Context (d+n)) (f : Term (d+n)) := ∃ A, Typed ds Γ f A
 
 theorem Has.fn (h : Has ds Γ (.app q f x)) : Has ds Γ f := by
   obtain ⟨_,h⟩ := h
@@ -340,7 +344,7 @@ end Inversion
 
 variable {s t : Subst (d+k) (d+n)} {x y : Term (d+n)}
 
-def Related (ds : Table d) (s t : Subst (d+k) (d+n)) := ∀ i, Conv (program ds) (s i) (t i)
+def Related (ds : Library d) (s t : Subst (d+k) (d+n)) := ∀ i, Conv (program ds) (s i) (t i)
 
 theorem Related.push (r : Related ds s t) (h : Conv (program ds) x y) :
     Related ds (k := k+1) (Slot.cons x s) (Slot.cons y t) := by

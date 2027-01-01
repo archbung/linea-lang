@@ -5,7 +5,7 @@ import Linea.Core.Mixed.RowTyped
 field spines recover the actual target constructor type at each step. -/
 namespace Linea.Core.Mixed.Layer
 open Dispatch
-variable {d k n v u : Nat} {b : Bool} {ds : Table d} {Γ : Context (d+n)}
+variable {d k n v u : Nat} {b : Bool} {ds : Library d} {Γ : Context (d+n)}
   {D T : Family d} {L : Layer d k} {s : Subst (d+k) (d+n)} {S R J g f y p : Term (d+n)}
 
 private theorem paired_cons {a : Nat} (m : Match a D T)

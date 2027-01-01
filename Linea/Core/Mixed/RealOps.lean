@@ -6,7 +6,7 @@ entries are interpreted. The method laws apply to every fitted parameter
 valuation and every valid index. -/
 namespace Linea.Core.Mixed.Real
 open Semantics GraphBase Domain Operations
-variable {d : Nat} {ds : Table d} {codes : Val d} {B : Receiver d}
+variable {d : Nat} {ds : Library d} {codes : Val d} {B : Receiver d}
 
 theorem codataReal (ok : admit ds = true) (hb : Block.codata B ∈ ds)
     (dc : DataCodes ds (world ds codes))

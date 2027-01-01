@@ -6,7 +6,7 @@ import Linea.Core.Mixed.MarkFieldsBase
 computable arguments into the new local context. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch
-variable {d n k : Nat} {ds : Table d} {M : Atoms ds}
+variable {d n k : Nat} {ds : Library d} {M : Atoms ds}
 
 theorem methodFold {α : Type} (ms : List α) (q : Grade) (A : α → Term (d+k)) (T : Term (d+k))
     {s : Subst (d+k) (d+n)} {f : Term (d+n)} (hf : HeadSN (program ds) f)

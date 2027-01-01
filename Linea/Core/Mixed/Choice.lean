@@ -6,9 +6,9 @@ table. An erased prefix and a complete list of alternatives suffice
 for a common payment, whether the head is a roll or an eliminator. -/
 namespace Linea.Core.Mixed
 open Budget Dispatch Usage
-variable {d n : Nat} {ds : Table d}
+variable {d n : Nat} {ds : Library d}
 
-private theorem choice_levels (ds : Table d) :
+private theorem choice_levels (ds : Library d) :
     ((ds.flatMap Block.choices).map (fun p => p.1.val)).Sublist
       ((roles ds).map (fun p => p.1.level.val)) := by
   induction ds with

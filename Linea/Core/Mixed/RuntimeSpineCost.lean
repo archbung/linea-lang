@@ -6,7 +6,7 @@ of the child step. The constructor head requires no external reads. -/
 namespace Linea.Core.Mixed.Runtime
 open Usage Budget Mixed.Checker
 open Dispatch (head)
-variable {d n : Nat} {ds : Table d} {ρ : Store d n} {u : Budget n}
+variable {d n : Nat} {ds : Library d} {ρ : Store d n} {u : Budget n}
 
 theorem spineReadBudget (e : Event n) (log : List (Fin n)) :
     readBudget (reads [e] ++ log) = add (charge e) (readBudget log) := by

@@ -26,7 +26,7 @@ def close (ρ : Store d n) : Subst (d+n) (d+0) :=
 /-- Readback is for the proof only. It does not perform or log lookups. -/
 def project (ρ : Store d n) (x : Term (d+n)) := erase (x.subst (close ρ))
 
-variable {ds : Table d} {ρ : Store d n} {x y : Term (d+n)}
+variable {ds : Library d} {ρ : Store d n} {x y : Term (d+n)}
 
 theorem projectErase (ρ : Store d n) (x : Term (d+n)) :
     project ρ (erase x) = project ρ x := by
@@ -41,7 +41,7 @@ private theorem openBody {k} (b : Term (k+1)) (x : Term k) :
 
 /-- External lookup stutters. Contractions project to actual target
 steps, even when the environment closes a previously neutral term. -/
-inductive Transition (ds : Table d) (ρ : Store d n) :
+inductive Transition (ds : Library d) (ρ : Store d n) :
     Term (d+n) → Event n → Term (d+n) → Prop where
   | read (i : Fin n) : Transition ds ρ (.var (Slot.loc i)) (.read i) (head (ρ i))
   | beta {q : Grade} {b : Term (d+(n+1))} {x : Term (d+n)} :
@@ -85,7 +85,7 @@ theorem Transition.sound {e} (ok : admit ds = true) (p : Transition ds ρ x e y)
     · exact .inr (.right nz h)
 
 /-- Decide whether this application forces its live operand before contraction. -/
-def force (ds : Table d) (strategy : Strategy) (f : Term (d+n)) : Bool :=
+def force (ds : Library d) (strategy : Strategy) (f : Term (d+n)) : Bool :=
   match strategy with
   | .eagerArms => true
   | .strict =>
@@ -100,13 +100,13 @@ def force (ds : Table d) (strategy : Strategy) (f : Term (d+n)) : Bool :=
       | none => false
       | some r => xs.map Prod.fst == r.grades
 
-structure Tick (ds : Table d) (ρ : Store d n) (t : Term (d+n)) where
+structure Tick (ds : Library d) (ρ : Store d n) (t : Term (d+n)) where
   event : Event n
   next : Term (d+n)
   valid : Transition ds ρ t event next
 
 /-- Select the current root step once demanded operands have stopped. -/
-def contract (ds : Table d) (ρ : Store d n) (q : Grade) (f x : Term (d+n)) :
+def contract (ds : Library d) (ρ : Store d n) (q : Grade) (f x : Term (d+n)) :
     Option (Tick ds ρ (.app q f x)) := by
   match h : root ds (.app q f x) with
   | some t => exact some ⟨.rule,t,.rule h⟩
@@ -123,7 +123,7 @@ def contract (ds : Table d) (ρ : Store d n) (q : Grade) (f x : Term (d+n)) :
 Name evaluation enters an operand only at a complete eliminator or
 observer prefix, forcing its scrutinee or receiver.
 Eager arms are a deliberately bad control. -/
-def tick (ds : Table d) (strategy : Strategy) (ρ : Store d n)
+def tick (ds : Library d) (strategy : Strategy) (ρ : Store d n)
     (t : Term (d+n)) : Option (Tick ds ρ t) :=
   match t with
   | .var i =>
@@ -143,7 +143,7 @@ def tick (ds : Table d) (strategy : Strategy) (ρ : Store d n)
   | _ => none
 termination_by sizeOf t
 
-structure Trace (ds : Table d) (ρ : Store d n) (t : Term (d+n)) where
+structure Trace (ds : Library d) (ρ : Store d n) (t : Term (d+n)) where
   stop : Term (d+n)
   events : List (Event n)
   path : admit ds = true → Moves ds (n := 0) (project ρ t) (project ρ stop)
@@ -157,7 +157,7 @@ private def prepend (s : Tick ds ρ x) (r : Trace ds ρ s.next) : Trace ds ρ x 
 
 /-- None is exhaustion. A stopped term may be stuck, so require an
 independent decoder at the observation boundary. -/
-def run (ds : Table d) (strategy : Strategy) (ρ : Store d n)
+def run (ds : Library d) (strategy : Strategy) (ρ : Store d n)
     (t : Term (d+n)) : Nat → Option (Trace ds ρ t)
   | 0 => none
   | k+1 =>
@@ -179,7 +179,7 @@ def honors (u : Budget n) (log : List (Fin n)) : Bool :=
 
 /-- Return the actual stopped term, including any residual slots. A
 closed observation requires a literal constructor result in that term. -/
-def observe (ds : Table d) (s : Strategy) (ρ : Store d n) (t : Term (d+n)) (fuel : Nat) :=
+def observe (ds : Library d) (s : Strategy) (ρ : Store d n) (t : Term (d+n)) (fuel : Nat) :=
   (run ds s ρ (erase t) fuel).map fun r => (r.stop,reads r.events)
 
 theorem observe_path {s : Strategy} {fuel} {log} (ok : admit ds = true)

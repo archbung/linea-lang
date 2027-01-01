@@ -6,7 +6,7 @@ import Linea.Core.Mixed.Roots
 can be replayed in every copy of the argument in the generated result. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (Args head applyArgs)
-variable {d n : Nat} {ds : Table d} {B : Receiver d} {I : Intro d}
+variable {d n : Nat} {ds : Library d} {B : Receiver d} {I : Intro d}
   {xs ys : Args (d+n)} {X : Pred (d+n)} {x : Term (d+n)}
   {a : Method d B.index.isSome (depth B.arity B.index.isSome)}
 

@@ -1,3 +1,4 @@
+import CoreTests.ExplicitLibrary
 import CoreTests.Deploy
 import CoreTests.Mixed.Indexed
 import CoreTests.Mixed.Layers

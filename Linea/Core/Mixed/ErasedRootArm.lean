@@ -8,7 +8,7 @@ open Dispatch (Args arg parameters applyArgs)
 open Linea.Core.Runtime (erase eraseArg eraseApplyArgs again mask)
 open Usage Budget
 
-variable {d n k : Nat} {ds : Table d} {B : Receiver d} {I : Intro d}
+variable {d n k : Nat} {ds : Library d} {B : Receiver d} {I : Intro d}
   {p : Method d B.index.isSome (depth B.arity B.index.isSome) × Nat}
   {t : Term (d+(depth B.arity B.index.isSome+3))} {ys : Args (d+n)}
 

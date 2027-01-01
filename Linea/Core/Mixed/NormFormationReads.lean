@@ -7,7 +7,7 @@ a child may use a convertible index representative. -/
 namespace Linea.Core.Mixed.Marked.Application
 open Dispatch Indexed
 
-variable {d n : Nat} {ds : Table d} (M : Atoms ds)
+variable {d n : Nat} {ds : Library d} (M : Atoms ds)
 
 theorem compatible : Interpretation ds (interpret (n := n) M) where
   conv := by
@@ -19,7 +19,7 @@ theorem compatible : Interpretation ds (interpret (n := n) M) where
 end Linea.Core.Mixed.Marked.Application
 
 namespace Linea.Core.Mixed.Marked
-variable {d n : Nat} {ds : Table d}
+variable {d n : Nat} {ds : Library d}
 open Indexed Dispatch
 
 def Reads (M : Atoms ds) (D : Family d) :=

@@ -7,35 +7,7 @@ import Linea.Core.Mixed.SpecSigLayout
 the generated types for inference and the unchanged groups for payment. -/
 namespace Linea.Core.Mixed.Spec
 open Scheme
-variable {p d n : Nat} {fuel : Nat} {ds : Table d}
-
-/-- The empty library has no eliminators. All its steps are compatible
-β steps and therefore remain available in every mixed program. -/
-private theorem betaStep {x y : Term (d+n)} (h : Core.Step ([] : Library d) x y) :
-    Step (program ds) x y := by
-  induction h with
-  | root e =>
-    obtain ⟨_,_,_,_,m,_⟩ := Dispatch.parts e
-    cases m.elim
-  | beta => exact .beta
-  | piL _ ih => exact .piL ih
-  | piR _ ih => exact .piR ih
-  | lamL _ ih => exact .lamL ih
-  | lamR _ ih => exact .lamR ih
-  | appL _ ih => exact .appL ih
-  | appR _ ih => exact .appR ih
-
-private theorem fitsConv (ρ : Val p) {x y : Expr p (d+n)}
-    (ok : Expr.fits fuel x y = true) :
-    Conv (program ds) (n := n) (x.atLevels ρ) (y.atLevels ρ) := by
-  suffices ∀ {a b : Term (d+n)}, Core.Conv ([] : Library d) a b →
-      Conv (program ds) a b from this (Expr.fits_conv [] ρ ok)
-  intro a b h
-  induction h with
-  | refl => exact .refl _
-  | red e => exact .red (betaStep e)
-  | symm _ ih => exact ih.symm
-  | trans _ _ ih jh => exact ih.trans jh
+variable {p d n : Nat} {fuel : Nat} {ds : Library d}
 
 /-- Symbolic inference can omit the codomain sort in a lambda.
 Regularity in the specialized context recovers that premise. -/
@@ -72,12 +44,12 @@ private theorem inferredType (ρ : Val p) {n} {Γ : Expr.Ctx p (d+n)} {t a : Exp
     rename_i e
     cases h
     rw [Expr.atLevels,Expr.at_open,e.1]
-    exact g.apply (inferredType ρ g ht) (inferredType ρ g hx) (fitsConv ρ e.2)
+    exact g.apply (inferredType ρ g ht) (inferredType ρ g hx) (Expr.fits_conv (program ds) ρ e.2)
 termination_by sizeOf t
 
 /-- Check the symbolic definition once. Exhausting the bounded search
 for a common β reduct does not refute conversion. -/
-def checkDef (L : Labels p) (ds : Table d) (fuel : Nat) (e : Scheme.Definition d) : Bool :=
+def checkDef (L : Labels p) (ds : Library d) (fuel : Nat) (e : Scheme.Definition d) : Bool :=
   let Γ := fun i => Expr.read L (types ds i)
   let infer := Expr.inferWith (Expr.fits fuel) Γ
   Usage.check (n := 0) (signature ds) e.term Budget.empty &&
@@ -104,7 +76,7 @@ theorem soundDef {L : Labels p} {e : Scheme.Definition d}
   · split at h <;> try contradiction
     rename_i u a hu ht
     have typed := HasType.conv (inferredType ρ ready ht) (inferredType ρ ready hu)
-      (fitsConv ρ h)
+      (Expr.fits_conv (program (table f ds)) ρ h)
     erw [ctx,Expr.at_read,Expr.at_read] at typed
     exact typed
   · apply (Usage.check_iff _ _ _).mp

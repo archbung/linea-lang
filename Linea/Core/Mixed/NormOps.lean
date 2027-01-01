@@ -5,7 +5,7 @@ import Linea.Core.Mixed.NormResult
 /-! All slots of an admitted receiver, given only the interpretation of
 earlier entries and the receiver node at computable indices. -/
 namespace Linea.Core.Mixed.Marked
-variable {d : Nat} {ds : Table d} {M : Atoms ds} {B : Receiver d}
+variable {d : Nat} {ds : Library d} {M : Atoms ds} {B : Receiver d}
 
 theorem codataSlot (ok : admit ds = true) (hb : Block.codata B ∈ ds)
     (prior : Prior M B.key.level) (read : ReceiverRead M B)

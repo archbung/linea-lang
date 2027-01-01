@@ -5,7 +5,7 @@ import Linea.Core.Mixed.Static
 or transitions. Later domains skip the binder for each earlier method. -/
 namespace Linea.Core.Mixed.Observation
 open Dispatch
-variable {d k n : Nat} {ds : Table d} {Γ : Context (d+n)} {xs : Args (d+n)}
+variable {d k n : Nat} {ds : Library d} {Γ : Context (d+n)} {xs : Args (d+n)}
   {s : Subst (d+k) (d+n)}
 
 theorem fixed (xs : Args (d+n)) : Fixed (parameters (d := d) k xs) := by

@@ -4,7 +4,7 @@ import Linea.Core.Mixed.ObserveTypedTransition
 /-! The full applications that suffice for computability of each generated slot. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch
-structure ReceiverBodies {d : Nat} {ds : Table d} (M : Atoms ds) (B : Receiver d) : Prop where
+structure ReceiverBodies {d : Nat} {ds : Library d} (M : Atoms ds) (B : Receiver d) : Prop where
   observe : ∀ {n} (s : Subst (d+B.arity) (d+n)), Fixed s → ParamComp M B.params s →
     ∀ i : Index d B.index.isSome n, GoodAt M s B.index i →
     ∀ m ∈ B.methods, ∀ x, Comp M x (applyArgs (B.head.subst s) (suffix i)) →
@@ -26,7 +26,7 @@ structure ReceiverBodies {d : Nat} {ds : Table d} (M : Atoms ds) (B : Receiver d
     Comp M (.app .one (applyArgs I.key.term (uniform .zero (B.params.values s) ++ [(.zero,S)] ++ fs ++ suffix i)) x)
       (applyArgs (B.head.subst s) (suffix i))
 
-def ReceiverGraph {d : Nat} {ds : Table d} (M : Atoms ds) (B : Receiver d) :=
+def ReceiverGraph {d : Nat} {ds : Library d} (M : Atoms ds) (B : Receiver d) :=
   ∀ {n} (s : Subst (d+B.arity) (d+n)), Fixed s → ParamComp M B.params s →
     ∀ i : Index d B.index.isSome n, GoodAt M s B.index i →
     ∃ P, G M (· < B.level) (applyArgs (B.head.subst s) (suffix i)) P

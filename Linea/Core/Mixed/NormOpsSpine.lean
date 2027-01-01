@@ -7,7 +7,7 @@ Under the final seed binder every preceding argument is transported by
 the same local renaming, even when two arguments become identical. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch Observation
-variable {d k n m : Nat} {ds : Table d} {B : Receiver d} {M : Atoms ds}
+variable {d k n m : Nat} {ds : Library d} {B : Receiver d} {M : Atoms ds}
 
 private theorem finishAction {f S R : Term (d+n)} {s : Subst (d+k) (d+n)}
     {a : Option (Term (d+k))}

@@ -7,7 +7,7 @@ simulating the scanner even inside unfinished choice groups. -/
 namespace Linea.Core.Mixed
 open Budget Dispatch Usage
 
-variable {d n : Nat} {ds : Table d} {x y : Term (d+n)} {a : Budget n}
+variable {d n : Nat} {ds : Library d} {x y : Term (d+n)} {a : Budget n}
 
 -- The observer prefix is erased. Loading excludes grade zero on the
 -- receiver, so its incoming payment also pays the unscaled producer.

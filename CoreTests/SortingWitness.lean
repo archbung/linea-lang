@@ -187,7 +187,7 @@ theorem inputChecked (ok : c.basic ds = true) (v : Valid ds l)
 
 theorem applyAt {s : Subst (51+m) (51+n)} {f : T n}
     {A : T m} {B : T (m+1)} {q : Grade}
-    (w : Ready ds (l.context ds.signature))
+    (w : Mixed.Ready ds (l.context ds.signature))
     (hf : Typing ds l f ((Term.pi q A B).subst s))
     (hx : Typing ds l x (A.subst s)) :
     Typing ds l (.app q f x) (B.subst (Template.extend s x)) := by
@@ -203,7 +203,7 @@ theorem runChecked {xs : T n} {b : Budget n}
     Judgment ds l (c.run a i xs) (c.vec a i) b := by
   have j := Template.closed v (basics ok).sort
   refine ⟨h.1,v,?_,linear ((j.2.2.2.erased a).erased i) h.2.2.2⟩
-  have w := Locals.Valid.ready v (Library.loaded h.1)
+  have w := Mixed.Ready.ofValid v (Library.loaded h.1)
   have e := start v
   have p := e.push (a := .univ 0) ha
   have r := indexedInst v ha hi

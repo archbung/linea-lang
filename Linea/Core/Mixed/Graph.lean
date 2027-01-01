@@ -1,12 +1,12 @@
 import Linea.Core.Mixed.GraphObservation
 import Linea.Core.Mixed.GraphPrefix
 
-/-! Raw soundness for all candidate rules in one valuation. Selecting
+/-! Raw soundness for all compiled rules in one valuation. Selecting
 a block by the first successful lookup lets us reuse data dispatch on
 a singleton library without assuming that library loads in isolation. -/
 namespace Linea.Core.Mixed.Graph
 open Semantics Domain Operations
-variable {d n : Nat} {ds : Table d} {codes : Val d} {e : Val (d+n)}
+variable {d n : Nat} {ds : Library d} {codes : Val d} {e : Val (d+n)}
   {r : Code d} {a : Arm d} {xs ys : Dispatch.Args (d+n)}
 
 private theorem first_block {cat : Catalog d} {p : Program d} {j : Fin d}

@@ -4,7 +4,7 @@ import Linea.Core.Mixed.NormCoverMethods
 /-! An observation keeps the original receiver index domain. A reply can
 choose any computable index there, also under a local renaming. -/
 namespace Linea.Core.Mixed.Marked
-variable {d k n m u : Nat} {ds : Table d} {M : Atoms ds} {b : Bool}
+variable {d k n m u : Nat} {ds : Library d} {M : Atoms ds} {b : Bool}
   {J S : Term (d+n)} {r : Ren (d+n) (d+m)}
 
 def indexDomain (M : Atoms ds) (b : Bool) (J : Term (d+n)) : Indices d n :=

@@ -4,14 +4,14 @@ import Linea.Core.Mixed.Separation
 import Linea.Core.Mixed.Total
 
 /-! Load suffices for compilation, joining and rigid-head inversion.
-These are candidate rules. The installed Core never reads this table. -/
+The checker and the runtime use this same compiled program. -/
 namespace Linea.Core.Mixed
-variable {d n : Nat} {ds : Table d}
+variable {d n : Nat} {ds : Library d}
 
-def program (ds : Table d) : Program d :=
+def program (ds : Library d) : Program d :=
   (compile (catalog ds) ds).getD []
 
-def ready (ds : Table d) : Bool :=
+def ready (ds : Library d) : Bool :=
   admit ds && (compile (catalog ds) ds).isSome && separated (program ds)
 
 theorem generated (ok : load ds = true) :
@@ -23,7 +23,7 @@ theorem generated (ok : load ds = true) :
 theorem disjoint (ok : load ds = true) : separated (program ds) = true :=
   compiled_separated (ordered ok) (generated ok)
 
-theorem ready_eq (ds : Table d) : ready ds = admit ds := by
+theorem ready_eq (ds : Library d) : ready ds = admit ds := by
   cases h : admit ds with
   | false => simp [ready,h]
   | true =>

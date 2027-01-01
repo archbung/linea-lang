@@ -5,7 +5,7 @@ smaller interpretations and justify their own coherence from agreement
 on those requests. Products and universes use the same compiled program
 as the atoms and the ordinary interpretation of marked results. -/
 namespace Linea.Core.Mixed.Marked
-variable {d n m k i j : Nat} {ds : Table d} {q : Grade}
+variable {d n m k i j : Nat} {ds : Library d} {q : Grade}
   {a x t u : Term (d+n)} {b : Term (d+(n+1))}
   {P Q : Pred (d+n)} {r : Ren (d+n) (d+m)}
 
@@ -14,7 +14,7 @@ abbrev Subgraph (d : Nat) := ∀ {m : Nat}, Term (d+m) → Pred (d+m) → Prop
 
 /-- The requested interpretations must determine the atomic predicate up
 to conversion. They are validated by smaller derivations in Graph.base. -/
-structure Atoms (ds : Table d) where
+structure Atoms (ds : Library d) where
   load : load ds = true
   atom : ∀ {n}, Term (d+n) → Pred (d+n) → Subgraph d → Prop
   cand : ∀ {n} {t : Term (d+n)} {P R}, atom t P R → Candidate (program ds) P

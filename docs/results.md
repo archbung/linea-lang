@@ -33,8 +33,15 @@ already fit their scope. A **loaded** library passes structural checks
 on its declarations. **Admission** adds restrictions needed for results
 like termination. A **typed** term has the stated type. A **checked**
 term also satisfies its usage allowance in a valid local context.
-[Joint.checked](../Linea/Core/Joint.lean) collects the guarantees for
-a checked term in an admitted library.
+[Joint.checked](../Linea/Core/Mixed/Joint.lean) collects the guarantees for
+a checked term in an admitted library. [Joint.subst](../Linea/Core/Mixed/Joint.lean)
+transports the whole result through typed substitution with a usage
+matrix. If several images use one slot, their costs add. The same
+[library](../Linea/Core/Public.lean) supplies the declaration types,
+admission decision and compiled program to checking, certificate replay,
+evaluation and execution. [Explicit applications](../CoreTests/ExplicitLibrary.lean)
+exercise both producer forms, a forbidden receiver grade, the wrong
+application grade and exhaustion of either search.
 
 A **Linea proof** is a program whose type states a claim. For example,
 it can take an arbitrary tree and return evidence about that tree.
@@ -109,7 +116,7 @@ Admission supplies [strong normalization](#do-typed-mixed-terms-normalize).
 ### Does every loaded table generate actions?
 
 [compile_total](../Linea/Core/Mixed/Total.lean) proves that compilation
-succeeds for every loaded candidate. The earlier instances supply a
+succeeds for every loaded library. The earlier instances supply a
 linear eliminator and a marked view of every constructor. The equal
 constructor counts let the generator consume both lists together.
 [compile_data](../Linea/Core/Mixed/Compile.lean) and
@@ -400,7 +407,7 @@ normal result. A method can return a function.
 [Console tests](../CoreTests/Mixed/Decisions.lean) distinguish a
 stored answer from a generated callback, reject a malformed erased
 argument even when its raw reduction succeeds, and separate budget
-failure from exhausted search. Installed entry points remain unchanged.
+failure from exhausted search.
 
 ### Do mixed schemes preserve the selected operation?
 
@@ -432,11 +439,11 @@ layouts and a wrong owner. [The Console map](../CoreTests/Mixed/SchemeMap.lean)
 uses an eliminator at the destination level even when the source is
 smaller. The guarantee starts at the resolved plan. Completeness of
 the frontend's request list and translation of source names remain
-outside it. The installed scheme checker is unchanged.
+outside it.
 
 ### What does checking a universe scheme establish?
 
-[Scheme.Plan.instantiate](../Linea/Core/Instance.lean) takes a successful
+[Spec.Plan.instantiate](../Linea/Core/Mixed/SpecPlan.lean) takes a successful
 symbolic check and **any** assignment. The emitted table passes Core
 admission and every emitted definition satisfies `Checker.Judgment`,
 including its usage check. The proof needs no successful concrete recheck.
@@ -455,11 +462,14 @@ generated rows and constructor bodies, including their original bounds.
 For a list of resolved requests,
 [Choice.alias_iff](../Linea/Core/Resolve.lean) identifies two positions
 exactly when the declaration identifiers and **all** evaluated arguments
-match. Within a layout, [Specialize.subst](../Linea/Core/Specialize.lean)
+match. On the data fragment, [Specialize.subst](../Linea/Core/Specialize.lean)
 preserves binding, [Specialize.conv](../Linea/Core/SpecializeReduction.lean)
 transports open conversion paths, including generated computation, and
 [Specialize.scan](../Linea/Core/Template.lean) preserves demand. These
 hold even for noninjective maps on universe labels.
+[Spec.data_conv_map](../Linea/Core/Mixed/SpecReduction.lean) transports
+raw data conversion even for an unadmitted table. A general mixed layout
+needs the [instance and seed checks](#do-mixed-schemes-preserve-the-selected-operation).
 
 The proof starts at resolved requests and symbolic layouts. It does not
 certify that a source translator chose the intended layout or body.
@@ -505,9 +515,9 @@ numeric universes.
 ### Can a fold return at a different universe level?
 
 Yes. Each [Core eliminator](declarations.md) has its own result level.
-For an admitted library, [Library.modes](../Linea/Core/Admission.lean)
+For an admitted library, [the mode check](../Linea/Core/Mixed/Validation.lean)
 ensures uniqueness by scrutiny grade and resolved level within a family.
-The [computability proof](../Linea/Core/Normalization/Eliminators.lean)
+The [computability proof](../Linea/Core/Mixed/NormElim.lean)
 uses `motiveEq` and `motiveResult` at the selected level while keeping
 membership in the original family. [GraphAction.realize](../Linea/Core/Semantics/Elimination.lean)
 still requires sortedness and smallness of the original constructor
@@ -527,7 +537,7 @@ Runtime reads need a separate argument below.
 
 ### Can the checker always decide?
 
-[Checker.check and Checker.equal](../Linea/Core/Decision.lean) give total
+[Checker.check and Checker.equal](../Linea/Core/Mixed/Decision.lean) give total
 yes or no answers for scoped Core. The first decides admission, context
 validity, typing and usage together. The second checks both terms at a
 common type and compares them by computation, without a usage test.
@@ -536,15 +546,24 @@ a step limit. Running out leaves the answer unknown.
 
 ### Can later declarations change an old comparison?
 
-[Extension.conservative](../Linea/Core/Extension.lean) lets us reuse a
+[Mixed.prefix_conservative](../Linea/Core/Mixed/Prefix.lean) lets us reuse a
 conversion result when the old library loads and the enlarged one is
 admitted. Two old terms are equal by computation after embedding exactly
 when they were equal before. Both ends must come from the old scope.
 A term using a new eliminator can compute to an old value.
 
+With both tables loaded, [prefix_old_path](../Linea/Core/Mixed/PrefixNormal.lean)
+reflects paths from old terms, including normality and strong normalization.
+[Typed.extend](../Linea/Core/Mixed/ExtendTyping.lean) transports typing
+and `valid_extend` transports valid locals.
+[Real.realizedExtension](../Linea/Core/Mixed/RealPrefix.lean) preserves
+the actual interpretation on admitted extensions. The proof compares
+the codes at equal depths, then uses stability of the old prefix for the
+remaining passes. It works for open terms and arbitrary local values.
+
 ### Can a program produce a value of any requested type?
 
-[GraphReal.noBottom](../Linea/Core/Semantics/Declarations.lean) rules out
+[Mixed.Real.noBottom](../Linea/Core/Mixed/Real.lean) rules out
 a closed, typed function that takes any type in one universe and returns
 a member of it. Such a function could even fill an empty type. This
 consistency result holds for each universe and grade under admission.
@@ -554,7 +573,7 @@ An open term can still assume an impossible input.
 
 ### Does a step invalidate the check?
 
-The Lean theorem [Checks.preserve](../Linea/Core/Preservation.lean) keeps the expected type
+The Lean theorem [Mixed.Checked.preserve](../Linea/Core/Mixed/Resources.lean) keeps the expected type
 and original budget along any finite sequence of Core steps in a loaded
 library. You can keep using a partly evaluated result in its old context.
 The theorem assumes a finite path. [Termination](#does-evaluation-end)
@@ -562,14 +581,14 @@ requires a separate argument.
 
 ### Can evaluation order change the answer?
 
-[Confluence](../Linea/Core/Confluence.lean) says that two finite paths
+[Confluence](../Linea/Core/Mixed/Joining.lean) says that two finite paths
 from one term in a loaded library can continue to a common term. Thus
 two fully reduced answers must agree, which makes comparison reliable.
 Even untyped terms have this joining property. They can still fail to finish.
 
 ### Does evaluation end?
 
-[Library.normalizeBoth](../Linea/Core/Normalization.lean) proves that
+[Mixed.normalizeBoth](../Linea/Core/Mixed/Normalization.lean) proves that
 every reduction sequence ends for a typed term and its type in a valid
 context over an admitted library. Even steps inside functions count.
 This supports total type comparison without a usage or closedness
@@ -577,7 +596,7 @@ requirement. It gives no fixed time limit.
 
 ### Will I get a constructor?
 
-[Library.closedData](../Linea/Core/TotalEvaluation.lean) gives a unique
+[Mixed.closedData](../Linea/Core/Mixed/TotalEvaluation.lean) gives a unique
 fully reduced constructor value for a closed term typed at an applied
 family in an admitted library. A caller can inspect which constructor
 was returned. An open term can instead wait for an unknown input.
@@ -586,7 +605,7 @@ was returned. An open term can instead wait for an unknown input.
 
 ### Can execution skip erased work?
 
-[Runtime.simulateCounted](../Linea/Core/Joint.lean) maps a path of
+[Runtime.simulateCounted](../Linea/Core/Mixed/ErasedPathsCounted.lean) maps a path of
 `k` source contractions to at most `k` erased contractions, assuming
 admission and demand covered by the supplied budget. A step in a type
 may disappear entirely. This bounds the simulated path, not wall time
@@ -594,8 +613,8 @@ or every possible execution.
 
 ### When is a linear input read?
 
-[Runtime.observeTotal_sound](../Linea/Core/RuntimeExecution.lean) and
-[Outcome](../Linea/Core/RuntimeSoundness.lean) account for reads **plus
+[Runtime.observeTotal_sound](../Linea/Core/Mixed/RuntimeExecution.lean) and
+[Outcome](../Linea/Core/Mixed/RuntimeSoundness.lean) account for reads **plus
 remaining demand**. Start with a checked term in an admitted library.
 Each store entry must have its type after substitution. Entries for
 nonzero allowances must also pass the usage check with an empty budget.

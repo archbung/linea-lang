@@ -6,7 +6,7 @@ import Linea.Core.Mixed.ReceiverInject
 after replacing the erased observer arguments with the producer's. -/
 namespace Linea.Core.Mixed.Observation
 open Dispatch
-variable {d n k : Nat} {ds : Table d} {Γ : Context (d+n)} {B : Receiver d}
+variable {d n k : Nat} {ds : Library d} {Γ : Context (d+n)} {B : Receiver d}
   {m : Method d B.index.isSome (depth B.arity B.index.isSome)}
   {p : Method d B.index.isSome (depth B.arity B.index.isSome) × Nat}
   {A x : Term (d+n)} {xs ys : Args (d+n)}

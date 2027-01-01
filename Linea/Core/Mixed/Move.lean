@@ -32,9 +32,9 @@ def Block.grow : Block d → Block e
   | .data a => .data (a.grow h)
   | .codata B => .codata (B.grow h)
 
-def relocate (ds : Table d) : Table e := ds.map (Block.grow h)
+def relocate (ds : Library d) : Library e := ds.map (Block.grow h)
 
-theorem catalog_relocate (ds : Table d) :
+theorem catalog_relocate (ds : Library d) :
     catalog (relocate h ds) = (catalog ds).map (Instance.grow h) := by
   induction ds with
   | nil => rfl

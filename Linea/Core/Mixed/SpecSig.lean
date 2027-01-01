@@ -117,7 +117,7 @@ private theorem receiver_entries (h : Stable f cat) {B : Receiver d}
       try rw (config := {transparency := .default}) [Specialize.lift]
       rfl
 
-variable {ds : Table d}
+variable {ds : Library d}
 
 theorem entries_map (h : Stable f (catalog ds))
     (ok : ds.all (fun b => match b with

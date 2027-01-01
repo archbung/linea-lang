@@ -62,20 +62,20 @@ private theorem fire_grow (D : Family d) (slot : Key d × ElimMode) (a : Fin d) 
     rw [eq]
     split <;> rfl
 
-theorem find_grow (ds : Library d) (j : Fin d) :
+theorem find_grow (ds : Families d) (j : Fin d) :
     find (ds.grow h) (j.castLE h) = (find ds j).map (Rule.grow h) := by
   have fs : (ds.grow h).flatMap Family.rules = (ds.flatMap Family.rules).map (Rule.grow h) := by
     induction ds with
     | nil => rfl
     | cons D ds ih =>
-      change ((D.grow h) :: Library.grow h ds).flatMap Family.rules = _
+      change ((D.grow h) :: Families.grow h ds).flatMap Family.rules = _
       rw [List.flatMap_cons,List.flatMap_cons,Family.grow_rules,ih,List.map_append]
   rw [find,fs,List.find?_map,find]
   rfl
 
 /-- Dispatch commutes with insertion, including failure on a neutral term.
 The prefix alone supplies computation rules on both sides. -/
-theorem step_grow (ds : Library d) (x : Term (d+n)) :
+theorem step_grow (ds : Families d) (x : Term (d+n)) :
     step (ds.grow h) (x.grow h) = (step ds x).map (Term.grow h) := by
   cases x with
   | app q f x =>

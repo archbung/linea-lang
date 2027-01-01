@@ -6,10 +6,10 @@ form. It may use the type when two legal states have the same erasure.
 See `Cursor.play_append` and `Bisimulation.agree`. -/
 namespace Linea.Core.Mixed.Runtime.Script
 open Linea.Core.Mixed.Checker
-variable {d : Nat} {ds : Table d} {E V : Type}
+variable {d : Nat} {ds : Library d} {E V : Type}
 
 /-- The whole state, including unforced fields and pending callbacks. -/
-structure Cursor (ds : Table d) where
+structure Cursor (ds : Library d) where
   term : Term d
   type : Term d
   checked : Judgment ds .empty term type Budget.empty
@@ -17,7 +17,7 @@ structure Cursor (ds : Table d) where
 /-- A reply encodes a live use of the state. The function can be an
 observation, or a client of its output, including a reply to a callback.
 The new type may depend on the supplied event and the old index. -/
-structure Frame (ds : Table d) (a : Term d) where
+structure Frame (ds : Library d) (a : Term d) where
   fn : Term d
   result : Term d
   grade : Grade
@@ -27,7 +27,7 @@ structure Frame (ds : Table d) (a : Term d) where
 /-- Both operations receive the type and then the normal form.
 The client specifies what to reveal and how to encode a legal event.
 An unsupported event returns none. -/
-structure Protocol (ds : Table d) (E V : Type) where
+structure Protocol (ds : Library d) (E V : Type) where
   view : Term d → Term d → V
   reply : (a : Term d) → Term d → E → Option (Frame ds a)
 

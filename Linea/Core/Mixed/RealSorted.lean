@@ -6,7 +6,7 @@ answers. The receiver itself is absent from the answer, so its binder
 can be dropped without supplying a receiver inhabitant. -/
 namespace Linea.Core.Mixed.Real
 open Observation
-variable {d n k : Nat} {ds : Table d}
+variable {d n k : Nat} {ds : Library d}
 
 theorem sorted_entry (ok : load ds = true) (i : Fin d) :
     Literal.inScope (earlier (k := 0) i.rev) (types ds i) = true ∧

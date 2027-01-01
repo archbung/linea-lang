@@ -11,19 +11,19 @@ namespace Checker
 export Linea.Core.Checker (accepted_iff rejected_iff never_exhausted)
 
 /-- Decide the full judgment, including demand at the supplied budget. -/
-def check (ds : Table d) (l : Locals d n) (t a : Term (d+n)) (u : Budget n) :
+def check (ds : Library d) (l : Locals d n) (t a : Term (d+n)) (u : Budget n) :
     Decidable (Judgment ds l t a u) :=
   if ok : admit ds then decideCheck ok l t a u
   else .isFalse fun h => ok h.1
 
 /-- Decide conversion at a common type. Both terms must typecheck before
 comparison, even when a β step would discard an ill-typed argument. -/
-def equal (ds : Table d) (l : Locals d n) (x y a : Term (d+n)) :
+def equal (ds : Library d) (l : Locals d n) (x y a : Term (d+n)) :
     Decidable (EqualAt ds l x y a) :=
   if ok : admit ds then decideEqual ok l x y a
   else .isFalse fun h => ok h.1
 
-variable (ds : Table d) (l : Locals d n) (t x y a : Term (d+n)) (u : Budget n)
+variable (ds : Library d) (l : Locals d n) (t x y a : Term (d+n)) (u : Budget n)
 
 theorem check_accepted :
     verdict (some (check ds l t a u)) = .accepted ↔ Judgment ds l t a u :=
@@ -43,7 +43,7 @@ theorem equal_rejected :
 
 end Checker
 
-variable (ds : Table d) (l : Locals d n) (t x y a : Term (d+n)) (u : Budget n)
+variable (ds : Library d) (l : Locals d n) (t x y a : Term (d+n)) (u : Budget n)
 
 namespace Certificate
 

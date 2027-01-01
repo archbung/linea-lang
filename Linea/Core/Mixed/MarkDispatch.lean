@@ -4,9 +4,9 @@ import Linea.Core.Mixed.LayerTypedMethods
 
 /-! Lookup of data rules in a mixed table. -/
 namespace Linea.Core.Mixed.Marked
-variable {d : Nat} {ds : Table d} {D : Family d}
+variable {d : Nat} {ds : Library d} {D : Family d}
 
-def Declared (ds : Table d) (D : Family d) : Prop :=
+def Declared (ds : Library d) (D : Family d) : Prop :=
   ∃ i : Instance d, Block.data i ∈ ds ∧ i.family = D
 
 theorem declaredResolve {id : InstanceId} (h : resolve (catalog ds) id = some D) :

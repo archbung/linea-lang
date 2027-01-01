@@ -4,7 +4,7 @@ import Linea.Core.Mixed.Reach
 rigidity of family and receiver heads. -/
 namespace Linea.Core.Mixed
 open Dispatch (Args arg applyArgs contract elimGrades ctorGrades)
-variable {d n : Nat} {ds : Table d}
+variable {d n : Nat} {ds : Library d}
 
 theorem rigid (ok : load ds = true) {k : Key d} {r : Role}
     (mem : (k,r) ∈ roles ds) (inactive : r.active = false) :

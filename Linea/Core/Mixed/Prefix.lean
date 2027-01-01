@@ -8,7 +8,7 @@ namespace Linea.Core.Mixed
 variable {d e n : Nat} (h : d ≤ e)
 
 theorem compile_relocate (cat : Catalog d) (extra : Catalog e)
-    {ds : Table d} {p : Program d} (ok : compile cat ds = some p) :
+    {ds : Library d} {p : Program d} (ok : compile cat ds = some p) :
     compile (cat.map (Instance.grow h) ++ extra) (relocate h ds) = some (grow h p) := by
   induction ds generalizing p with
   | nil => rw [compile] at ok; cases ok; rfl
@@ -30,7 +30,7 @@ theorem compile_relocate (cat : Catalog d) (extra : Catalog e)
     rw [compile, first, ih hp]
     simp [grow]
 
-private theorem compile_append (cat : Catalog d) (ds es : Table d) :
+private theorem compile_append (cat : Catalog d) (ds es : Library d) :
     compile cat (ds ++ es) = (do
       let xs ← compile cat ds
       let ys ← compile cat es
@@ -42,7 +42,7 @@ private theorem compile_append (cat : Catalog d) (ds es : Table d) :
     cases compileBlock cat b <;> cases compile cat ds <;> cases compile cat es <;>
       simp [List.append_assoc]
 
-private theorem relocated_roles (ds : Table d) :
+private theorem relocated_roles (ds : Library d) :
     (roles (relocate h ds)).map (fun p => p.1.level.val) =
     (roles ds).map (fun p => p.1.level.val) := by
   suffices ∀ b : Block d, (b.grow h).roles.map (fun p => p.1.level.val) =
@@ -60,7 +60,7 @@ private theorem relocated_roles (ds : Table d) :
     cases idx <;> simp only [Block.grow, Receiver.grow, Block.roles, List.map_cons,
       List.map_append, List.map_map, Function.comp_def, Intro.grow, Method.grow, Key.grow] <;> rfl
 
-variable {ds : Table d} {es : Table e}
+variable {ds : Library d} {es : Library e}
 
 theorem prefix_program (old : load ds = true) (full : load (relocate h ds ++ es) = true) :
     ∃ suffix, program (relocate h ds ++ es) = grow h (program ds) ++ suffix ∧

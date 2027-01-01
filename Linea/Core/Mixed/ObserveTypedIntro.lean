@@ -3,7 +3,7 @@ import Linea.Core.Mixed.ObserveTypedObserver
 
 namespace Linea.Core.Mixed.Observation
 open Dispatch
-variable {d n k : Nat} {ds : Table d} {Γ : Context (d+n)} {B : Receiver d} {I : Intro d}
+variable {d n k : Nat} {ds : Library d} {Γ : Context (d+n)} {B : Receiver d} {I : Intro d}
   {p : Method d B.index.isSome (depth B.arity B.index.isSome) × Nat}
   {ys : Args (d+n)}
 

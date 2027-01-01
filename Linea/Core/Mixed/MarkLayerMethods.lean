@@ -4,7 +4,7 @@ import Linea.Core.Mixed.MarkLayerIntro
 Alignment compares entire nonrecursive telescopes at both instances. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (Args applyArgs many parameters)
-variable {d k n i : Nat} {ds : Table d} {b : Bool} {D T : Family d} {L : Layer d k}
+variable {d k n i : Nat} {ds : Library d} {b : Bool} {D T : Family d} {L : Layer d k}
   {M : Ordinary (program ds)} {I : Indices d n} {X : FamilyAt d n}
   {s : Subst (d+k) (d+n)} {S R f g y : Term (d+n)}
 

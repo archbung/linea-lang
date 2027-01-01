@@ -5,7 +5,7 @@ import Linea.Core.Telescope
 /-! A fresh argument opens the actual dependent codomain. At an indexed
 successor, regularity of the offered state supplies the index argument. -/
 namespace Linea.Core.Mixed
-variable {d n k : Nat} {ds : Table d} {Γ : Context (d+n)}
+variable {d n k : Nat} {ds : Library d} {Γ : Context (d+n)}
 
 theorem Ready.fresh {a x : Term (d+n)} {q : Grade} {B : Term (d+(n+1))}
     (w : Ready ds Γ) (hx : Typed ds Γ x (.pi q a B)) :

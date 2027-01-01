@@ -8,7 +8,7 @@ eliminator's erased prefix and number of alternatives from the two
 resolved data declarations. The scrutinee is paid separately. -/
 namespace Linea.Core.Mixed
 open Budget Usage Dispatch MapDemand
-variable {d n k : Nat} {b c : Bool} {ds : Table d}
+variable {d n k : Nat} {b c : Bool} {ds : Library d}
   {g x t : Term (d+n)} {a u : Budget n}
 
 private theorem marked_nonrecursive {fields : Fields d c k} {row : ResponseRow d c b k}

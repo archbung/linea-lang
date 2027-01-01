@@ -7,7 +7,7 @@ receiver level. The same derivation with a computable carrier recovers
 ordinary formation at either specialization. -/
 namespace Linea.Core.Mixed.Marked
 open Observation
-variable {d k n : Nat} {ds : Table d} {M : Atoms ds} {B : Receiver d}
+variable {d k n : Nat} {ds : Library d} {M : Atoms ds} {B : Receiver d}
   {e : Subst (d+k) (d+n)} {ps : Parameters d k} {R J : Term (d+k)}
 
 private theorem formedResult {b : Bool} {v : Option Nat} {I : Indices d n}

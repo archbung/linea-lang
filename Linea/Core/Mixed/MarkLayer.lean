@@ -7,7 +7,7 @@ candidate on the marked successors. The ordinary source and target
 interpretations are needed only at their own formed input spines. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (Args applyArgs many parameters head pick ctorGrades)
-variable {d k n u v : Nat} {ds : Table d} {b : Bool} {D T : Family d} {L : Layer d k}
+variable {d k n u v : Nat} {ds : Library d} {b : Bool} {D T : Family d} {L : Layer d k}
   {M : Ordinary (program ds)} {I : Indices d n} {X : FamilyAt d n}
   {s : Subst (d+k) (d+n)} {S R f g x y : Term (d+n)}
 

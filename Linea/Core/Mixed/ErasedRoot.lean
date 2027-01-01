@@ -8,10 +8,10 @@ namespace Linea.Core.Mixed.Runtime
 open Dispatch (Args applyArgs head view view_args from_view)
 open Linea.Core.Runtime (erase eraseArg eraseArg_grades eraseApplyArgs again viewEraseInv)
 
-variable {d n : Nat} {ds : Table d} {r : Code d} {c : Arm d}
+variable {d n : Nat} {ds : Library d} {r : Code d} {c : Arm d}
   {xs ys : Args (d+n)} {f x y : Term (d+n)} {q : Grade}
 
-private theorem patch_live (ds : Table d) (live : r.grade ≠ .zero) :
+private theorem patch_live (ds : Library d) (live : r.grade ≠ .zero) :
     patch ds (erase (call r c xs ys)) =
       call r c (xs.map eraseArg) (ys.map eraseArg) := by
   rw [call,erase,eraseApplyArgs,eraseApplyArgs,call]

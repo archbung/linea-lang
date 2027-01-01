@@ -7,7 +7,7 @@ only earlier levels. The two inductions reflect this distinction. -/
 namespace Linea.Core.Mixed.Real
 open Semantics GraphBase GraphBuild GraphCode Operations
 open Domain (D Val H emp)
-variable {d : Nat} {ds : Table d} {g u : Val d}
+variable {d : Nat} {ds : Library d} {g u : Val d}
 
 theorem interp_eq (ok : admit ds = true) {a : Instance d} (m : a ∈ catalog ds)
     (h : GraphStable.Agree (allowed (n := 0) (fun j => j.val < a.family.key.level.val)) g u) :
@@ -39,31 +39,28 @@ def interpret (cat : Catalog d) : Block d → Val d → D
 
 /-- A pass computes only family and receiver codes. The actual operation
 slots always come from the graph fixed point at the current codes. -/
-def approx (ds : Table d) : Nat → Val d
+def approx (ds : Library d) : Nat → Val d
   | 0 => fun _ => emp
   | n+1 => fun i =>
     match ds.find? (fun b => (Graph.typeLevel b).val == i.val) with
     | none => emp
     | some b => interpret (catalog ds) b (world ds (approx ds n))
 
-private theorem pass (ok : load ds = true) {b : Block d}
+theorem pass (ok : load ds = true) {b : Block d}
     (hb : b ∈ ds) (n : Nat) :
     approx ds (n+1) (Graph.typeLevel b) = interpret (catalog ds) b (world ds (approx ds n)) := by
   simp only [approx,find_unique_nat _ (type_nodup ok) hb]
 
-def codes (ds : Table d) : Val d := approx ds d
+def codes (ds : Library d) : Val d := approx ds d
 
-def vals (ds : Table d) : Val d := world ds (codes ds)
+def vals (ds : Library d) : Val d := world ds (codes ds)
 
 /-- Each pass fixes all codes one level further. Earlier operation
 graphs agree by comparing their finite stages, even for recursive
 introductions. -/
-theorem stable (ok : admit ds = true) {b : Block d} (hb : b ∈ ds) :
-    codes ds (Graph.typeLevel b) = interpret (catalog ds) b (vals ds) := by
-  suffices ∀ n, ∀ b ∈ ds, (Graph.typeLevel b).val < n →
-      approx ds n (Graph.typeLevel b) = approx ds (n+1) (Graph.typeLevel b) by
-    exact (this d b hb (Graph.typeLevel b).isLt).trans (pass (loaded ok) hb d)
-  clear b hb
+theorem fixedBelow (ok : admit ds = true) :
+    ∀ n, ∀ b ∈ ds, (Graph.typeLevel b).val < n →
+      approx ds n (Graph.typeLevel b) = approx ds (n+1) (Graph.typeLevel b) := by
   intro n
   induction n with
   | zero => exact fun _ _ lt => False.elim (Nat.not_lt_zero _ lt)
@@ -86,6 +83,10 @@ theorem stable (ok : admit ds = true) {b : Block d} (hb : b ∈ ds) :
       rw [pinned,pinned]
       exact globals_eq (loaded ok) (l := (Graph.typeLevel b).val) (fun a ha earlier =>
         ih a ha (Nat.lt_of_lt_of_le earlier (Nat.le_of_lt_succ lt))) j hj
+
+theorem stable (ok : admit ds = true) {b : Block d} (hb : b ∈ ds) :
+    codes ds (Graph.typeLevel b) = interpret (catalog ds) b (vals ds) := by
+  exact (fixedBelow ok d b hb (Graph.typeLevel b).isLt).trans (pass (loaded ok) hb d)
 
 theorem dataCodes (ok : admit ds = true) : DataCodes ds (vals ds) := by
   intro a ha
@@ -130,7 +131,7 @@ theorem allReal (ok : load ds = true)
       fun j lt => ih j (Nat.lt_of_lt_of_le lt (Nat.le_of_lt_succ less))
     obtain ⟨scope,_,h⟩ := sorted_entry ok i
     have formed := GraphTypes.literal (d := d) (n := 0) h (Within.scope scope)
-      (e := g) (fun k hk => p k ((Library.earlier_slot _ _).mp hk))
+      (e := g) (fun k hk => p k ((Families.earlier_slot _ _).mp hk))
     have s : Sorted (den (types ds i) g) := Domain.raiseG formed.graph (fun _ _ => trivial)
     have hit : i.rev.val ∈ (entries ds).map (fun e => e.1.level.val) := by
       rw [(layout (ordered ok)).1]

@@ -26,8 +26,8 @@ def comparePayload (p : T 2) :=
 #guard transport refl (Budget.single 1) == .accepted
 #guard transport (.var 0) (Budget.single 1) == .accepted
 #guard transport (.var 0) Budget.empty == .rejected
-#guard Dispatch.step families (carry refl) == some (.var 1)
-#guard (Dispatch.step families (carry (.var 0))).isNone
+#guard Mixed.step families.program (carry refl) == some (.var 1)
+#guard (Mixed.step families.program (carry (.var 0))).isNone
 #guard comparePayload refl == .accepted
 #guard comparePayload (.var 0) == .rejected
 
@@ -42,7 +42,7 @@ def shared (other : T 1) :=
 #guard shared (g "Bit.Off") == .rejected
 #guard verdict (tryCheck families 32 (.push .empty (g "Bit"))
   (select (g "Bit.Off")) (g "Bit") (fun _ => .many)) == .accepted
-#guard Dispatch.step families (select (g "Bit.Off")) == some (g "Bit.Off")
+#guard Mixed.step families.program (select (g "Bit.Off")) == some (g "Bit.Off")
 
 def nil : T 0 := g "Vec.Nil" ·₀ (g "Bit")
 def singleton : T 0 := g "Vec.Cons" ·₀ (g "Bit") ·₀ (g "Nat.Zero") ·₁ (g "Bit.On") ·₁ nil

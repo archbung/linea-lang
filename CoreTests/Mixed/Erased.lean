@@ -87,7 +87,7 @@ private def receiver (r m w i : Fin 11) : Receiver 11 :=
   ⟨⟨r.val,[]⟩, key r, 0, .nil, none, 0,
     [⟨key m,.one,.fixed (key 0).term⟩], key w, [⟨key i,0⟩]⟩
 
-private def ds : Table 11 :=
+private def ds : Library 11 :=
   [.data ⟨⟨0,[]⟩,unit⟩, .codata (receiver 3 4 5 6), .codata (receiver 7 8 9 10)]
 
 #guard admit ds

@@ -73,7 +73,7 @@ private theorem weaken_reply (p : Reply d b k) (s : Subst (d+k) (d+n)) (S : Term
       replyType (n := n+1) p (fun i => (s i).weaken) S.weaken := by
   simp only [Term.weaken, Term.rename_eq_subst, replyType_subst (m := n+1)]
 
-variable {ds : Table d} {Γ : Context (d+n)}
+variable {ds : Library d} {Γ : Context (d+n)}
   {I g ctor f p c : Term (d+n)} {H : Term (d+k)} {D : Family d} {v l : Nat}
 
 /-- Under a source binder, the target constructor is applied to the
@@ -94,7 +94,7 @@ private theorem ctor_field {A : Term (d+n)} {a : Term (d+k)} {q : Grade}
   rw [Term.instantiate_lift, ← Slot.cons_eq] at out
   exact out
 
-private def MotiveAt (ds : Table d) (r : Bool) (B p : Term (d+n)) :=
+private def MotiveAt (ds : Library d) (r : Bool) (B p : Term (d+n)) :=
   ∀ {m k'} (ρ : Ren (d+n) (d+m)) (i : Index d r k') (z : Subst (d+k') (d+m))
     (y : Term (d+m)), Conv (program ds) (i.applyTo (B.rename ρ) z)
       (.app .zero (i.applyTo (p.rename ρ) z) y)

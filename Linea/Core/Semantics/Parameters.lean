@@ -151,15 +151,15 @@ theorem literal {Γ : Context (d+n)} {p : Fin (d+n) → Prop} {e : Val (d+n)}
     rw [den, discharge]
     exact piApply (ih s.1 r) (jh s.2 r)
 
-variable {ds : Library d} {g : Val d}
+variable {ds : Families d} {g : Val d}
 
 /-- Loading checks support and formation of every entry at its own
 level. An interpretation of earlier entries suffices to sort its type. -/
 theorem slotU (ok : ds.load = true) (i : Fin d) (p : Prior ds.types g i.rev) :
     ∃ j, H (den (ds.types i) g) (atom (.u j)) := by
-  obtain ⟨s,j,h⟩ := Library.sorted_entry ok i
+  obtain ⟨s,j,h⟩ := Families.sorted_entry ok i
   exact ⟨j, literal (n := 0) (d := d) (Literal.derives h) (Within.scope s)
-    (fun k hk => p k ((Library.earlier_slot _ _).mp hk))⟩
+    (fun k hk => p k ((Families.earlier_slot _ _).mp hk))⟩
 
 theorem slot (ok : ds.load = true) (i : Fin d) (p : Prior ds.types g i.rev) :
     Sorted (den (ds.types i) g) := by
@@ -212,8 +212,8 @@ variable {F : Family d} {e : Val (d+F.arity)}
 theorem ordinary (ok : ds.admit = true) (m : F ∈ ds) (p : Prior ds.types g F.key.level)
     (fit : Fits g F.params e) {c : F.Ctor} (mc : c ∈ F.ctors) :
     GraphCode.Ordinary F.universeLevel c.fields e :=
-  fields (Literal.derives (Literal.complete (Library.body_level ok m mc))) (Nat.le_refl _)
-    (Library.independent ok m mc) (opened p fit)
+  fields (Literal.derives (Literal.complete (Families.body_level ok m mc))) (Nat.le_refl _)
+    (Families.independent ok m mc) (opened p fit)
 
 theorem small (ok : ds.admit = true) (m : F ∈ ds) (p : Prior ds.types g F.key.level)
     (fit : Fits g F.params e) : GraphCode.Small F.universeLevel F.ctors e :=

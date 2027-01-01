@@ -6,7 +6,7 @@ contractum of each actual observation redex at the *expected* carrier.
 The observer arguments and producer arguments can differ. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (Args applyArgs)
-variable {d n k m : Nat} {ds : Table d}
+variable {d n k m : Nat} {ds : Library d}
 
 /-- Supply the index slot only when the method binds one. The default
 makes the test total on malformed inputs. Valid indexed uses supply it. -/

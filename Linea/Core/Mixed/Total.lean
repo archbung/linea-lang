@@ -87,7 +87,7 @@ private theorem mapM_total {α β : Type} {xs : List α} {f : α → Option β}
     obtain ⟨ys,hys⟩ := ih (fun a ha => ok a (.tail _ ha))
     exact ⟨y :: ys, by rw [List.mapM_cons, hy, hys]; rfl⟩
 
-private theorem compileBlock_total {ds : Table d} (ok : load ds = true)
+private theorem compileBlock_total {ds : Library d} (ok : load ds = true)
     {b : Block d} (hb : b ∈ ds) : ∃ p, compileBlock (catalog ds) b = some p := by
   cases b with
   | data => exact ⟨_,rfl⟩
@@ -105,9 +105,9 @@ private theorem compileBlock_total {ds : Table d} (ok : load ds = true)
 
 /-- Keep the full catalog fixed while compiling each suffix. Its first
 receiver may need a layer allocated in an earlier block. -/
-theorem compile_total {ds : Table d} (ok : load ds = true) :
+theorem compile_total {ds : Library d} (ok : load ds = true) :
     ∃ p, compile (catalog ds) ds = some p := by
-  suffices ∀ xs : Table d, (∀ b ∈ xs, b ∈ ds) → ∃ p, compile (catalog ds) xs = some p from
+  suffices ∀ xs : Library d, (∀ b ∈ xs, b ∈ ds) → ∃ p, compile (catalog ds) xs = some p from
     this ds (fun _ h => h)
   intro xs sub
   induction xs with

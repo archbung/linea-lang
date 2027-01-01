@@ -4,7 +4,7 @@ import Linea.Core.Mixed.NormOpsArgs
 callback and source offer are exactly those of the generated redex. -/
 namespace Linea.Core.Mixed.Marked.Ops
 open Dispatch Observation
-variable {d k n : Nat} {ds : Table d} {M : Atoms ds} {B : Receiver d}
+variable {d k n : Nat} {ds : Library d} {M : Atoms ds} {B : Receiver d}
   {S x : Term (d+n)} {I : Intro d}
 
 structure Forms (M : Atoms ds) (B : Receiver d) : Prop where

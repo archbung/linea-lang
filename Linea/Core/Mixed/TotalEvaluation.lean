@@ -7,7 +7,7 @@ import Linea.Core.Mixed.RealOrder
 Closed canonicity also covers statically typed terms without payment. -/
 namespace Linea.Core.Mixed
 open Semantics
-variable {d n : Nat} {ds : Table d}
+variable {d n : Nat} {ds : Library d}
 
 namespace Checker
 variable {l : Locals d n} {t a : Term (d+n)} {u : Budget n}
@@ -18,7 +18,7 @@ def evaluateTotal (ok : Judgment ds l t a u) : Evaluation ds l t a u :=
 
 /-- Check the entire source, even arguments that a step would discard.
 Here a missing answer means rejection. -/
-def runTotal (ds : Table d) (l : Locals d n) (t a : Term (d+n)) (u : Budget n) :
+def runTotal (ds : Library d) (l : Locals d n) (t a : Term (d+n)) (u : Budget n) :
     Option (Evaluation ds l t a u) :=
   match check ds l t a u with
   | .isFalse _ => none

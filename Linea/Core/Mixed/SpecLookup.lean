@@ -21,7 +21,7 @@ private theorem find_unique {α β : Type} {xs : List α} {x : α} {p : α → B
       rw [Bool.eq_false_iff.mpr miss]
       exact ih nd.2 tail
 
-private theorem catalog_ids (ds : Table d) :
+private theorem catalog_ids (ds : Library d) :
     ((catalog ds).map Instance.id).Sublist (ds.map Block.id) := by
   induction ds with
   | nil => exact .slnil
@@ -30,7 +30,7 @@ private theorem catalog_ids (ds : Table d) :
     | data a => exact .cons_cons a.id ih
     | codata B => exact .cons B.id ih
 
-theorem lookup_stable {ds : Table d} (zero : f 0 = 0)
+theorem lookup_stable {ds : Library d} (zero : f 0 = 0)
     (ids : ((table f ds).map Block.id).Nodup)
     (md : ∀ D ∈ (catalog ds).map Instance.family, (Specialize.family f D).modesOK = true) :
     Stable f (catalog ds) := by

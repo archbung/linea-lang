@@ -52,6 +52,28 @@ private def family (f : Family d) : String :=
   s!"⟨{key f.key}, {f.arity}, {params f.params}, {option term f.index}, " ++
     s!"{f.universeLevel}, {ctors}, {key f.elim}, {mode f.primary}, {extra}⟩"
 
+private def instanceId (i : Mixed.InstanceId) :=
+  s!"⟨{i.origin}, {list toString i.levels}⟩"
+
+-- Keep the formal positions, even if the instantiated levels coincide.
+private def result : {k : Nat} → Mixed.Result d b k → String
+  | _, .fixed t => s!"(.fixed {term t})"
+  | _, .direct i => s!"(.direct {index i})"
+  | _, .request q a r => s!"(.request {grade q} {term a} {result r})"
+  | _, .layer l =>
+    s!"(.layer ⟨{instanceId l.target}, {l.levelSlot}, {l.carrier}, " ++
+      s!"{list term l.args}, {option term l.selector}⟩)"
+
+private def method (m : Mixed.Method d b k) :=
+  s!"⟨{key m.key}, {grade m.grade}, {result m.result}⟩"
+
+private def block : Mixed.Block d → String
+  | .data i => s!"(.data ⟨{instanceId i.id}, {family i.family}⟩)"
+  | .codata r =>
+    let intros := list (fun i : Mixed.Intro d => s!"⟨{key i.key}, {i.level}⟩") r.intros
+    s!"(.codata ⟨{instanceId r.id}, {key r.key}, {r.arity}, {params r.params}, " ++
+      s!"{option term r.index}, {r.level}, {list method r.methods}, {key r.roll}, {intros}⟩)"
+
 private def entry : Entry d → String
   | .bits a b => s!"(.bits {slot a} {slot b})"
   | .lookup t =>
@@ -62,6 +84,6 @@ private def entry : Entry d → String
 def image (v : Image d) : String :=
   "import Linea.Deploy.Runtime\n\n" ++
   s!"def payload : Linea.Deploy.Image {d} :=\n" ++
-  s!"  ⟨{list family v.table},\n   {entry v.entry},\n   {term v.code}⟩"
+  s!"  ⟨{list block v.table},\n   {entry v.entry},\n   {term v.code}⟩"
 
 end Linea.Deploy.Emit

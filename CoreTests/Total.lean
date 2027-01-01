@@ -1,4 +1,4 @@
-import Linea.Core.TotalEvaluation
+import Linea.Core.Mixed.TotalEvaluation
 import CoreTests.Checker
 import CoreTests.Normalization
 import CoreTests.PartialEliminator
@@ -58,7 +58,8 @@ open PartialEliminatorTests in
   let head := fun (key : Key 51) =>
     let i := key.level.rev
     returns ds .empty (.var i) (ds.types i) Budget.empty (.var i)
-  ds.length == 11 && ds.all fun f => head f.key && f.ctors.all fun c => head c.key
+  ds.length == 11 && ds.families.length == 11 &&
+    ds.families.all fun f => head f.key && f.ctors.all fun c => head c.key
 
 section
 open NormalizationTests NormalizationTests.Indexed

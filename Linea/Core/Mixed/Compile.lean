@@ -79,7 +79,7 @@ def compileBlock (cat : Catalog d) : Block d → Option (Program d)
   | .data a => some (a.family.rules.map dataCode)
   | .codata B => B.methods.zipIdx.mapM (compileMethod cat B)
 
-def compile (cat : Catalog d) : Table d → Option (Program d)
+def compile (cat : Catalog d) : Library d → Option (Program d)
   | [] => some []
   | b :: ds => do
     let rs ← compileBlock cat b

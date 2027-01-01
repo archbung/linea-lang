@@ -32,7 +32,7 @@ private theorem Inert.eq (h : Inert p x) (e : Steps p x y) : x = y := by
   | nil => rfl
   | snoc _ e ih => cases ih; exact (h.stop e).elim
 
-private theorem visible {ds : Table d} {k} {M : Ordinary (program ds)} {X : FamilyAt d n}
+private theorem visible {ds : Library d} {k} {M : Ordinary (program ds)} {X : FamilyAt d n}
     {b : Bool} {L : Layer d k} {D : Family d} {s : Subst (d+k) (d+n)}
     {R : Term (d+n)} (a : D.Ctor) (ys : Args (d+n))
     (row : ResponseRow d D.index.isSome b D.arity)

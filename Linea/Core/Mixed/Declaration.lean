@@ -1,6 +1,6 @@
 import Linea.Core.Spine
 
-/-! A finite candidate allocation. A data instance is identified by
+/-! A finite allocation. A data instance is identified by
 its declaration origin and complete evaluated level tuple. Carrier
 and level positions count from the start of their respective lists. -/
 namespace Linea.Core.Mixed
@@ -75,9 +75,15 @@ inductive Block (d : Nat) where
   | data : Instance d → Block d
   | codata : Receiver d → Block d
 
-abbrev Table (d : Nat) := List (Block d)
+end Linea.Core.Mixed
 
-def catalog (ds : Table d) : Catalog d :=
+/-- Declaration order is shared by data and codata. -/
+abbrev Linea.Core.Library (d : Nat) := List (Linea.Core.Mixed.Block d)
+
+namespace Linea.Core.Mixed
+variable {d : Nat}
+
+def catalog (ds : Library d) : Catalog d :=
   ds.filterMap fun
     | .data a => some a
     | .codata _ => none

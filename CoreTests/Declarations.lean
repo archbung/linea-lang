@@ -1,4 +1,5 @@
 import Linea.Core
+import Linea.Core.Mixed.LibraryFacts
 
 namespace DeclarationTests
 open Linea.Core
@@ -20,19 +21,20 @@ def chain (bad : Bool := false) : Family 7 where
       (.result (.atTerm (.var 1)))⟩]
   elim := ⟨90, 6⟩
 
-def ds : Library 7 := [unit, chain false]
+def ds : Library 7 := Library.ofFamilies [unit, chain false]
 
-def program : Program 7 := ⟨ds, by decide +kernel⟩
+theorem admitted : ds.admit = true := by decide +kernel
 
 #guard ds.install.isSome
+#guard (Checker.runTotal ds .empty (Dispatch.head 1) unit.key.term Budget.empty).isSome
 #guard ds.resolve 42 == some 5
 #guard ds.resolve 10 == none
-#guard !(Library.load [unit, chain true])
-#guard !(Library.load [unit, { chain false with elim := ⟨9, 6⟩ }])
-#guard !(Library.load [unit, { chain false with elim := ⟨90, 5⟩ }])
-#guard !(Library.admit [unit, { chain false with primary := .zero }])
-#guard !(Library.admit [unit, { chain false with
-  params := .snoc .nil (.var 3) }])
+#guard !(Library.load (Library.ofFamilies [unit, chain true]))
+#guard !(Library.load (Library.ofFamilies [unit, { chain false with elim := ⟨9, 6⟩ }]))
+#guard !(Library.load (Library.ofFamilies [unit, { chain false with elim := ⟨90, 5⟩ }]))
+#guard !(Library.admit (Library.ofFamilies [unit, { chain false with primary := .zero }]))
+#guard !(Library.admit (Library.ofFamilies [unit, { chain false with
+  params := .snoc .nil (.var 3) }]))
 #guard (chain false).methodGrade == .many
 
 -- The child index comes from q on the constructor. The recursive
@@ -46,22 +48,23 @@ def call : T := .app .one (.app .zero base (.var 1)) node
 def answer (i : T) : T :=
   .app .one (.app .zero (.var 2) (.var 0)) (.app .one (.app .zero base i) (.var 0))
 
-theorem open_child : program.step call = some (answer (.var 5)) := by
+theorem open_child : Mixed.step ds.program call = some (answer (.var 5)) := by
   decide +kernel
-#guard Dispatch.step ds call != some (answer (.var 6))
-#guard Dispatch.step ds call != some (answer (.var 1))
-#guard Dispatch.step ds (.app .zero (.app .zero base (.var 1)) node) == none
-#guard Dispatch.step ds (.app .one base node) == none
-#guard Dispatch.step ds (.app .one (.app .zero base (.var 1)) (.var 0)) == none
+#guard Mixed.step ds.program call != some (answer (.var 6))
+#guard Mixed.step ds.program call != some (answer (.var 1))
+#guard Mixed.step ds.program (.app .zero (.app .zero base (.var 1)) node) == none
+#guard Mixed.step ds.program (.app .one base node) == none
+#guard Mixed.step ds.program (.app .one (.app .zero base (.var 1)) (.var 0)) == none
 
 -- Lookup uses levels even when names are sparse. The owner is shared
 -- with its constructors, but a constructor level selects no rule.
-private theorem findChainRule : Dispatch.find ds 6 = some (chain false).rule :=
-  Dispatch.found (ds := ds) (D := chain false) (Library.loaded program.admitted) (by simp [ds]) (List.mem_cons_self ..)
-#guard (Dispatch.find ds 5).isNone
-#guard (Dispatch.find ds 0).isNone
+private theorem findChainRule : Dispatch.find ds.families 6 = some (chain false).rule :=
+  Dispatch.found (ds := ds.families) (D := chain false) (by decide +kernel)
+    (.tail _ (.head _)) (List.mem_cons_self ..)
+#guard (Dispatch.find ds.families 5).isNone
+#guard (Dispatch.find ds.families 0).isNone
 #guard (Dispatch.find [unit] 6).isNone
-#guard ((Dispatch.find ds 2).map fun r => (r.owner.key.name, r.key.name, r.scrut)) ==
+#guard ((Dispatch.find ds.families 2).map fun r => (r.owner.key.name, r.key.name, r.scrut)) ==
   some (20, 33, .one)
 #guard ((Dispatch.find [{unit with primary := .zero}] 2).map Rule.scrut) == some .zero
 
@@ -69,15 +72,16 @@ private theorem findChainRule : Dispatch.find ds 6 = some (chain false).rule :=
 def box (u : Nat) : Family 3 :=
   ⟨⟨10, 0⟩, 0, .nil, none, u,
     [⟨⟨11, 1⟩, .field .zero (.univ 0) (.result .none)⟩], ⟨12, 2⟩, .one, []⟩
-#guard Library.load [box 0]
-#guard !(Library.admit [box 0])
-#guard Library.admit [box 1]
+#guard Library.load (Library.ofFamilies [box 0])
+#guard !(Library.admit (Library.ofFamilies [box 0]))
+#guard Library.admit (Library.ofFamilies [box 1])
 
 -- A generated choice shares both methods, then charges the tag.
 def bit : Family 4 :=
   ⟨⟨3, 0⟩, 0, .nil, none, 0, [⟨⟨5, 1⟩, .result .none⟩, ⟨⟨7, 2⟩, .result .none⟩],
     ⟨9, 3⟩, .one, []⟩
-def choice : Program 4 := ⟨[bit], by decide +kernel⟩
+def choice : Library 4 := Library.ofFamilies [bit]
+theorem choiceAdmitted : choice.admit = true := by decide +kernel
 def tag : Term (4+1) := .var (Slot.decl (d := 4) (n := 1) 1)
 def select (x : Term (4+1)) : Term (4+1) :=
   let p := Term.lam .zero (bit.key.term (n := 1)) (bit.key.term (n := 2))
@@ -85,19 +89,19 @@ def select (x : Term (4+1)) : Term (4+1) :=
 
 #guard Usage.check choice.signature (select (.var 0)) (Budget.single (0 : Fin 1))
 #guard !Usage.check choice.signature (select tag) (Budget.single (0 : Fin 1))
-#guard choice.step (select tag) == some tag
+#guard Mixed.step choice.program (select tag) == some tag
 
 -- On a malformed table, do not fall through to the second rule
 -- when the first rule has no matching constructor.
 def shadow : Family 4 := { bit with key := ⟨101, 0⟩, ctors := [] }
-def hidden : Library 4 := [shadow, bit]
-def visible : Library 4 := [bit, shadow]
+def hidden : Library 4 := Library.ofFamilies [shadow, bit]
+def visible : Library 4 := Library.ofFamilies [bit, shadow]
 #guard !hidden.load && !visible.load
 #guard (hidden.signature.choice 3).isNone && (visible.signature.choice 3).isSome
-#guard (Dispatch.step hidden (select tag)).isNone
-#guard Dispatch.step visible (select tag) == some tag
-#guard ((Dispatch.find hidden 3).map fun r => r.owner.key.name) == some 101
-#guard ((Dispatch.find visible 3).map fun r => r.owner.key.name) == some 3
+#guard (Mixed.step hidden.program (select tag)).isNone
+#guard Mixed.step visible.program (select tag) == some tag
+#guard ((Dispatch.find hidden.families 3).map fun r => r.owner.key.name) == some 101
+#guard ((Dispatch.find visible.families 3).map fun r => r.owner.key.name) == some 3
 
 -- Annotating a payload with the family at reversed parameters is
 -- sortable. Only a child marker may introduce recursion.
@@ -105,8 +109,8 @@ def swapped : Family 3 :=
   ⟨⟨1, 0⟩, 2, .snoc (.snoc .nil (.univ 0)) (.univ 0), none, 0,
     [⟨⟨2, 1⟩, .field .one (.app .zero (.app .zero (.var 4) (.var 0)) (.var 1))
       (.result .none)⟩], ⟨3, 2⟩, .one, []⟩
-#guard Library.load [swapped]
-#guard !(Library.admit [swapped])
+#guard Library.load (Library.ofFamilies [swapped])
+#guard !(Library.admit (Library.ofFamilies [swapped]))
 
 namespace Negative
 
@@ -117,7 +121,7 @@ def wrapKey : Key 5 := ⟨11, 3⟩
 def fn : Term (5+0) := .pi .one badKey.term (empty.key.term (n := 1))
 def bad : Family 5 :=
   ⟨badKey, 0, .nil, none, 0, [⟨wrapKey, .field .many fn (.result .none)⟩], ⟨12, 4⟩, .one, []⟩
-def blocks : Library 5 := [empty, bad]
+def blocks : Library 5 := Library.ofFamilies [empty, bad]
 def branch : Term (5+0) :=
   .lam .many fn (.app .one (.var 0) (.app .many (wrapKey.term (n := 1)) (.var 0)))
 def self : Term (5+0) :=
@@ -128,6 +132,7 @@ def loop : Term (5+0) := .app .one self (.app .many wrapKey.term self)
 #guard !blocks.admit
 #guard !bad.annotations
 #guard blocks.install.isNone
+#guard (Checker.runTotal blocks .empty loop empty.key.term Budget.empty).isNone
 #guard Usage.check blocks.signature loop (Budget.empty (n := 0))
 
 abbrev Has := @HasType 5 (betaConversion 5) 0 blocks.types
@@ -162,7 +167,7 @@ theorem typed : Has loop empty.key.term := by
   exact constant (checked rfl) rfl u packed
 
 -- ι followed by β returns to the original call.
-theorem cycle : Dispatch.step (n := 0) blocks loop = some (.app .many branch self) ∧
+theorem cycle : Mixed.step (n := 0) blocks.program loop = some (.app .many branch self) ∧
     Beta (.app .many branch self) loop := by
   exact ⟨by decide +kernel, .step⟩
 

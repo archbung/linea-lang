@@ -145,7 +145,7 @@ open.
 
 Without `--lookup`, a surface file contains signed definitions against the ordinary prelude.
 Use a named definition and put the call in its body. Module files,
-new data declarations and `#run` requests are outside this input format.
+new declarations of data or codata and `#run` requests are outside this input format.
 The checked entry type must have exactly the Core shape of `Nat` or
 `%1 Bit -> %1 Bit -> Bit`. The builder rejects other shapes even if
 conversion could relate them. It checks the entire file. A failed build
@@ -169,7 +169,10 @@ Handled failures write a diagnostic to stderr and leave stdout empty.
    selects the closed entry. The [emitter](../Linea/Deploy/Emit.lean)
    renders a typed Lean constant using constructors and numbers. It
    embeds the whole table, the constructor slots for decoding and the
-   erasure of the entry before evaluation.
+   erasure of the entry before evaluation. The [library](../Linea/Core/Mixed/Declaration.lean)
+   can contain both data and codata. Each block retains its declaration
+   origin and level arguments. A receiver also carries its graded
+   observations, the positions of successors, and its producer slots.
 2. Lean compiles that constant once. A verifier and the launcher link
    the same object. The verifier rereads the snapshot and compares the
    linked data structurally with the checked table, slots and erasure.
@@ -177,17 +180,20 @@ Handled failures write a diagnostic to stderr and leave stdout empty.
 3. For every Bit or Nat input and four sample lookup calls, the verifier
    rechecks the application in Core with a limit of 512
    and compares its erasure to the call assembled by the launcher.
-   It computes the answer separately by [source evaluation](../Linea/Core/Evaluate.lean).
+   It computes the answer separately by [source evaluation](../Linea/Core/Mixed/Evaluate.lean).
    The builder runs the executable on each input and checks exit status,
    stdout and stderr. Both evaluators have fuel 4096. Exhaustion in
    either prevents publication.
 4. Each launch constructs a fresh call and invokes
-   [Runtime.run](../Linea/Core/Observe.lean) with an empty store and the
+   [Runtime.run](../Linea/Core/Mixed/Observe.lean) with an empty store and the
    [strict strategy](runtime.md). It decodes only exact constructor
    tags, complete grade-one numerals and fully applied lookup results.
 
 [Lean tests](../CoreTests/Deploy.lean) change the code, slots and table
-and exercise malformed results and exhaustion. [Process tests](../scripts/test_package.py)
+and exercise malformed results and exhaustion. One test uses a library
+with an indexed receiver that the two-bit entry never calls. Changing
+only the selector in its response changes the emitted text and fails
+the structural check. [Process tests](../scripts/test_package.py)
 run copied files with an empty environment against the answers above.
 The lookup tests compare 49 queries with a separate scan. Swapping the
 declaration and site in Linea still type-checks, but the builder rejects

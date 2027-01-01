@@ -6,7 +6,7 @@ single runtime step from an erasure is parallel, and a parallel step
 can be scheduled using only bodies and live application operands. -/
 namespace Linea.Core.Mixed.Runtime
 open Linea.Core.Runtime (dummy erase again demand)
-variable {d n : Nat} {ds : Table d} {a c f g x y : Term (d+n)} {q : Grade}
+variable {d n : Nat} {ds : Library d} {a c f g x y : Term (d+n)} {q : Grade}
 
 private theorem app_fixed (h : erase (.app q f x) = .app q f x) :
     Masked q x ∧ erase f = f ∧ erase x = x := by

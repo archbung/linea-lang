@@ -6,7 +6,7 @@ Constructor grades recover the grade checks in `fieldsAt`. Conversion
 then transfers the field tests to the layer's expected parameters. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch Indexed
-variable {d n k : Nat} {ds : Table d} {M : Atoms ds} {b : Bool}
+variable {d n k : Nat} {ds : Library d} {M : Atoms ds} {b : Bool}
   {s : Subst (d+k) (d+n)} {xs : Args (d+n)} {fs : Fields d b k}
 
 private theorem plainFields {F Y : Term (d+n)} (nr : fs.recursive = false)

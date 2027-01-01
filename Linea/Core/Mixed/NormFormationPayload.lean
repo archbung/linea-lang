@@ -6,7 +6,7 @@ namespace Linea.Core.Mixed.Marked
 
 open Indexed Dispatch
 
-variable {d n k : Nat} {b : Bool} {ds : Table d} {M : Atoms ds}
+variable {d n k : Nat} {b : Bool} {ds : Library d} {M : Atoms ds}
   {s t : Subst (d+k) (d+n)} {I : Term (d+n) → Pred (d+n)}
   {F G Y : Term (d+n)} {fs : Fields d b k} {xs : Args (d+n)}
 

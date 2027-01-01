@@ -83,18 +83,18 @@ def block (p : Program d) : Block d → List (Nat × Op d)
        (B.roll.level.val, fun (_ : Val d) (_ : D) => roll B) ::
        B.intros.map (fun i => (i.key.level.val, fun (_ : Val d) => introduce p B i)))
 
-def slots (ds : Table d) := ds.flatMap (block (program ds))
+def slots (ds : Library d) := ds.flatMap (block (program ds))
 
-def update (ds : Table d) (codes : Val d) (world : D) : D :=
+def update (ds : Library d) (codes : Val d) (world : D) : D :=
   pack ((slots ds).map fun a => a.2 codes world)
 
-def globals (ds : Table d) (codes : Val d) (i : Fin d) : D :=
+def globals (ds : Library d) (codes : Val d) (i : Fin d) : D :=
   project i.val (limit (update ds codes))
 
-def Pinned (ds : Table d) (codes : Val d) (e : Val (d+n)) : Prop :=
+def Pinned (ds : Library d) (codes : Val d) (e : Val (d+n)) : Prop :=
   ∀ i, e (Slot.decl i) = globals ds codes i
 
-theorem update_cont (ds : Table d) {c : D → Val d} (hc : Vary c) (hw : Cont w) :
+theorem update_cont (ds : Library d) {c : D → Val d} (hc : Vary c) (hw : Cont w) :
     Cont (fun x => update ds (c x) (w x)) := by
   apply pack_cont
   intro a ha
@@ -118,11 +118,11 @@ theorem update_cont (ds : Table d) {c : D → Val d} (hc : Vary c) (hw : Cont w)
     · obtain ⟨i,_,rfl⟩ := List.mem_map.mp h
       exact introduce_cont _ _ _ hw
 
-theorem globals_cont (ds : Table d) {c : D → Val d} (hc : Vary c) :
+theorem globals_cont (ds : Library d) {c : D → Val d} (hc : Vary c) :
     Vary (fun x => globals ds (c x)) :=
   fun i => project_cont i.val (limit_cont (fun h => update_cont ds hc h))
 
-variable {ds : Table d} {codes : Val d} {e : Val (d+n)}
+variable {ds : Library d} {codes : Val d} {e : Val (d+n)}
 
 theorem levels (ok : load ds = true) : (slots ds).map Prod.fst = List.range d := by
   have keys (b : Block d) : (block (program ds) b).map Prod.fst =

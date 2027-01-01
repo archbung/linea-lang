@@ -7,7 +7,7 @@ set_option maxRecDepth 16384
 set_option maxHeartbeats 4000000
 
 theorem bitClosing (p v : Bool) (u : Budget 2) : Closing ds ctx u (store p v) := by
-  apply Closing.ofLocals
+  apply Mixed.Runtime.Closing.ofLocals
   · intro i
     have h := (accepted (images p v i)).2.2.1
     rw [close,Subst.ofLocals_loc] at h
@@ -25,13 +25,13 @@ theorem bitClosing (p v : Bool) (u : Budget 2) : Closing ds ctx u (store p v) :=
 def execute (s : Strategy) (p v : Bool) :=
   observeTotal s ((choice p v).2.2.1.sound).1 (bitClosing p v both)
 
-#guard [Strategy.strict,.name].all fun s =>
+#guard [Mixed.Runtime.Strategy.strict,.name].all fun s =>
   [false,true].all fun p => [false,true].all fun v => execute s p v == (g (pos v),[0,1])
 
 theorem slotChoice (p v : Bool) (s : Strategy) (safe : s ≠ .eagerArms) :
     Value bits (execute s p v).1 ∧ honors both (execute s p v).2 = true := by
   have out := observeTotal_sound ((choice p v).2.2.1.sound).1 (bitClosing p v both) safe
-  have mem : bits ∈ ds := .head _
+  have mem : Mixed.Marked.Declared ds bits := ⟨_,.head _,rfl⟩
   have flat : ∀ k ∈ bits.ctors, Dispatch.ctorGrades bits k = [] := by
     intro k hk
     rcases List.mem_cons.mp hk with rfl|h
@@ -65,7 +65,7 @@ theorem lazyChecked : Judgment ds mixed lazyOne (g 4) (fun i => if i.val = 0 the
   observeSpine N (successorStop v).1 (mixedClosing v _) == (.app .one (g 6) (g 5),[0]) &&
   observeTotal .name (successorStop v).1 (mixedClosing v _) == (successor,[]) &&
   observeTotal .strict (successorStop v).1 (mixedClosing v _) == (.app .one (g 6) (g 5),[0]) &&
-  [Strategy.strict,.name].all fun s =>
+  [Mixed.Runtime.Strategy.strict,.name].all fun s =>
     observeTotal s (forcedSeed v).1 (mixedClosing v _) == (g (pos (!v)),[0,1])
 
 end Tests.RuntimeChecks
@@ -86,7 +86,7 @@ theorem earlyTransport :
   have step : Move ds (n := 0) (erase applied) (erase (Term.app .zero answer reflTerm)) :=
     .left contrast.2.2.1
   have runOk : N.run ds applied = some 0 :=
-    (N.target_iff (ds := ds) (.head _) ok).mpr (.snoc (.snoc .nil step) .beta)
+    (N.target_iff (ds := ds) ⟨_,.head _,rfl⟩ ok).mpr (.snoc (.snoc .nil step) .beta)
   exact ⟨runOk, (((N.run_runtime_iff).mp runOk).2.2 _ (.snoc .nil step)).1⟩
 
 end Tests.Transport

@@ -3,9 +3,8 @@ import Linea.Core.Semantics.Domain
 
 namespace Linea.Core.Semantics
 
-/-! Raw dispatch and typed terms in one graph valuation. The family codes
-are inputs. The other slots are constructed directly from the declaration
-table. The final theorem still requires a realizing environment. -/
+/-! Denotation, raw data operations and the membership predicate for
+valuations. Mixed/Graph interprets dispatch at a pinned valuation. -/
 namespace Operations
 open Domain (D Cont L R app lam node atom emp beta condD fixD foldD Val push)
 
@@ -369,7 +368,7 @@ theorem getMethod {F : Family d} {e : Val n} {xs : Args n}
   · exact Option.some.inj h
 
 /-- No relation between the two parameter spines or the indices is needed. -/
-theorem matched {ds : Library d} {r : Rule d} {c : r.owner.Ctor}
+theorem matched {ds : Families d} {r : Rule d} {c : r.owner.Ctor}
     {xs ys : Args (d+n)} {e : Val (d+n)}
     (h : Dispatch.Match ds r c xs ys)
     (hr : e (Slot.decl r.key.level) = elim r.owner)
@@ -400,77 +399,6 @@ theorem matched {ds : Library d} {r : Rule d} {c : r.owner.Ctor}
   rw [supplied r.scheme hu _ _ _ _ hy,getMethod hf]
   exact heq
 
-def block (types : Family d → D) (F : Family d) : List (Nat × D) :=
-  ((F.key.level.val, types F) :: F.ctors.map (fun c => (c.key.level.val, ctor F c))) ++
-    F.rules.map (fun r => (r.key.level.val, elim r.owner))
-
-def entries (ds : Library d) (types : Family d → D) := ds.flatMap (block types)
-
-def globals (ds : Library d) (types : Family d → D) (i : Fin d) : D :=
-  (((entries ds types).find? (fun a => a.1 == i.val)).map Prod.snd).getD emp
-
-theorem lookup {xs : List (Nat × D)} {i : Nat} {v : D}
-    (h : (xs.map Prod.fst).Nodup) (m : (i,v) ∈ xs) :
-    xs.find? (fun a => a.1 == i) = some (i,v) := by
-  induction xs with
-  | nil => contradiction
-  | cons a xs ih =>
-    rw [List.map_cons,List.nodup_cons] at h
-    rw [List.find?_cons]
-    rcases List.mem_cons.mp m with rfl|u
-    · rw [show ((i,v).1 == i) = true from Nat.beq_refl _]
-    · have ne : a.1 ≠ i := fun e =>
-        h.1 (e.symm ▸ List.mem_map_of_mem (f := Prod.fst) u)
-      rw [show (a.1 == i) = false from Bool.eq_false_iff.mpr (fun q => ne (Nat.eq_of_beq_eq_true q))]
-      exact ih h.2 u
-
-variable {ds : Library d} {types : Family d → D}
-
-theorem getGlobal (ok : ds.load = true) {i : Fin d} {v : D}
-    (m : (i.val,v) ∈ entries ds types) : globals ds types i = v := by
-  have eq : (entries ds types).map Prod.fst = ds.flatMap Dispatch.keys := by
-    rw [entries,List.map_flatMap]
-    congr 1
-    funext F
-    rw [Dispatch.layout]
-    simp [block,List.map_map,Function.comp_def]
-  have h := Dispatch.nodup ok
-  rw [← eq] at h
-  rw [globals,lookup h m]
-  rfl
-
-theorem getType (ok : ds.load = true) {F : Family d} (h : F ∈ ds) :
-    globals ds types F.key.level = types F := by
-  apply getGlobal ok
-  exact List.mem_flatMap.mpr ⟨_,h,List.mem_append_left _ (.head _)⟩
-
-theorem getCtor (ok : ds.load = true) {F : Family d} (h : F ∈ ds)
-    {c : F.Ctor} (m : c ∈ F.ctors) : globals ds types c.key.level = ctor F c := by
-  apply getGlobal ok
-  exact List.mem_flatMap.mpr ⟨_,h,List.mem_append_left _
-    (.tail _ (List.mem_map.mpr ⟨c,m,rfl⟩))⟩
-
-theorem getElim (ok : ds.load = true) {F : Family d} (h : F ∈ ds)
-    {r : Rule d} (m : r ∈ F.rules) : globals ds types r.key.level = elim r.owner := by
-  apply getGlobal ok
-  exact List.mem_flatMap.mpr ⟨_,h,List.mem_append_right _ (List.mem_map.mpr ⟨r,m,rfl⟩)⟩
-
-def Pinned (ds : Library d) (types : Family d → D) (e : Val (d+n)) :=
-  ∀ i : Fin d, e (Slot.decl i) = globals ds types i
-
-theorem root (ok : ds.load = true) {e : Val (d+n)} (pin : Pinned ds types e)
-    {t u : Term (d+n)} (h : Dispatch.step ds t = some u) : den t e = den u e := by
-  obtain ⟨r,c,xs,ys,hit,rfl,rfl⟩ := Dispatch.parts h
-  obtain ⟨F,hF,hr⟩ := List.mem_flatMap.mp (List.mem_of_find?_eq_some hit.elim)
-  exact matched hit ((pin _).trans (getElim ok hF hr))
-    ((pin _).trans (getCtor ok (Dispatch.selected hit.elim).1 (List.mem_of_find?_eq_some hit.ctor)))
-
-theorem Pinned.push {e : Val (d+n)} (pin : Pinned ds types e) (x : D) :
-    Pinned (n := n+1) ds types (Domain.push e x) := by
-  intro i
-  rw [Slot.decl_succ]
-  exact pin i
-
 theorem discharge (e : Val n) (t : Term (n+1)) (x : Term n) :
     den (t.instantiate x) e = den t (push e (den x e)) := by
   rw [Term.instantiate,subst]
@@ -478,39 +406,10 @@ theorem discharge (e : Val n) (t : Term (n+1)) (x : Term n) :
   funext i
   cases i using Fin.cases <;> rfl
 
-theorem step (ok : ds.load = true) {e : Val (d+n)} (pin : Pinned ds types e)
-    {t u : Term (d+n)} (h : Step ds t u) : den t e = den u e := by
-  induction h with
-  | root h => exact root ok pin h
-  | beta =>
-    rw [den,den,discharge]
-    exact beta (cont _ ((Domain.Vary.cst e).more .id)) _
-  | piL _ ih | appL _ ih | appR _ ih => rw [den,den,ih pin]
-  | lamL => rfl
-  | piR _ ih | lamR _ ih =>
-    rw [den,den]
-    try apply congrArg (node .pi _)
-    apply congrArg lam
-    funext x
-    exact ih (pin.push x)
-
-theorem conversion (ok : ds.load = true) {e : Val (d+n)} (pin : Pinned ds types e)
-    {t u : Term (d+n)} (h : Conv ds t u) : den t e = den u e := by
-  induction h with
-  | refl => rfl
-  | red h => exact step ok pin h
-  | symm _ ih => exact ih.symm
-  | trans _ _ ih jh => exact ih.trans jh
-
-theorem allLocals (ok : ds.load = true) {t u : Term (d+n)} (h : Conv ds t u)
-    (codes : Family d → D) (locals : Val n) :
-    den t (Slot.split locals (globals ds codes)) = den u (Slot.split locals (globals ds codes)) :=
-  conversion ok (types := codes) (fun i => Slot.split_decl _ _ i) h
-
-open Domain (H piG readG enter dom fam)
+open Domain (H)
 
 /-- A valuation assigns each variable a member of its denoted type.
-Here the images are graph values. Computability.Real works with syntax. -/
+The images here are graph values. -/
 def Real (Γ : Context n) (e : Val n) := ∀ i, H (e i) (den (Γ i) e)
 
 theorem Real.push {Γ : Context n} {e : Val n} {a : Term n} {x : D}
@@ -524,53 +423,9 @@ theorem Real.push {Γ : Context n} {e : Val n} {a : Term n} {x : D}
     rw [Context.push,Slot.cons_succ,Term.weaken,rename]
     exact r i
 
-def Valid (ds : Library d) (types : Family d → D) (Γ : Context (d+n))
-    (t a : Term (d+n)) :=
-  ∀ {e : Val (d+n)}, Pinned ds types e → Real Γ e → H (den t e) (den a e)
-
-variable {Γ : Context (d+n)} {e : Val (d+n)} {a : Term (d+n)}
-  {u : Term (d+(n+1))} {j : Nat}
-
 theorem lamBeta (t : Term (n+1)) (v : Val n) (x : D) :
     app (lam fun y => den t (push v y)) x = den t (push v x) :=
   beta (cont _ ((Domain.Vary.cst v).more .id)) _
-
-theorem atU (h : Valid ds types Γ a (.univ j)) (p : Pinned ds types e) (r : Real Γ e) :
-    H (den a e) (atom (.u j)) := h p r
-
-theorem into (h : Valid (n := n+1) ds types (Context.push Γ a) u (.univ j))
-    (p : Pinned ds types e) (r : Real Γ e) :
-    ∀ x, H x (den a e) → H (app (lam fun y => den u (push e y)) x) (atom (.u j)) := by
-  intro x hx
-  rw [lamBeta]
-  exact h (p.push x) (r.push hx)
-
-/-- Real includes the declaration slots. Loading alone does not supply Real. -/
-theorem fundamental (ok : ds.load = true) {t : Term (d+n)}
-    (h : HasType d (Conv ds) Γ t a) : Valid ds types Γ t a := by
-  induction h with
-  | var => exact fun _ r => r _
-  | univ => exact fun _ _ => enter (.uni rfl (by exact Nat.lt_succ_self _))
-  | conv _ _ c ih _ =>
-    intro e p r
-    rw [← conversion ok p c]
-    exact ih p r
-  | pi _ _ ih jh =>
-    intro e p r
-    exact enter (piG (atU ih p r) (into jh p r))
-  | lam _ _ _ ih jh kh =>
-    intro e p r
-    rw [den,den]
-    refine (readG (piG (atU ih p r) (into jh p r))).mpr ?_
-    intro x hx
-    simp only [dom,fam,lamBeta]
-    exact kh (p.push x) (r.push hx)
-  | app _ _ _ _ ih jh kh lh =>
-    intro e p r
-    rw [den,discharge]
-    have he := ((readG (piG (atU ih p r) (into jh p r))).mp (kh p r)) _ (lh p r)
-    simp only [dom,fam,lamBeta] at he
-    exact he
 
 end Operations
 

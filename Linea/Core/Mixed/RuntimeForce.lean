@@ -6,7 +6,7 @@ an external linear slot also needed by another arm. An observer head has
 no choice group and can safely demand its receiver. -/
 namespace Linea.Core.Mixed.Runtime
 open Dispatch Usage
-variable {d n : Nat} {ds : Table d} {S : Signature d}
+variable {d n : Nat} {ds : Library d} {S : Signature d}
   {f : Term (d+n)} {xs : Args (d+n)}
 
 private theorem finishRunning (run : Running S f) (ys : Args (d+n)) :
@@ -116,6 +116,15 @@ theorem force_name_running (ok : load ds = true) (h : force ds .name f = true) :
   rw [eq]
   exact runningCode ok sel (eq_of_beq h)
 
+/-- A complete method group is running even if the raw data declarations
+fail allocation. Only the selected eliminator determines the group. -/
+theorem runningElim {as : Catalog d} {r : Rule d}
+    (sel : find (as.map Instance.family) r.key.level = some r)
+    (grades : xs.map Prod.fst = elimGrades r.owner) :
+    Running (signature (as.map Block.data)) (applyArgs (head r.key.level) xs) := by
+  rw [signature_data]
+  exact runningMethods (r := r) (by simp [Families.signature,sel]) grades
+
 /-- Even on malformed data tables the scanner and machine select
 the first eliminator with the requested slot. -/
 theorem force_name_running_data (as : Catalog d)
@@ -129,9 +138,7 @@ theorem force_name_running_data (as : Catalog d)
   | some r =>
     obtain ⟨_,rfl,_⟩ := selected e
     have spine : f = applyArgs (head r.key.level) ys := from_view v
-    rw [spine, signature_data]
-    apply runningMethods (r := r)
-    · simp [Library.signature,e]
-    · simpa [e,dataCode] using h
+    rw [spine]
+    exact runningElim e (by simpa [e,dataCode] using h)
 
 end Linea.Core.Mixed.Runtime

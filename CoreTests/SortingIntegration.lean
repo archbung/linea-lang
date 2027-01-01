@@ -4,7 +4,6 @@ import CoreTests.SortingWitness
 import CoreTests.SortingPermutation
 import CoreTests.SortingScan
 import CoreTests.SortingBins
-import Linea.Core.Joint
 
 /-! Assemble the judgments for the actual sort call and all three
 internal witnesses. The finite checks concern open laws of the library.
@@ -53,7 +52,8 @@ private theorem bound (xs : Rows) : ∃ k, ∀ x ∈ xs, x.2 < k := by
 arbitrary open payloads, even when several positions share a term. -/
 theorem reducesPayloads {ds : Library 51} (ok : c.laws ds = true) (load : ds.load = true)
     (inert : c.inert ds = true) (a : T n) (f : Nat → T n) (xs : Rows) :
-    Steps ds (c.run a (c.num xs.length) (c.encode a f xs)) (c.encode a f (ordered xs)) := by
+    Mixed.Steps ds.program (c.run a (c.num xs.length) (c.encode a f xs))
+      (c.encode a f (ordered xs)) := by
   obtain ⟨k,h⟩ := bound xs
   let i : Fin (51+(k+1)) := Slot.loc (0 : Fin (k+1))
   let j (r : Nat) : Fin (51+(k+1)) :=
@@ -69,7 +69,8 @@ theorem reducesPayloads {ds : Library 51} (ok : c.laws ds = true) (load : ds.loa
     unfold p j s
     rw [dite_eq_left (h x hx),Term.subst,Subst.ofLocals_loc,Fin.cases_succ]
   have go := c.reduces ok load inert i j xs (.refl _) fixed
-  change Steps ds ((c.run (.var i) (c.num xs.length) (c.encode (.var i) p xs)).subst s)
+  change Mixed.Steps ds.program
+    ((c.run (.var i) (c.num xs.length) (c.encode (.var i) p xs)).subst s)
     ((c.encode (.var i) p (ordered xs)).subst s) at go
   have out := c.fixedEncoding fixed (.var i) p f (ordered xs)
     (fun x hx => same x ((correct xs).2.1.mem_iff.mpr hx))
@@ -171,9 +172,10 @@ structure Result (alg : Algorithm) (ds : Library 51) (l : Locals 51 n)
     (alg.sorter.stableTy alg.bins a k src call) Budget.empty
   before : Joint ds l (Code.observeBins alg.bins a k src) (alg.sorter.binsTy a) u
   after : Joint ds l (Code.observeBins alg.bins a k call) (alg.sorter.binsTy a) u
-  run : Steps ds call dst
-  paths : ∀ {t}, Steps ds call t → Joint ds l t (alg.sorter.vec a k) u ∧
-    ∃ w, Steps ds t w ∧ Steps ds dst w ∧ Joint ds l w (alg.sorter.vec a k) u
+  run : Mixed.Steps ds.program call dst
+  paths : ∀ {t}, Mixed.Steps ds.program call t → Joint ds l t (alg.sorter.vec a k) u ∧
+    ∃ w, Mixed.Steps ds.program t w ∧ Mixed.Steps ds.program dst w ∧
+      Joint ds l w (alg.sorter.vec a k) u
 
 variable {ds : Library 51} {l : Locals 51 n} {a : T n}
   (alg : Algorithm) (ok : alg.test ds = true)
@@ -206,7 +208,7 @@ theorem indexed (f : Nat → T n) (u : Nat → Budget n) (xs : Rows)
   refine ⟨Joint.checked input,program,Joint.checked order,⟨p,Joint.checked hp,Joint.checked dst⟩,
     Joint.checked stable,Joint.checked before,Joint.checked after,go,?_⟩
   intro t path
-  obtain ⟨w,left,right⟩ := Conv.join load (path.conv.symm.trans go.conv)
+  obtain ⟨w,left,right⟩ := Mixed.join_loaded load (path.conv.symm.trans go.conv)
   exact ⟨program.preserve path,w,left,right,program.preserve (path.trans left)⟩
 
 /-- The stable output is fixed by the input, including the order of
@@ -382,7 +384,7 @@ theorem unpaid :
     Typing table .empty drop fn ∧ ¬ Usage.Demand table.signature drop Budget.empty ∧
     Typing table .empty call (program.vec fn (program.num 1)) ∧
     ¬ Usage.Demand table.signature call Budget.empty ∧
-    Steps table (.app .one drop (Code.key 10)) (Code.key 9) := by
+    Mixed.Steps table.program (.app .one drop (Code.key 10)) (Code.key 9) := by
   refine ⟨Types.typed loaded trivial ?_,?_,Types.typed loaded trivial ?_,?_,?_⟩
   · decide +kernel
   · rw [← Usage.check_iff]

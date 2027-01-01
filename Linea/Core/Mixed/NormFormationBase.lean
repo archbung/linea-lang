@@ -4,7 +4,7 @@ import Linea.Core.LiteralStrengthening
 /-! Use the earlier slots to interpret ordinary fields and indices.
 CoveredEnv records which entries suffice for each annotation. -/
 namespace Linea.Core.Mixed.Marked
-variable {d k n : Nat} {ds : Table d} {M : Atoms ds}
+variable {d k n : Nat} {ds : Library d} {M : Atoms ds}
   {Γ : Context (d+k)} {s : Subst (d+k) (d+n)} {p : Fin (d+k) → Prop}
 
 /-- Keep only computable slots, covering all support required by independence. -/
