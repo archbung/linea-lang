@@ -112,7 +112,7 @@ private def inspect (env : Environment d) (site : Span) (pat : Term (d+k))
     some j
   if let some j := slot pat then return ([j], fun actual => pure [(j,.ok ⟨actual,input⟩)])
   let (f,ps) ← Dispatch.view (d := d) pat []
-  guard (env.library.any (fun family => family.key.level.val == f.val &&
+  guard (env.library.families.any (fun family => family.key.level.val == f.val &&
       ps.length == family.arity + family.index.isSome.toNat))
   let keys := ps.map (fun p => slot p.2)
   guard (keys.any Option.isSome)

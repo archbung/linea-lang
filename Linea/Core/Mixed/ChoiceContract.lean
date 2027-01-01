@@ -4,7 +4,7 @@ import Linea.Core.Mixed.MapDemand
 /-! Apply the generated map at the actual callback and transition offer. -/
 namespace Linea.Core.Mixed
 open Dispatch Usage
-variable {d n : Nat} {ds : Table d} {B : Receiver d} {I : Intro d}
+variable {d n : Nat} {ds : Library d} {B : Receiver d} {I : Intro d}
   {p : Method d B.index.isSome (depth B.arity B.index.isSome) × Nat}
   {t : Term (d+(depth B.arity B.index.isSome+3))} {ys : Args (d+n)} {u : Budget n}
 

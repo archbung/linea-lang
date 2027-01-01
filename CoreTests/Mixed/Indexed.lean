@@ -53,7 +53,7 @@ def receiver (m : Term (23+3)) : Receiver 23 where
   roll := key 21
   intros := [⟨key 22, 0⟩]
 
-def declarations (j : Term (23+4)) (m : Term (23+3)) : Table 23 :=
+def declarations (j : Term (23+4)) (m : Term (23+3)) : Library 23 :=
   [finiteType 0 [1, 2] 3, finiteType 4 [5, 6] 7, finiteType 8 [9, 10] 11,
    finiteType 12 [13] 14, .data ⟨responseId, response j⟩, .codata (receiver m)]
 

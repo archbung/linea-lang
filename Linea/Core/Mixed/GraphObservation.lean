@@ -8,7 +8,7 @@ action, including the original requests and replies. -/
 namespace Linea.Core.Mixed.Graph
 open Semantics Domain Operations
 open Dispatch (Args applyArgs arg parameters)
-variable {d n : Nat} {ds : Table d} {codes : Val d} {e : Val (d+n)}
+variable {d n : Nat} {ds : Library d} {codes : Val d} {e : Val (d+n)}
   {B : Receiver d} {i : Intro d}
   {m : Method d B.index.isSome (depth B.arity B.index.isSome) × Nat}
   {xs ys : Args (d+n)}

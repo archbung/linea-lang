@@ -4,7 +4,7 @@ import Linea.Core.Mixed.NormCut
 /-! A receiver node covers every supported method at each index in a
 renaming-stable family. Successor obligations return to this family. -/
 namespace Linea.Core.Mixed.Marked
-variable {d n m : Nat} {ds : Table d}
+variable {d n m : Nat} {ds : Library d}
 
 structure AllMethods (M : Ordinary (program ds)) (B : Receiver d)
     (p : Subst (d+B.arity) (d+n)) (I : Indices d n) (R : Rel d) : Prop where

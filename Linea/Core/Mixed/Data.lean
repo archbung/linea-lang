@@ -52,10 +52,10 @@ def dataCode (r : Rule d) : Code d :=
   rw [dataCode, List.map_map]
   rfl
 
-def dataProgram (ds : Library d) : Program d :=
+def dataProgram (ds : Families d) : Program d :=
   (ds.flatMap Family.rules).map dataCode
 
-theorem lookup_dataProgram (ds : Library d) (j : Fin d) :
+theorem lookup_dataProgram (ds : Families d) (j : Fin d) :
     lookup (dataProgram ds) j = (Dispatch.find ds j).map dataCode := by
   rw [lookup, dataProgram, List.find?_map]
   rfl
@@ -79,7 +79,7 @@ theorem fire_dataCode (r : Rule d) (a : Fin d) (q : Grade) (xs ys : Args (d+n)) 
       exact congrArg some (run_dataArm r c xs ys h.2.1 h.2.2)
     · rfl
 
-theorem step_dataProgram (ds : Library d) (x : Term (d+n)) :
+theorem step_dataProgram (ds : Families d) (x : Term (d+n)) :
     Mixed.step (dataProgram ds) x = Dispatch.step ds x := by
   cases x with
   | app q f x =>
@@ -98,7 +98,7 @@ theorem step_dataProgram (ds : Library d) (x : Term (d+n)) :
         | some r => exact fire_dataCode r a q xs ys
   | _ => rfl
 
-theorem separated_dataProgram {ds : Library d} (h : ds.load = true) :
+theorem separated_dataProgram {ds : Families d} (h : ds.load = true) :
     separated (dataProgram ds) = true := by
   apply List.all_eq_true.mpr
   intro code hc

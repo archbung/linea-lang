@@ -5,7 +5,7 @@ import Linea.Core.Mixed.Integration
 Only their grade vectors are checked. -/
 namespace Linea.Core.Mixed
 open Dispatch (Args applyArgs arg)
-variable {d n : Nat} {ds : Table d} {cat : Catalog d} {rs : Program d}
+variable {d n : Nat} {ds : Library d} {cat : Catalog d} {rs : Program d}
 
 private theorem block_keys {b : Block d} (h : compileBlock cat b = some rs) :
     (rs.map (fun r => r.key.val)).Sublist (b.roles.map (fun p => p.1.level.val)) := by

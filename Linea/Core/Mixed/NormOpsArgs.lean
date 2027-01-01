@@ -8,7 +8,7 @@ import Linea.Core.Mixed.NormData
 semantic domain and the graded spine consumed by a method. -/
 namespace Linea.Core.Mixed.Marked.Ops
 open Dispatch
-variable {d k n m : Nat} {ds : Table d} {M : Atoms ds} {b : Bool}
+variable {d k n m : Nat} {ds : Library d} {M : Atoms ds} {b : Bool}
   {s : Subst (d+k) (d+n)} {a : Option (Term (d+k))} {r : Ren (d+n) (d+m)}
 
 def opt : Index d b n → Option (Term (d+n))

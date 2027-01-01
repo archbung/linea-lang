@@ -302,14 +302,14 @@ private theorem rowsEncoded (c : Code) (a : T n) (f : Nat → T n) (xs : Rows) :
   | nil => rfl
   | cons x xs ih => rw [encoded,encode,ih]; rfl
 
-private theorem convertRight (c : Code) (a i x : T n) (e : Conv ds y z) :
-    Conv ds (c.permutation a i x y) (c.permutation a i x z) := by
-  have k := Conv.instantiate (.refl (c.permutation (n := n+1)
+private theorem convertRight (c : Code) (a i x : T n) (e : Mixed.Conv ds.program y z) :
+    Mixed.Conv ds.program (c.permutation a i x y) (c.permutation a i x z) := by
+  have k := Mixed.Conv.instantiate (.refl (c.permutation (n := n+1)
     a.weaken i.weaken x.weaken (.var 0))) e
   unfold Term.instantiate at k
   rw [permSubst (Subst.preserves_instantiate y),
     permSubst (Subst.preserves_instantiate z)] at k
-  change Conv ds
+  change Mixed.Conv ds.program
     (c.permutation (a.weaken.instantiate y) (i.weaken.instantiate y) (x.weaken.instantiate y) y)
     (c.permutation (a.weaken.instantiate z) (i.weaken.instantiate z) (x.weaken.instantiate z) z) at k
   simpa only [Term.instantiate_weaken] using k
@@ -321,7 +321,7 @@ theorem permCertificate (ok : c.permLaws ds = true) (v : Valid ds l)
     (ha : Typing ds l a (.univ 0)) (f : Nat → T n) (xs ys : Rows)
     (pay : ∀ z ∈ xs, Typing ds l (f z.2) a) (h : xs.Perm ys)
     {out : T n} (call : Typing ds l out (c.vec a (c.num xs.length)))
-    (go : Steps ds out (c.encode a f ys)) :
+    (go : Mixed.Steps ds.program out (c.encode a f ys)) :
     ∃ p, Judgment ds l p (c.perm a (c.num xs.length) (c.encode a f xs) (c.encode a f ys)) empty ∧
       Judgment ds l p (c.perm a (c.num xs.length) (c.encode a f xs) out) empty := by
   have basic := (checkedRules ok).basic
@@ -339,7 +339,7 @@ theorem permWitness (ok : c.permLaws ds = true) (v : Valid ds l)
     (ha : Typing ds l a (.univ 0)) (f : Nat → T n) (xs : Rows)
     (pay : ∀ z ∈ xs, Typing ds l (f z.2) a)
     {out : T n} (call : Typing ds l out (c.vec a (c.num xs.length)))
-    (go : Steps ds out (c.encode a f (ordered xs))) :
+    (go : Mixed.Steps ds.program out (c.encode a f (ordered xs))) :
     ∃ p, Judgment ds l p (c.perm a (c.num xs.length) (c.encode a f xs) out) empty := by
   obtain ⟨p,_,h⟩ := permCertificate ok v ha f xs (ordered xs) pay (correct xs).2.1 call go
   exact ⟨p,h⟩

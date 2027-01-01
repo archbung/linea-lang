@@ -9,7 +9,7 @@ at each marked successor. This includes the actual generated contractum
 of every loaded method and introduction. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (Args parameters arg applyArgs)
-variable {d k n : Nat} {b : Bool} {ds : Table d} {M : Ordinary (program ds)}
+variable {d k n : Nat} {b : Bool} {ds : Library d} {M : Ordinary (program ds)}
   {I : Indices d n} {X : FamilyAt d n} {res : Result d b k}
   {s : Subst (d+k) (d+n)} {S R g x y : Term (d+n)} {j : Intro d}
 

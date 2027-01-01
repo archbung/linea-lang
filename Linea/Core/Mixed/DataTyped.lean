@@ -6,7 +6,7 @@ It uses the constructor's own actual parameters when instantiating
 recursive indices, and the eliminator's parameters in recursive calls. -/
 namespace Linea.Core.Mixed
 open Dispatch
-variable {d n : Nat} {ds : Table d} {Γ : Context (d+n)} {A : Term (d+n)}
+variable {d n : Nat} {ds : Library d} {Γ : Context (d+n)} {A : Term (d+n)}
 
 private theorem Ready.dataStepTyped (w : Ready ds Γ) {a : Instance d} (ha : Block.data a ∈ ds)
     {x y : Term (d+n)} (h : Typed ds Γ x A) (e : Dispatch.step [a.family] x = some y) :

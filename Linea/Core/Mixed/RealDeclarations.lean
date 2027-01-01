@@ -64,7 +64,7 @@ private theorem elim_intro {r : Rule d} (sm : SmallAt r.owner g)
   · exact sm fit
   · exact tags
 
-variable {ds : Table d} {codes : Val d} {a : Instance d}
+variable {ds : Library d} {codes : Val d} {a : Instance d}
 
 theorem dataReal (ok : admit ds = true) (m : a ∈ catalog ds)
     (dc : DataCodes ds (world ds codes)) {k : Key d} {T : Term d} (row : (k,T) ∈ a.family.entries)

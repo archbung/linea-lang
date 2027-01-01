@@ -5,7 +5,7 @@ import Linea.Core.Mixed.LayerTypedFinish
 the answer universe chosen by the target instance. -/
 namespace Linea.Core.Mixed
 open Dispatch
-variable {d n k : Nat} {ds : Table d} {Γ : Context (d+n)} {L : Layer d k}
+variable {d n k : Nat} {ds : Library d} {Γ : Context (d+n)} {L : Layer d k}
   {s : Subst (d+k) (d+n)} {S R : Term (d+n)} {D T : Family d}
 
 namespace Layer

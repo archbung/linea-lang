@@ -118,15 +118,5 @@ theorem alias_iff (ρ : Val p) {x y : Request p} {xs : List (Request p)}
   · intro h
     rw [run_resolve,run_resolve,h]
 
-def plan : Choice p (Layout p) → Plan p
-  | .pure l => .leaf l
-  | .branch u v l r => .branch u v (plan l) (plan r)
-
-theorem emit_plan (ρ : Val p) (t : Choice p (Layout p)) :
-    (plan t).emit ρ = (run ρ t).emit ρ := by
-  induction t with
-  | pure => rfl
-  | branch u v l r i j => simp only [plan,Plan.emit,run,i,j]; split <;> rfl
-
 end Choice
 end Linea.Core.Scheme

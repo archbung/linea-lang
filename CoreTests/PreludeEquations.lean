@@ -52,7 +52,7 @@ private def equation (l : Ctx n) (qs : List Grade) (x y a : T n) : Option Hit :=
   let .app _ f v := x | none
   let (e,_) ← Dispatch.view f []
   let (c,_) ← Dispatch.view v []
-  guard (qs.length == n && Dispatch.step ds x == some y && verify x && verify y)
+  guard (qs.length == n && Mixed.step ds.program x == some y && verify x && verify y)
   guard (replay l qs x y a)
   return (e,c)
 
@@ -198,7 +198,9 @@ def coverage : Bool := Id.run do
   let some unrestricted := casesFor many | return false
   let some erased := fieldless zero | return false
   let seen := linear ++ unrestricted ++ erased
-  let expected := families.flatMap fun D => D.rules.flatMap fun rule =>
+  let data := families.families
+  unless data.length == families.length do return false
+  let expected := data.flatMap fun D => D.rules.flatMap fun rule =>
     D.ctors.map fun c => (rule.key.level,c.key.level)
   return seen.length == 34 && expected.length == 34 && decide seen.Nodup &&
     (seen.all fun p => expected.any fun t => decide (p = t))
@@ -217,8 +219,8 @@ def sigma : Option Bool := do
   let delayed := op ·₁ value (.lam .zero (.univ 0) (.var 0) ·₀ .var 5)
   let u : Budget 6 := fun i => if i.val < 3 then .one else .zero
   return (Literal.infer (ctx.context families.signature) delayed).isNone &&
-    Replay.walk families delayed (.right (.left (.left (.left (.right .beta))))) == some (op ·₁ v) &&
-    Dispatch.step families delayed == some y &&
+    Replay.walk families.program delayed (.right (.left (.left (.left (.right .beta))))) == some (op ·₁ v) &&
+    Mixed.step families.program delayed == some y &&
     Checker.verdict (Checker.tryCheck families 32 ctx delayed a u) == .accepted
 
 #guard sigma == some true

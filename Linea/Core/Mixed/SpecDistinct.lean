@@ -29,7 +29,7 @@ private theorem apartTuple_sound (h : Scheme.Valid xs ρ) {us vs : List Nat}
       · exact Scheme.apart_sound h diff heads
       · exact ih rest tails
 
-def distinct (L : Scheme.Labels p) (xs : Scheme.Apart p) (ds : Table d) : Bool :=
+def distinct (L : Scheme.Labels p) (xs : Scheme.Apart p) (ds : Library d) : Bool :=
   decide (ds.Pairwise fun a b =>
     a.id.origin ≠ b.id.origin ∨ apartTuple L xs a.id.levels b.id.levels = true) &&
   ds.all fun
@@ -44,7 +44,7 @@ private theorem block_id (f : Nat → Nat) (b : Block d) : (block f b).id = iden
     obtain ⟨_,_,_,_,ix,_,_,_,_⟩ := B
     cases ix <;> rfl
 
-theorem distinct_sound {ds : Table d} (h : Scheme.Valid xs ρ) (ok : distinct L xs ds = true) :
+theorem distinct_sound {ds : Library d} (h : Scheme.Valid xs ρ) (ok : distinct L xs ds = true) :
     ((table (Scheme.assign L ρ) ds).map Block.id).Nodup ∧
     ∀ B, Block.codata B ∈ ds → ((receiver (Scheme.assign L ρ) B).intros.map Intro.level).Nodup := by
   obtain ⟨ids,seeds⟩ := Bool.and_eq_true_iff.mp ok

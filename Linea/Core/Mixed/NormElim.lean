@@ -9,7 +9,7 @@ open Dispatch Indexed
 
 namespace Elimination
 
-variable {d n m : Nat} {ds : Table d} {M : Atoms ds}
+variable {d n m : Nat} {ds : Library d} {M : Atoms ds}
   {D : Family d} {r : Rule d} {ρ : Ren (d+n) (d+m)}
   {s : Subst (d+D.arity) (d+n)} {P : Term (d+n)}
   {ms ps : List (Term (d+n))} {cs : List D.Ctor}
@@ -283,7 +283,7 @@ theorem methodsAction (hd : lookup (program ds) r.key.level = some (dataCode r))
 
 end Elimination
 open Elimination
-variable {d n : Nat} {ds : Table d} {M : Atoms ds} {r : Rule d}
+variable {d n : Nat} {ds : Library d} {M : Atoms ds} {r : Rule d}
 
 abbrev elimBody (D : Family d) : Term (d+D.arity) :=
   .pi .zero D.motive (D.methods (n := D.arity+1) (fun i => .var i.succ) (.var 0) D.ctors)

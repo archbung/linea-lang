@@ -1,3 +1,4 @@
+import Linea.Core.Semantics.Stability
 import Linea.Core.Mixed.Graph
 import Linea.Core.Mixed.ArmScope
 
@@ -6,7 +7,7 @@ earlier operation. An introduction can refer to itself, so compare
 the packed tables at each stage before passing to the limit. -/
 namespace Linea.Core.Mixed.Real
 open Semantics Domain Operations
-variable {d : Nat} {ds : Table d} {A C : Val d} {l : Nat} {w v : D}
+variable {d : Nat} {ds : Library d} {A C : Val d} {l : Nat} {w v : D}
 
 private theorem introduce_eq (ok : load ds = true)
     (hw : ∀ j : Fin d, j.val < l → Graph.project j.val w = Graph.project j.val v)

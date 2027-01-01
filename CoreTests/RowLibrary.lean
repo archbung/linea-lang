@@ -41,7 +41,7 @@ theorem raw_roundtrip (ds : List (OriginalBlock d)) :
   simp only [List.map_map, Function.comp_def, recover_migrate]
   exact List.map_id _
 
-theorem library_roundtrip (ds : Library d) :
+theorem library_roundtrip (ds : Families d) :
     (ds.map recover).map migrate = ds := by
   simp only [List.map_map, Function.comp_def, migrate_recover]
   exact List.map_id _

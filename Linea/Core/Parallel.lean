@@ -7,7 +7,7 @@ namespace Linea.Core
 open Dispatch
 variable {d n m : Nat}
 
-inductive Par (ds : Library d) : {n : Nat} → Term (d+n) → Term (d+n) → Prop where
+inductive Par (ds : Families d) : {n : Nat} → Term (d+n) → Term (d+n) → Prop where
   | var : Par ds (.var i) (.var i)
   | univ : Par ds (.univ j) (.univ j)
   | pi {n : Nat} {A A' : Term (d+n)} {B B' : Term (d+(n+1))} {q} :
@@ -21,7 +21,7 @@ inductive Par (ds : Library d) : {n : Nat} → Term (d+n) → Term (d+n) → Pro
   | iota : step ds (.app q f x) = some t → Par ds f g → Par ds x y →
       step ds (.app q g y) = some u → Par ds (.app q f x) u
 
-variable {ds : Library d} {a c x y : Term (d+n)} {b e : Term (d+(n+1))}
+variable {ds : Families d} {a c x y : Term (d+n)} {b e : Term (d+(n+1))}
 
 theorem Par.refl {n : Nat} (t : Term (d+n)) : Par ds t t := by
   cases t with

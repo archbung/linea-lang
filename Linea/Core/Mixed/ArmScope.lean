@@ -210,7 +210,7 @@ private theorem contract {m : Method d B.index.isSome (depth B.arity B.index.isS
 
 end ArmScope
 
-theorem introArm_scope {d : Nat} {ds : Table d} (ok : load ds = true)
+theorem introArm_scope {d : Nat} {ds : Library d} (ok : load ds = true)
     {B : Receiver d} (hb : Block.codata B ∈ ds)
     {p : Method d B.index.isSome (depth B.arity B.index.isSome) × Nat}
     (hp : p ∈ B.methods.zipIdx) {I : Intro d} (hi : I ∈ B.intros)

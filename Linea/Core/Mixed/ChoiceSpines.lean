@@ -7,7 +7,7 @@ import Linea.Core.Mixed.Validation
 are checked on the same ordered arguments used by the contraction. -/
 namespace Linea.Core.Mixed
 open Budget Dispatch Usage
-variable {d n k : Nat} {ds : Table d} {B : Receiver d} {I : Intro d}
+variable {d n k : Nat} {ds : Library d} {B : Receiver d} {I : Intro d}
   {sig : Signature d} {ys : Args (d+n)} {f : Term (d+n)} {u : Budget n}
 
 private def unfinished (k : Nat) : State n → Prop

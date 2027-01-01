@@ -9,7 +9,7 @@ the same simultaneous fixed point as the conversion equations. -/
 namespace Linea.Core.Mixed.Real
 open Semantics GraphBase Operations
 open Domain (D Val H atom node enter)
-variable {d n : Nat} {ds : Table d}
+variable {d n : Nat} {ds : Library d}
 
 /-- Every generated slot inhabits its declared type under this valuation. -/
 theorem real (ok : admit ds = true) : Operations.Real (types ds) (vals ds) := by
@@ -24,7 +24,7 @@ theorem real (ok : admit ds = true) : Operations.Real (types ds) (vals ds) := by
 
 /-- Extend the fixed declaration valuation only by inhabitants of the
 successive local annotations, including erased ones. -/
-inductive Local (ds : Table d) : {n : Nat} → Locals d n → Val (d+n) → Prop where
+inductive Local (ds : Library d) : {n : Nat} → Locals d n → Val (d+n) → Prop where
   | empty : Local ds .empty (vals ds)
   | push {n : Nat} {l : Locals d n} {e : Val (d+n)} {a : Term (d+n)} {x : D} :
       Local ds l e → H x (den a e) → Local ds (l.push a) (Domain.push e x)

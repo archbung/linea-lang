@@ -3,7 +3,7 @@ import Linea.Surface.LevelSyntax
 /-! Resolve potentially coincident instances before assigning declaration
 slots. The concrete path uses the same allocator with no free levels. -/
 namespace Linea.Surface.Universes
-open Core Core.Scheme
+open Core Core.Scheme Core.Mixed.Spec
 local instance : BEq String := ⟨fun a b => decide (a = b)⟩
 variable {p : Nat}
 
@@ -65,6 +65,9 @@ def allocate (blocks : List (Block p)) (c : Classes p) : Allocation p := Id.run 
   for b in blocks do
     if kept.any (fun a => matchesKey (c.key a.key) (c.key b.key)) then continue
     kept := b :: kept
+    -- A phantom level may occur only in the owner's request tuple.
+    if b.decl.kind == .family then
+      for u in b.key.levels do levels := c.repr u :: levels
     for part in b.rows.flatten do
       match part with
       | .sort _ u | .ref _ _ _ (some (_,u)) => levels := c.repr u :: levels
@@ -132,6 +135,7 @@ def extra (owner : Block p) : List (String × ElimMode) := Id.run do
 end Allocation
 
 structure Data where
+  id : Mixed.InstanceId
   decl : DataDecl
   height : Nat
   extra : List (String × ElimMode)
@@ -166,7 +170,8 @@ def Allocation.program (a : Allocation p) : Except Error Program := do
       let header := ⟨"data",t.site⟩ :: name :: (last :: {u with text := "Type"} :: before).reverse
       let d ← (UniverseSyntax.family header rest).mapError Error.invalid
       lexical (scopedDataNames d)
-      result := {result with data := result.data ++ [⟨d,a.label b.height,a.extra b,!b.key.levels.isEmpty⟩]}
+      let id : Mixed.InstanceId := ⟨b.key.origin,b.key.levels.map a.label⟩
+      result := {result with data := result.data ++ [⟨id,d,a.label b.height,a.extra b,!b.key.levels.isEmpty⟩]}
     | .equation,[sig,rhs] =>
       let eq ← (ModuleSyntax.equation (name::sig) (name::rhs)).mapError Error.invalid
       lexical (scopedNames [] eq.signature)
@@ -191,19 +196,51 @@ def Program.environment (prog : Program) (a : Allocation p) (fuel : Nat) :
   let mut offset := 0
   let mut owners := []
   for f in prog.data do
-    env ← f.decl.add env offset owners f.height f.extra f.qualifiedOnly
+    env ← f.decl.add env offset owners f.height f.extra f.qualifiedOnly f.id
     owners := f.decl.name.text :: owners
     offset := offset + f.width
   return env
 
-def Allocation.layout (a : Allocation p) (fuel : Nat) : Except Error (Layout p) := do
+-- Preserve the requested level tuples when distinct names resolve to one
+-- slot. Derive the intended operation from the source before consulting
+-- the actual table. The symbolic checker tests both the role and aliases.
+private def Allocation.bindings (a : Allocation p) (requested : List (Block p))
+    (prog : Program) (env : Environment prog.size) :
+    Except Error (List (Binding p prog.size)) := do
+  let slot := fun (t : Token) (name : String) => do
+    let some i := (env.names.lookup name).bind env.library.resolve
+      | throw (failure .scope t.site s!"unknown declaration '{name}'")
+    pure i
+  let mut out := []
+  for b in requested do
+    if b.decl.kind != .family then continue
+    let t := b.decl.name
+    let name := a.name t.text b.key
+    let some f := prog.data.find? fun f => f.decl.name.text == name
+      | throw (failure .scope t.site s!"missing specialization of '{t.text}'")
+    out := Binding.mk b.key .family (← slot t name) :: out
+    for ((c,_),i) in f.decl.ctors.zipIdx do
+      out := Binding.mk b.key (.ctor i) (← slot c (name ++ "." ++ c.text)) :: out
+  for b in a.blocks do
+    for part in b.rows.flatten do
+      let .ref t key [_,field] answer := part | continue
+      let some q := gradeOf field.text | continue
+      let some owner := a.blocks.find? (fun x => matchesKey (a.cls.key x.key) (a.cls.key key))
+        | throw (failure .scope t.site s!"missing owner '{t.text}'")
+      let v := (answer.map Prod.snd).getD owner.height
+      let name := String.join ((a.tokens [part]).map Token.text)
+      out := Binding.mk key (.elim q v) (← slot t name) :: out
+  return out.reverse
+
+def Allocation.layout (a : Allocation p) (requested : List (Block p)) (fuel : Nat) :
+    Except Error (Layout p) := do
   let prog ← a.program
   let env ← prog.environment a fuel
   let defs ← propose env prog.defs
-  return ⟨prog.size,a.decode,env.library,defs⟩
+  return ⟨prog.size,a.decode,env.library,defs,← a.bindings requested prog env⟩
 
 def layouts (blocks : List (Block p)) (fuel : Nat) :
-    Choice p (Classes p) → Except Error (Choice p (Layout p))
-  | .pure c => return .pure (← (allocate blocks c).layout fuel)
+    Choice p (Classes p) → Except Error (Plan p)
+  | .pure c => return .pure (← (allocate blocks c).layout blocks fuel)
   | .branch u v l r => return .branch u v (← layouts blocks fuel l) (← layouts blocks fuel r)
 end Linea.Surface.Universes

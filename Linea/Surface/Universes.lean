@@ -4,28 +4,31 @@ import Linea.Surface.Bindings
 unreferenced declarations. Then admit and check the concrete client by
 the usual Core path. The parsed source to layout translation is tested. -/
 namespace Linea.Surface.Universes
-open Core Core.Scheme
+open Core Core.Scheme Core.Mixed.Spec
 
 structure Uniform where
   name : String
   arity : Nat
   plan : Plan arity
-  valid : ∀ ρ, (plan.emit ρ).valid
+  certified : ∀ ρ, (plan.run ρ).Certified ρ
+
+theorem Uniform.valid (u : Uniform) (ρ : Val u.arity) : (u.plan.emit ρ).valid :=
+  (u.certified ρ).valid
 
 structure CheckedFile where
   schemes : List Uniform
   source : Source
 
 def unpaid {p : Nat} : Plan p → Bool
-  | .leaf b => b.defs.any fun e => !Usage.check (n := 0) b.ds.signature e.term Budget.empty
+  | .pure b => b.defs.any fun e => !Usage.check (n := 0) b.ds.signature e.term Budget.empty
   | .branch _ _ l r => unpaid l || unpaid r
 
 -- Retry only to classify a failed comparison. Treat an unfinished beta
 -- search as inconclusive. This predicate never admits a definition.
 def unfinished {p : Nat} (fuel : Nat) : Plan p → Bool
   | .branch _ _ l r => unfinished fuel l || unfinished fuel r
-  | .leaf b => b.defs.any fun e => Id.run do
-    if e.check b.labels b.ds fuel then return false
+  | .pure b => b.defs.any fun e => Id.run do
+    if checkDef b.labels b.ds fuel e then return false
     let possible := fun {n} (x y : Scheme.Expr p n) =>
       let a := x.reduce fuel
       let z := y.reduce fuel
@@ -42,10 +45,9 @@ def validate (ds : List Decl) (d : Decl) (fuel splitLimit : Nat) : Except Error 
   let uncertain := levels.filter fun u =>
     levels.any fun v => !u.equal v && !apart [] u v
   if uncertain.length > splitLimit then throw (.exhausted d.name.site)
-  let tree ← layouts blocks fuel (classes levels)
-  let plan := Choice.plan tree
+  let plan ← layouts blocks fuel (classes levels)
   if h : plan.check fuel [] = true then
-    return ⟨d.name.text,d.vars.length,plan,Plan.instantiate h⟩
+    return ⟨d.name.text,d.vars.length,plan,Plan.certify h⟩
   if unpaid plan then
     throw (failure .usage d.name.site s!"invalid demand in scheme '{d.name.text}'")
   if unfinished fuel plan then throw (.exhausted d.name.site)

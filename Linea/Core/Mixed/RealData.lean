@@ -8,15 +8,15 @@ same smallness argument as in a library consisting entirely of data. -/
 namespace Linea.Core.Mixed.Real
 open Semantics GraphBase GraphCode GraphBuild Operations
 open Domain (Val)
-variable {d : Nat} {ds : Table d} {codes g : Val d} {a : Instance d}
+variable {d : Nat} {ds : Library d} {codes g : Val d} {a : Instance d}
 
-def world (ds : Table d) (codes : Val d) : Val d :=
+def world (ds : Library d) (codes : Val d) : Val d :=
   Slot.split (n := 0) Fin.elim0 (Graph.globals ds codes)
 
 theorem pinned : Graph.Pinned (n := 0) ds codes (world ds codes) :=
   fun j => Slot.split_decl _ _ j
 
-def DataCodes (ds : Table d) (g : Val d) :=
+def DataCodes (ds : Library d) (g : Val d) :=
   ∀ a ∈ catalog ds, g (Slot.decl (n := 0) a.family.key.level) = interp a.family g
 
 theorem data_mem (m : a ∈ catalog ds) : Block.data a ∈ ds := by

@@ -3,7 +3,7 @@ import Linea.Core.Mixed.NormDeclarations
 /-! Strong normalization for mixed tables. The declaration order proof
 supplies every slot to the fundamental theorem for open terms. -/
 namespace Linea.Core.Mixed
-variable {d n : Nat} {ds : Table d}
+variable {d n : Nat} {ds : Library d}
 
 /-- Every compatible reduction path terminates for a statically typed
 term and its given type in a valid telescope. This includes reductions

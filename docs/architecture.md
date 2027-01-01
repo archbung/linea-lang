@@ -49,7 +49,7 @@ body contains no grade.
 
 ## What earns a check?
 
-[Checker.tryCheck](../Linea/Core/Checker.lean) checks admission and
+[Checker.tryCheck](../Linea/Core/Mixed/Checker.lean) checks admission and
 calls `quantitative`. It validates the local context, checks the term
 against its type with `checkType`, then calls
 [Usage.check](../Linea/Core/Usage.lean). Here the outside budget is
@@ -83,7 +83,7 @@ as printed by [printRequest](../Linea/Explicit.lean).
 ```
 
 [Source.results](../Linea/Surface.lean) uses
-[Checker.evaluateTotal](../Linea/Core/TotalEvaluation.lean) with the
+[Checker.evaluateTotal](../Linea/Core/Mixed/TotalEvaluation.lean) with the
 proof from the checked request. Substituting `Zero` for slot 0 gives
 `Succ Zero`. This computes the full source normal form. The separate
 [erased execution model](runtime.md) studies what survives erasure,

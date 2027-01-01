@@ -22,7 +22,7 @@ def source (next : Result 16 false 1) : Receiver 16 :=
     [⟨key 10, .one, next⟩, ⟨key 11, .one, .fixed (key 0).term⟩,
      ⟨key 12, .many, .direct .none⟩], key 13, [⟨key 14,0⟩, ⟨key 15,1⟩]⟩
 
-def table (r : Receiver 16) (negative := false) : Table 16 :=
+def table (r : Receiver 16) (negative := false) : Library 16 :=
   [.data ⟨⟨0,[]⟩,unit⟩, .data ⟨⟨1,[0,0]⟩, pair 3 4 5 0 negative⟩,
    .data ⟨⟨1,[0,1]⟩, pair 6 7 8 1 negative⟩, .codata r]
 

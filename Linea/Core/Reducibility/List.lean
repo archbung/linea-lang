@@ -17,7 +17,7 @@ structure ListShape (d : Nat) where
   additional : List (Key d × ElimMode) := []
 
 namespace ListShape
-variable {d n : Nat} {ds : Library d} (L : ListShape d)
+variable {d n : Nat} {ds : Families d} (L : ListShape d)
 
 def nilCtor : Constructor d false 1 := ⟨L.nilKey,.result .none⟩
 def consCtor : Constructor d false 1 :=
@@ -46,7 +46,7 @@ def branch (r : Rule d) (s h t u : Term (d+n)) :=
 
 /-- Using List only requires the relevant table entries to be loaded.
 The local result makes no inference from loading to general normalization. -/
-structure Loaded (ds : Library d) : Prop where
+structure Loaded (ds : Families d) : Prop where
   ok : ds.load = true
   mem : L.family ∈ ds
 
@@ -138,7 +138,7 @@ theorem Loaded.contract (l : L.Loaded ds) (rule : r ∈ L.family.rules)
 /-- Retain evidence for every reachable Cons, including the current term.
 The induction hypothesis is available for its stored tail even when the
 tail is an open variable. Parameter spellings may differ by conversion. -/
-inductive Lists (ds : Library d) (L : ListShape d) (A : Term (d+n)) (X : Pred (d+n)) :
+inductive Lists (ds : Families d) (L : ListShape d) (A : Term (d+n)) (X : Pred (d+n)) :
     Term (d+n) → Prop where
   | intro {v} : StronglyNormalizing ds v →
       (∀ b, Steps ds v (L.nil b) → Conv ds A b) →
@@ -240,7 +240,7 @@ theorem Loaded.cons (l : L.Loaded ds) (sa : StronglyNormalizing ds B) (e : Conv 
 /-- Interpret the motive after substitution. Only the resulting types
 are transported along conversion. Computability of terms is required
 only along forward paths. -/
-structure Motive (ds : Library d) (L : ListShape d) (A P : Term (d+n)) (X : Pred (d+n))
+structure Motive (ds : Families d) (L : ListShape d) (A P : Term (d+n)) (X : Pred (d+n))
     (R : Term (d+n) → Pred (d+n)) : Prop where
   candidate : ∀ w, Lists ds L A X w → Candidate ds (R (.app .zero P w))
   conv : ∀ a b, Conv ds a b → R a = R b

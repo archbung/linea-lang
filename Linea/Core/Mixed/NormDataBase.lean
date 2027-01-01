@@ -14,7 +14,7 @@ def Covers (I : Term (d+n) → Pred (d+n)) (R : Term (d+n) → Pred (d+n) → Pr
 
 abbrev Interp (d : Nat) := {n : Nat} → Term (d+n) → Pred (d+n)
 abbrev Rel (d : Nat) := {n : Nat} → Term (d+n) → Pred (d+n) → Prop
-structure Stable (ds : Table d) (I : Interp d) : Prop where
+structure Stable (ds : Library d) (I : Interp d) : Prop where
   conv : ∀ {n} {A B : Term (d+n)}, Conv (program ds) A B → I A = I B
   move : ∀ {n m} {A x : Term (d+n)} {r : Ren (d+n) (d+m)}, LocalRen r → I A x → I (A.rename r) (x.rename r)
 

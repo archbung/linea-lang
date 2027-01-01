@@ -7,7 +7,7 @@ open Usage Budget
 open Dispatch (head)
 open Linea.Core.Runtime (Funded funded dummy mask scanErase demand)
 
-variable {d n : Nat} {ds : Table d} {ρ : Store d n} {x y f : Term (d+n)}
+variable {d n : Nat} {ds : Library d} {ρ : Store d n} {x y f : Term (d+n)}
   {e : Event n} {q : Grade} {u v : Budget n}
 
 /-- Internal substitutions and rule selections do not consult the store. -/
@@ -17,7 +17,7 @@ def charge : Event n → Budget n
 
 -- A tick in a paid function prefix cannot originate in a partial group.
 -- Its full application therefore admits a sequential split.
-private structure Account (ds : Table d) (ρ : Store d n) (x : Term (d+n))
+private structure Account (ds : Library d) (ρ : Store d n) (x : Term (d+n))
     (e : Event n) (y : Term (d+n)) : Prop where
   ready : ∀ {u}, Funded u (scan (signature ds) x) → Running (signature ds) x
   spend : ∀ {u},

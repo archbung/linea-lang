@@ -7,7 +7,7 @@ Rigidity recovers both the actual parameter conversion and the
 selector conversion at a visible constructor. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (Args head applyArgs parameters uniform many)
-variable {d k n : Nat} {ds : Table d} {b : Bool} {I : Indices d n}
+variable {d k n : Nat} {ds : Library d} {b : Bool} {I : Indices d n}
   {M : Ordinary (program ds)} {L : Layer d k} {D T : Family d}
   {s : Subst (d+k) (d+n)} {S R : Term (d+n)}
 

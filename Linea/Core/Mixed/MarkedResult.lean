@@ -6,7 +6,7 @@ import Linea.Core.Mixed.MarkedFamily
 all future local renamings, with their ordinary domains. Only a direct
 successor or the marked fields inside a resolved layer consult X. -/
 namespace Linea.Core.Mixed.Marked
-variable {d k n : Nat} {b : Bool} {ds : Table d}
+variable {d k n : Nat} {b : Bool} {ds : Library d}
 
 def resultAt (M : Ordinary (program ds)) (v : Option Nat) {n k : Nat}
     (X : FamilyAt d n) (R : Term (d+n)) (s : Subst (d+k) (d+n))

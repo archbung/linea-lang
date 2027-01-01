@@ -8,10 +8,10 @@ equations at the same pinned global valuation. -/
 namespace Linea.Core.Mixed.Real
 open Semantics Operations GraphBase
 open Domain (D Val H atom lam app push enter piG readG dom fam)
-variable {d n m : Nat} {ds : Table d} {codes : Val d} {Γ : Context (d+n)}
+variable {d n m : Nat} {ds : Library d} {codes : Val d} {Γ : Context (d+n)}
   {a t : Term (d+n)} {e : Val (d+n)} {j : Nat}
 
-private def Valid (ds : Table d) (codes : Val d) (Γ : Context (d+n))
+private def Valid (ds : Library d) (codes : Val d) (Γ : Context (d+n))
     (t a : Term (d+n)) :=
   ∀ {e : Val (d+n)}, Graph.Pinned ds codes e → Operations.Real Γ e → H (den t e) (den a e)
 

@@ -4,7 +4,7 @@ import Linea.Core.Mixed.RuntimeSoundness
 The read log records only the original external slot lookups. -/
 namespace Linea.Core.Mixed.Runtime
 open Linea.Core.Runtime (erase)
-variable {d n : Nat} {ds : Table d} {ρ : Store d n} {l : Locals d n}
+variable {d n : Nat} {ds : Library d} {ρ : Store d n} {l : Locals d n}
   {x a : Term (d+n)} {u : Budget n}
 
 local instance : WellFoundedRelation {t : Term (d+n) // Acc (Next ds ρ) t} where

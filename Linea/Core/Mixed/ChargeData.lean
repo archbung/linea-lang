@@ -153,7 +153,7 @@ private theorem indexedRun (run : Running S r) (i : Index d b n) :
 
 /-- Payment of a successful data dispatch uses the selected scheme's
 scrutiny grade, including for additional eliminators. -/
-theorem chargeData {ds : Table d} (ok : load ds = true) {inst : Instance d}
+theorem chargeData {ds : Library d} (ok : load ds = true) {inst : Instance d}
     (ha : Block.data inst ∈ ds) {y : Term (d+n)}
     (e : Dispatch.step [inst.family] x = some y) :
     Running (signature ds) x ∧ ∀ {a}, Usage.Demand (signature ds) x a →

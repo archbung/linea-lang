@@ -8,7 +8,7 @@ namespace Linea.Core.Mixed.Runtime
 open Linea.Core.Runtime (erase)
 open Dispatch (head_inj elimGrades)
 open Linea.Core.Mixed.Checker
-variable {d : Nat} {ds : Table d}
+variable {d : Nat} {ds : Library d}
 
 theorem erase_numeral (z s : Fin d) (k : Nat) :
     erase (numeral z s k) = numeral z s k := by
@@ -41,7 +41,7 @@ private theorem noBarePair (ok : load ds = true) {r : Code d} {c : Arm d}
       omega
     · simp [introArm,producerArm,introGrades] at len
 
-private def NoRoot (ds : Table d) :=
+private def NoRoot (ds : Library d) :=
   ∀ (z s : Fin d) (k : Nat) (t : Term d),
     Mixed.step (program ds) (n := 0) (numeral z s (k+1)) ≠ some t
 
@@ -129,7 +129,7 @@ end Linea.Core.Mixed.Runtime
 namespace Linea.Core.Mixed.Checker.NatShape
 open Linea.Core.Mixed.Runtime
 open Linea.Core.Runtime (erase demand)
-variable {d : Nat} (N : NatShape d) {ds : Table d} {t : Term d} {k : Nat}
+variable {d : Nat} (N : NatShape d) {ds : Library d} {t : Term d} {k : Nat}
 
 /-- Exact success on raw inputs, including continuation to the reported
 numeral and the original payment after every finite runtime prefix. -/

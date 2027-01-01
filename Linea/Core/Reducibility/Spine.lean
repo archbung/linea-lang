@@ -5,7 +5,7 @@ saturated declaration. This works even when each copy of a parameter,
 motive or method follows a different reduction path. -/
 namespace Linea.Core.Reducibility
 open Dispatch
-variable {d n : Nat} {ds : Library d} {j : Fin d} {k : Nat} {q : Grade}
+variable {d n : Nat} {ds : Families d} {j : Fin d} {k : Nat} {q : Grade}
   {f x y : Term (d+n)}
 
 theorem appPath {g : Term (d+n)} (q : Grade) (p : Steps ds f g) (s : Steps ds x y) :
@@ -38,11 +38,11 @@ theorem application {P : Pred (d+n)} (c : Candidate ds P)
       | appR e => exact jh _ e (.snoc pz e)
 
 /-- A declaration whose application count stays fixed along every path. -/
-structure Prefix (ds : Library d) (j : Fin d) (k : Nat) (f : Term (d+n)) : Prop where
+structure Prefix (ds : Families d) (j : Fin d) (k : Nat) (f : Term (d+n)) : Prop where
   sn : StronglyNormalizing ds f
   shape : ∀ g, Steps ds f g → ∃ xs : Args (d+n), g = applyArgs (head j) xs ∧ xs.length = k
 
-def Short (ds : Library d) (j : Fin d) (k : Nat) :=
+def Short (ds : Families d) (j : Fin d) (k : Nat) :=
   ∀ D, find ds j = some D → k ≤ (elimGrades D.owner).length
 
 theorem Prefix.head (j : Fin d) : Prefix (n := n) ds j 0 (Dispatch.head j) := by

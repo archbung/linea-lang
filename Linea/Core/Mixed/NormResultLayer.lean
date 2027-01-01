@@ -9,7 +9,7 @@ Ordinary formation additionally uses a computable carrier and the
 data interpretation for each earlier family. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (parameters)
-variable {d k n : Nat} {ds : Table d} {M : Atoms ds} {B : Receiver d} {L : Layer d k}
+variable {d k n : Nat} {ds : Library d} {M : Atoms ds} {B : Receiver d} {L : Layer d k}
   {e : Subst (d+k) (d+n)} {ps : Parameters d k} {R A : Term (d+k)} {J : Term (d+n)}
 
 def MethodFacts (M : Atoms ds) (B : Receiver d) (R J : Term (d+n))

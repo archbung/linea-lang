@@ -7,7 +7,7 @@ observation. `Ready.recover` first recovers that index, then checks the
 selected method once the two parameter spines have been related. -/
 namespace Linea.Core.Mixed
 open Dispatch
-variable {d n k : Nat} {ds : Table d} {D : Family d} {Γ : Context (d+n)}
+variable {d n k : Nat} {ds : Library d} {D : Family d} {Γ : Context (d+n)}
   {s t : Subst (d+k) (d+n)} {q : Grade} {A F G r P f x : Term (d+n)}
 
 theorem familyInject (D : Family d) (ok : load ds = true)
@@ -125,7 +125,7 @@ theorem Principal.methods (w : Ready ds Γ) {s : Subst (d+D.arity) (d+n)}
       · exact pick p a b'
       · subst c' m'; exact M
 
-def RecursiveCall (D : Family d) (ds : Table d) (Γ : Context (d+n)) (r F P : Term (d+n)) :=
+def RecursiveCall (D : Family d) (ds : Library d) (Γ : Context (d+n)) (r F P : Term (d+n)) :=
   ∀ i : Index d D.index.isSome n, ∀ x, Typed ds Γ x (indexed F i) →
     Typed ds Γ (.app D.scrut (indexed r i) x) (.app .zero (indexed P i) x)
 

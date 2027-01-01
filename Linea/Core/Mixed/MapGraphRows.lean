@@ -186,7 +186,7 @@ theorem select_tag {as' : List F.Ctor} {ts : List T.Ctor}
         simp [choose, arms, pack, tag, pair, condD, L, atom, node]
         rfl
 
-private theorem position_eq {ds : Table d} (ok : allocated ds = true)
+private theorem position_eq {ds : Library d} (ok : allocated ds = true)
     {id : InstanceId} (found : resolve (catalog ds) id = some T)
     (dst : T.ctors[i]? = some t) : pos T t = i := by
   have nd : (T.ctors.map (fun c => c.key.level.val)).Nodup := by
@@ -230,7 +230,7 @@ theorem layer_empty (b : Bool) (cat : Catalog d) (v : Nat) (l : Layer d k)
 
 /-- The tag alone suffices. The payload can be any graph, including
 one missing fields. Each output field uses the matching input projection. -/
-theorem layer_tag {ds : Table d} (ok : allocated ds = true) {l : Layer d k}
+theorem layer_tag {ds : Library d} (ok : allocated ds = true) {l : Layer d k}
     (source : resolve (catalog ds) (l.source v) = some F)
     (target : resolve (catalog ds) l.target = some T)
     (matchFT : aligned b l.carrier F T v u = true)
@@ -253,7 +253,7 @@ theorem layer_tag {ds : Table d} (ok : allocated ds = true) {l : Layer d k}
 
 /-- Every tag in the source of a valid emitted layer has a matching
 target constructor. Neither the row nor the target arity is a premise. -/
-theorem emitted_tag {ds : Table d} (ok : allocated ds = true)
+theorem emitted_tag {ds : Library d} (ok : allocated ds = true)
     {boundary : Fin d} {is : List (Intro d)} {I : Intro d} {l : Layer d k}
     (hi : I ∈ is) (valid : layerOK (catalog ds) boundary b u is l = true)
     {n : Nat} {s : Subst (d+k) (d+n)} (hs : Fixed s)

@@ -4,7 +4,7 @@ import Linea.Core.Mixed.NormCoverCuts
 domains follows directly from conversion. No smaller universe graph is
 required for coherence or for changing a marked predicate on unused indices. -/
 namespace Linea.Core.Mixed.Marked
-variable {d n k : Nat} {ds : Table d} {b c : Bool}
+variable {d n k : Nat} {ds : Library d} {b c : Bool}
   {M : Ordinary (program ds)} {I : Indices d n} {X Y : FamilyAt d n}
   {s : Subst (d+k) (d+n)} {F : Term (d+n)}
 

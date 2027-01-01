@@ -7,7 +7,7 @@ the carrier is literally the chosen syntax. Rigid head inversion and
 ordinary conversion justify this change in both directions. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (Args applyArgs head uniform many parameters pick ctorGrades)
-variable {d n k : Nat} {ds : Table d} {M : Ordinary (program ds)}
+variable {d n k : Nat} {ds : Library d} {M : Ordinary (program ds)}
   {D : Family d} {L : Layer d k} {s : Subst (d+k) (d+n)} {R : Term (d+n)}
 
 private theorem argsAt (D : Family d) (ys : Args (d+n))

@@ -5,10 +5,10 @@ reconstruct the only possible constructor from the selected head. No
 runtime inspection of the missing argument or index is needed. -/
 namespace Linea.Core.Runtime
 open Dispatch
-variable {d n k : Nat} {b : Bool} {ds : Library d} {r : Rule d}
+variable {d n k : Nat} {b : Bool} {ds : Families d} {r : Rule d}
   {c : r.owner.Ctor} {xs ys : Args (d+n)} {x y : Term (d+n)}
 
-def patch (ds : Library d) : Term (d+n) → Term (d+n)
+def patch (ds : Families d) : Term (d+n) → Term (d+n)
   | .app .zero f _ =>
     let tag := do
       let (j,_) ← view (d := d) f []
@@ -18,13 +18,13 @@ def patch (ds : Library d) : Term (d+n) → Term (d+n)
     .app .zero f (tag.getD dummy)
   | t => t
 
-theorem patch_same (ds : Library d) (x : Term (d+n)) :
+theorem patch_same (ds : Families d) (x : Term (d+n)) :
     erase (patch ds x) = erase x := by
   cases x with
   | app q => cases q <;> rfl
   | _ => rfl
 
-def root (ds : Library d) (x : Term (d+n)) : Option (Term (d+n)) :=
+def root (ds : Families d) (x : Term (d+n)) : Option (Term (d+n)) :=
   (Dispatch.step ds (patch ds x)).map erase
 
 /-- Preserve each slot and its grade, masking only the erased arguments. -/
@@ -119,7 +119,7 @@ theorem singleton (ok : ds.admit = true) {j : Fin d} (e : find ds j = some r)
     (z : r.scrut = .zero) : ∃ key ix, r.owner.ctors = [⟨key,.result ix⟩] := by
   obtain ⟨D,hd,hr⟩ := List.mem_flatMap.mp (List.mem_of_find?_eq_some e)
   rw [D.owns hr]
-  exact Library.erased ok hd hr z
+  exact Families.erased ok hd hr z
 
 theorem eraseArg_parameters (us : Args k) (l : Nat)
     (h : us.map Prod.fst = List.replicate l Grade.zero) :

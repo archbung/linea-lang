@@ -6,7 +6,7 @@ import Linea.Core.Mixed.ActionTyped
 reply appears in the successor index. See also `Ready.rollTyped`. -/
 namespace Linea.Core.Mixed
 open Dispatch Observation
-variable {d n : Nat} {ds : Table d} {Γ : Context (d+n)} {B : Receiver d} {I : Intro d}
+variable {d n : Nat} {ds : Library d} {Γ : Context (d+n)} {B : Receiver d} {I : Intro d}
   {p : Method d B.index.isSome (depth B.arity B.index.isSome) × Nat}
   {A : Term (d+n)} {xs ys : Args (d+n)} {t : Term (d+(depth B.arity B.index.isSome+3))}
 

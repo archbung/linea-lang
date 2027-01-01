@@ -5,7 +5,7 @@ import Linea.Core.Mixed.ObserveTyped
 and grades come from the matcher. The types of all arguments come
 from typing the entire redex, including the observer application. -/
 namespace Linea.Core.Mixed
-variable {d n : Nat} {ds : Table d} {Γ : Context (d+n)} {x y A : Term (d+n)}
+variable {d n : Nat} {ds : Library d} {Γ : Context (d+n)} {x y A : Term (d+n)}
 
 theorem Ready.root (w : Ready ds Γ) (h : Typed ds Γ x A)
     (e : step (program ds) x = some y) : Typed ds Γ y A := by

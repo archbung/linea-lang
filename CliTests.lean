@@ -30,7 +30,7 @@ private def sameResult (ds : Library d) (r : Linea.Explicit.Request d) : Bool :=
   | .isFalse _ => false
   | .isTrue ok =>
     let c : Runtime.Closing ds (.empty : Locals d 0) Budget.empty Fin.elim0 :=
-      Runtime.Closing.ofLocals (fun i => Fin.elim0 i) (fun i => Fin.elim0 i)
+      .ofLocals (fun i => Fin.elim0 i) (fun i => Fin.elim0 i)
     let strict := Runtime.observeTotal .strict ok c
     let weak := Runtime.observeTotal .name ok c
     let answer := Runtime.erase (Checker.evaluateTotal ok).value

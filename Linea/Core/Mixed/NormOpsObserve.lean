@@ -7,7 +7,7 @@ observer and roll. The remaining arguments use the actual generated
 domain and answer under the same substitution. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch Observation
-variable {d k n : Nat} {ds : Table d} {B : Receiver d} {M : Atoms ds}
+variable {d k n : Nat} {ds : Library d} {B : Receiver d} {M : Atoms ds}
 
 theorem rigidArgs {l : Fin d} {xs : Args (d+n)} (h : lookup (program ds) l = none)
     (sn : ∀ a ∈ xs, StronglyNormalizing (program ds) a.2) :

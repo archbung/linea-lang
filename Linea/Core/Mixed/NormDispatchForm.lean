@@ -8,7 +8,7 @@ comes from the literal target derivation. Matching transfers its
 instantiated domain to the source, even when carrier levels differ. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch
-variable {d n k : Nat} {ds : Table d} {M : Atoms ds} {B : Receiver d}
+variable {d n k : Nat} {ds : Library d} {M : Atoms ds} {B : Receiver d}
   {L : Layer d k} {D T : Family d} {R A : Term (d+k)}
   {e : Subst (d+k) (d+n)} {ps : Parameters d k} {S : Term (d+n)} {id : InstanceId}
 

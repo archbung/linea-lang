@@ -5,7 +5,7 @@ follows the diamond argument of Takahashi, *Parallel Reductions in
 λ-Calculus*. The generated rules need an additional residual lemma. -/
 namespace Linea.Core
 open Dispatch
-variable {d n : Nat} {ds : Library d} {a c f g x y : Term (d+n)}
+variable {d n : Nat} {ds : Families d} {a c f g x y : Term (d+n)}
   {b e : Term (d+(n+1))} {q u : Grade} {j k : Fin d} {xs ys zs : Args (d+n)}
 
 private theorem apart (r : step ds (.app q (.lam q a b) x) = some y) : False := by
@@ -20,10 +20,10 @@ private theorem rigid (hj : find ds j = none) (xs : Args (d+n)) (v) :
   contradiction
 
 /-- Even a partially installed table can have disjoint heads. -/
-structure Separated (ds : Library d) : Prop where
+structure Separated (ds : Families d) : Prop where
   rigid : ∀ {D : Family d}, D ∈ ds → ∀ {c : D.Ctor}, c ∈ D.ctors → find ds c.key.level = none
 
-theorem Library.separated (ok : ds.load = true) : Separated ds :=
+theorem Families.separated (ok : ds.load = true) : Separated ds :=
   ⟨fun {D} hd {_} hc => disjoint ok hd (.tail _
     (List.mem_map_of_mem (f := fun c : D.Ctor => c.key.level) hc))⟩
 
@@ -119,7 +119,7 @@ theorem Par.diamond_of_separated (H : Separated ds) (h : Par ds a c) (e : Par ds
       exact ⟨_, p, q⟩
 
 theorem Par.diamond (H : ds.load = true) (h : Par ds a c) (e : Par ds a x) :
-    ∃ y, Par ds c y ∧ Par ds x y := h.diamond_of_separated (Library.separated H) e
+    ∃ y, Par ds c y ∧ Par ds x y := h.diamond_of_separated (Families.separated H) e
 
 theorem steps_app (q : Grade) (h : Steps ds a c) (e : Steps ds x y) :
     Steps ds (.app q a x) (.app q c y) :=
@@ -181,17 +181,17 @@ private theorem joinSeparated (H : Separated ds) (h : Path (Par ds) a c) (e : Pa
     exact ⟨_, r.snoc t, u⟩
 
 theorem strip (H : ds.load = true) (h : Path (Par ds) a c) (e : Par ds a x) :
-    ∃ y, Par ds c y ∧ Path (Par ds) x y := stripSeparated (Library.separated H) h e
+    ∃ y, Par ds c y ∧ Path (Par ds) x y := stripSeparated (Families.separated H) h e
 
 theorem join (H : ds.load = true) (h : Path (Par ds) a c) (e : Path (Par ds) a x) :
-    ∃ y, Path (Par ds) c y ∧ Path (Par ds) x y := joinSeparated (Library.separated H) h e
+    ∃ y, Path (Par ds) c y ∧ Path (Par ds) x y := joinSeparated (Families.separated H) h e
 
 theorem Separated.confluence (H : Separated ds) (h : Steps ds a c) (e : Steps ds a x) : ∃ y, Steps ds c y ∧ Steps ds x y := by
   obtain ⟨_, r, s⟩ := joinSeparated H (parallel h) (parallel e)
   exact ⟨_, steps r, steps s⟩
 
 theorem confluence (H : ds.load = true) (h : Steps ds a c) (e : Steps ds a x) :
-    ∃ y, Steps ds c y ∧ Steps ds x y := (Library.separated H).confluence h e
+    ∃ y, Steps ds c y ∧ Steps ds x y := (Families.separated H).confluence h e
 
 theorem Conv.join_of_separated (H : Separated ds) (h : Conv ds a c) : ∃ y, Steps ds a y ∧ Steps ds c y := by
   induction h with
@@ -207,7 +207,7 @@ theorem Conv.join_of_separated (H : Separated ds) (h : Conv ds a c) : ∃ y, Ste
     exact ⟨_, r.trans v, u.trans w⟩
 
 theorem Conv.join (H : ds.load = true) (h : Conv ds a c) : ∃ y, Steps ds a y ∧ Steps ds c y :=
-  h.join_of_separated (Library.separated H)
+  h.join_of_separated (Families.separated H)
 
 theorem pathPi (h : Steps ds (.pi q a b) x) :
     ∃ c e, x = .pi q c e ∧ Conv ds a c ∧ Conv ds b e := by

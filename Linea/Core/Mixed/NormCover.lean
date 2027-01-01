@@ -6,9 +6,9 @@ a valid index for the next observation. Ordinary arguments are shared
 by the two interpretations, including under future local renamings. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (parameters)
-variable {d n k : Nat} {ds : Table d} {b c : Bool}
+variable {d n k : Nat} {ds : Library d} {b c : Bool}
 
-def IndexConv (ds : Table d) : Option (Term (d+n)) → Option (Term (d+n)) → Prop
+def IndexConv (ds : Library d) : Option (Term (d+n)) → Option (Term (d+n)) → Prop
   | none, none => True
   | some i, some j => Conv (program ds) i j
   | _, _ => False

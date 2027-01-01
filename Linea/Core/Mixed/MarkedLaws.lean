@@ -5,7 +5,7 @@ import Linea.Core.Mixed.MarkedResult
 a resolved method result. Intersections keep the syntax fixed even if
 the family of predicates changes at every depth. -/
 namespace Linea.Core.Mixed.Marked
-variable {d k n m : Nat} {b : Bool} {ds : Table d} {M : Ordinary (program ds)}
+variable {d k n m : Nat} {b : Bool} {ds : Library d} {M : Ordinary (program ds)}
   {I : Indices d n} {X : FamilyAt d n} {v : Option Nat} {res : Result d b k}
   {s t : Subst (d+k) (d+n)} {R x : Term (d+n)} {r : Ren (d+n) (d+m)}
 

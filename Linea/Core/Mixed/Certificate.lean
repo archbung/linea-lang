@@ -8,11 +8,11 @@ A cast checks destination formation even when both paths are empty.
 namespace Linea.Core.Mixed.Certificate
 export Linea.Core.Certificate (Plan Outline)
 
-variable {d n : Nat} {ds : Table d} {Γ : Context (d+n)} {t a : Term (d+n)}
+variable {d n : Nat} {ds : Library d} {Γ : Context (d+n)} {t a : Term (d+n)}
 
 /-- Applications and lambdas omit formation evidence recovered by
 regularity in the soundness proof. -/
-def synth (ds : Table d) {n} (Γ : Context (d+n)) (t : Term (d+n))
+def synth (ds : Library d) {n} (Γ : Context (d+n)) (t : Term (d+n))
     (p : Plan d n) : Option (Term (d+n)) :=
   match p, t with
   | .atom, .var i => some (Γ i)
@@ -104,7 +104,7 @@ theorem sound (g : Ready ds Γ) {p} (h : synth ds Γ t p = some a) :
     cases h
     exact .conv (i g hA) (j g hu) (Replay.sound eq)
 
-def context (ds : Table d) : {n : Nat} → Locals d n → Outline d n → Bool
+def context (ds : Library d) : {n : Nat} → Locals d n → Outline d n → Bool
   | _, .empty, .empty => true
   | _, .push l a, .push r p =>
     context ds l r && match synth ds (l.context (signature ds)) a p with
@@ -131,14 +131,14 @@ theorem context_iff (ok : load ds = true) (l : Locals d n) :
       exact ⟨.push r p,by simp [context,hr,hp]⟩
 
 /-- Use a single table for lookup, reduction and sharing. -/
-def verify (ds : Table d) (l : Locals d n) (t a : Term (d+n)) (u : Budget n)
+def verify (ds : Library d) (l : Locals d n) (t a : Term (d+n)) (u : Budget n)
     (r : Outline d n) (p : Plan d n) : Bool :=
   admit ds && context ds l r &&
     decide (synth ds (l.context (signature ds)) t p = some a) && Usage.check (signature ds) t u
 
 /-- Failure of a particular outline or plan only invalidates that witness.
 Existence of a successful pair characterizes the entire judgment. -/
-theorem verify_iff (ds : Table d) (l : Locals d n) (t a : Term (d+n)) (u : Budget n) :
+theorem verify_iff (ds : Library d) (l : Locals d n) (t a : Term (d+n)) (u : Budget n) :
     (∃ r p, verify ds l t a u r p = true) ↔
       admit ds = true ∧ Checks (signature ds) (Conv (program ds)) l t a u := by
   simp only [verify,Bool.and_eq_true,decide_eq_true_eq,checks_iff]

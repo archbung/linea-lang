@@ -11,6 +11,10 @@ includes a tree mirror with a proof and a stable sorting example.
 The [Core checker](docs/checking.md) decides typing and usage for open
 terms over admitted declarations. You can [evaluate closed Core terms](docs/explicit-core.md)
 and [inspect the Lean proofs](docs/README.md#implementation-and-proofs).
+The [Core library](docs/declarations.md#how-are-mixed-declaration-slots-checked)
+accepts both data and codata. A finite sequence of observations can
+[pause and resume](docs/results.md#what-survives-a-pause-between-observations)
+with a checked continuation.
 
 The [console runner](docs/console.md) can drive a checked client until EOF.
 Programs can define operations and pass handlers explicitly.
@@ -31,8 +35,8 @@ Imagine describing an HTTP route once and deriving the types of its
 requests and responses. A server must be able to handle the next
 request while accounting for each response it has promised.
 
-- Could a coinductive type describe a service one interaction at a time
-  while keeping pure type checking terminating?
+- How should a host drive a checked sequence of observations while
+  retaining each pending reply exactly once?
 - Could algebraic effects and handlers describe receiving a request,
   sending a response and cancelling an operation? Who owns the right to
   reply after cancellation?

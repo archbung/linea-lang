@@ -6,7 +6,7 @@ For open terms we build them from all declarations and a valid local
 telescope. For generated signatures literal scoping needs only earlier
 declarations. -/
 namespace Linea.Core.Mixed.Marked
-variable {d n m k i j : Nat} {ds : Table d} {q : Grade}
+variable {d n m k i j : Nat} {ds : Library d} {q : Grade}
   {a x t u : Term (d+n)} {b : Term (d+(n+1))}
   {P Q : Pred (d+n)} {r : Ren (d+n) (d+m)}
 
@@ -247,7 +247,7 @@ theorem declarationsByLevel (M : Atoms ds)
     have v : Restricted M (n := 0) (m := 0) (types ds) Term.var (earlier i.rev) := by
       intro l p
       rw [Term.subst_var]
-      exact prior l ((Library.earlier_slot i.rev l).mp p)
+      exact prior l ((Families.earlier_slot i.rev l).mp p)
     have h := literal e ok v
     rw [Term.subst_var,Term.subst_var] at h
     exact slot i prior j h

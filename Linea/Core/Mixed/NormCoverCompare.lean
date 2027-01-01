@@ -5,15 +5,15 @@ is needed in both directions for function domains. A separate premise
 compares successors at the smaller observation depth. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (Args parameters arg applyArgs)
-variable {d k n m : Nat} {ds : Table d} {b c : Bool}
+variable {d k n m : Nat} {ds : Library d} {b c : Bool}
   {M N : Ordinary (program ds)} {R S : Rel d}
   {I J : Indices d n} {X Y : FamilyAt d n} {s t : Subst (d+k) (d+n)}
   {A B F G : Term (d+n)}
 
-def CoverAgreement (ds : Table d) (R S : Rel d) : Prop :=
+def CoverAgreement (ds : Library d) (R S : Rel d) : Prop :=
   ∀ {m} {a b : Term (d+m)} {U V}, R a U → S b V → Conv (program ds) a b → U = V
 
-def SuccessorAgreement (ds : Table d) (I J : Indices d n) (X Y : FamilyAt d n) : Prop :=
+def SuccessorAgreement (ds : Library d) (I J : Indices d n) (X Y : FamilyAt d n) : Prop :=
   ∀ {m} (r : Ren (d+n) (d+m)), LocalRen r → ∀ i j,
     I r i → J r j → IndexConv ds i j → X r i = Y r j
 

@@ -8,7 +8,7 @@ but leaves the live producer head available for dispatch. -/
 namespace Linea.Core.Mixed.Spec
 open Dispatch (Args)
 open Linea.Core.Runtime (erase eraseArg)
-variable {n d : Nat} {f : Nat → Nat} {p : Program d} {ds : Table d}
+variable {n d : Nat} {f : Nat → Nat} {p : Program d} {ds : Library d}
   {r : Code d} {c : Arm d} {xs ys : Args (d+n)} {x y : Term (d+n)}
 
 theorem lookup_map (f : Nat → Nat) (p : Program d) (j : Fin d) :
@@ -44,6 +44,55 @@ private theorem grades (f : Nat → Nat) (xs : Args n) :
   rw [args, Specialize.args, List.map_map]
   rfl
 
+private theorem liftStep (root : ∀ {k} {t u : Term (d+k)},
+    step (program ds) t = some u →
+    step (program (table f ds)) (t.levels f) = some (u.levels f))
+    (e : Step (program ds) x y) :
+    Step (program (table f ds)) (x.levels f) (y.levels f) := by
+  induction e with
+  | root r => exact .root (root r)
+  | beta => rw [Specialize.instantiate]; exact .beta
+  | piL _ ih => exact .piL ih
+  | piR _ ih => exact .piR ih
+  | lamL _ ih => exact .lamL ih
+  | lamR _ ih => exact .lamR ih
+  | appL _ ih => exact .appL ih
+  | appR _ ih => exact .appR ih
+
+private theorem liftConv (reduce : ∀ {t u : Term (d+n)}, Step (program ds) t u →
+    Step (program (table f ds)) (t.levels f) (u.levels f))
+    (e : Conv (program ds) x y) :
+    Conv (program (table f ds)) (x.levels f) (y.levels f) := by
+  induction e with
+  | red r => exact .red (reduce r)
+  | refl _ => exact .refl _
+  | symm _ ih => exact .symm ih
+  | trans _ _ i j => exact .trans i j
+
+/-- Data dispatch needs no stability premise, even on malformed inputs.
+Successful contractions never read the default value for a missing
+argument, so the level map may even change zero. -/
+theorem data_root_map {as : Catalog d} (e : step (program (as.map Block.data)) x = some y) :
+    step (program (table f (as.map Block.data))) (x.levels f) = some (y.levels f) := by
+  rw [data_step] at e
+  have tables : table f (as.map Block.data) = (as.map (inst f)).map Block.data := by
+    rw [table,List.map_map,List.map_map]
+    rfl
+  rw [tables,data_step,List.map_map]
+  simpa only [Specialize.table,List.map_map,Function.comp_def,inst] using Specialize.root f e
+
+theorem data_step_map {as : Catalog d} (e : Step (program (as.map Block.data)) x y) :
+    Step (program (table f (as.map Block.data))) (x.levels f) (y.levels f) :=
+  liftStep (fun r => data_root_map r) e
+
+theorem data_steps_map {as : Catalog d} (e : Steps (program (as.map Block.data)) x y) :
+    Steps (program (table f (as.map Block.data))) (x.levels f) (y.levels f) :=
+  e.map (Term.levels f) (fun r => data_step_map r)
+
+theorem data_conv_map {as : Catalog d} (e : Conv (program (as.map Block.data)) x y) :
+    Conv (program (table f (as.map Block.data))) (x.levels f) (y.levels f) :=
+  liftConv (fun r => data_step_map r) e
+
 variable (h : Stable f (catalog ds)) (ok : compile (catalog ds) ds = some p)
 include h ok
 
@@ -68,28 +117,16 @@ theorem root_map (e : step (program ds) x = some y) :
   exact (match_map h ok m).step
 
 theorem step_map (e : Step (program ds) x y) :
-    Step (program (table f ds)) (x.levels f) (y.levels f) := by
-  induction e with
-  | root r => exact .root (root_map h ok r)
-  | beta => rw [Specialize.instantiate]; exact .beta
-  | piL _ ih => exact .piL ih
-  | piR _ ih => exact .piR ih
-  | lamL _ ih => exact .lamL ih
-  | lamR _ ih => exact .lamR ih
-  | appL _ ih => exact .appL ih
-  | appR _ ih => exact .appR ih
+    Step (program (table f ds)) (x.levels f) (y.levels f) :=
+  liftStep (fun r => root_map h ok r) e
 
 theorem steps_map (e : Steps (program ds) x y) :
     Steps (program (table f ds)) (x.levels f) (y.levels f) :=
   e.map (Term.levels f) (fun r => step_map h ok r)
 
 theorem conv_map (e : Conv (program ds) x y) :
-    Conv (program (table f ds)) (x.levels f) (y.levels f) := by
-  induction e with
-  | red r => exact .red (step_map h ok r)
-  | refl _ => exact .refl _
-  | symm _ ih => exact .symm ih
-  | trans _ _ i j => exact .trans i j
+    Conv (program (table f ds)) (x.levels f) (y.levels f) :=
+  liftConv (fun r => step_map h ok r) e
 
 /-- A live observer sees the same slot pair on the erased input.
 Admission of the specialization justifies running its generated body

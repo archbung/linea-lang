@@ -62,10 +62,10 @@ reduct retains the substituted result type and the tree's allowance. -/
 theorem residuals {ds : Library 51} {t a : T 3} {r : Locals 51 m}
     {s : Subst (51+3) (51+m)} {u : Budget m} {out : T m}
     (checked : Judgment ds locals t a (Budget.single 0))
-    (valid : r.Valid ds.signature (Conv ds)) (fixed : Fixed s)
-    (typed : Images ds (locals.context ds.signature) (r.context ds.signature) s)
+    (valid : r.Valid ds.signature (Mixed.Conv ds.program)) (fixed : Fixed s)
+    (typed : Mixed.Images ds (locals.context ds.signature) (r.context ds.signature) s)
     (paid : Usage.Demand ds.signature (s (Slot.loc 0)) u)
-    (path : Steps ds (t.subst s) out) : Judgment ds r out (a.subst s) u := by
+    (path : Mixed.Steps ds.program (t.subst s) out) : Judgment ds r out (a.subst s) u := by
   have row : (treeRow u).act (Budget.single 0) = u := Budget.scale_one u
   have pay : Usage.Rows ds.signature s (treeRow u) (Budget.single 0) := by
     intro i live
@@ -74,7 +74,8 @@ theorem residuals {ds : Library 51} {t a : T 3} {r : Locals 51 m}
       rw [row]
       exact paid
     · simp [Budget.single, e] at live
-  have h := (checked.2.subst valid fixed typed pay).preserve (Library.loaded checked.1) path
+  have h := Mixed.Checked.preserve (Library.loaded checked.1)
+    (Mixed.Checked.subst checked.2 valid fixed typed pay) path
   rw [row] at h
   exact ⟨checked.1, h⟩
 

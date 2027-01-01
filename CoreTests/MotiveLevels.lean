@@ -19,7 +19,7 @@ def chain : Family 10 :=
        (.result (.atTerm (.app .one (key 2).term (.var 1)))))⟩],
     key 8,.one,[(key 9,⟨.one,some 0⟩)]⟩
 
-def env : Environment 10 := { library := [nat,chain], names :=
+def env : Environment 10 := { library := Library.ofFamilies [nat,chain], names :=
   [("Nat",0),("Zero",1),("Succ",2),("Fold",3),("Large",4),
    ("Chain",5),("End",6),("Link",7),("Ind",8),("Count",9)] }
 
@@ -27,20 +27,20 @@ def env : Environment 10 := { library := [nat,chain], names :=
 -- An explicit zero and the default coincide on Nat. Changing the grade
 -- instead keeps the level but still requires a permitted scrutiny.
 def change (q : Grade) (v : Nat) : Library 10 :=
-  [{nat with additional := [(key 4,⟨q,some v⟩)]},chain]
+  Library.ofFamilies [{nat with additional := [(key 4,⟨q,some v⟩)]},chain]
 #guard (change .one 0).load && !(change .one 0).admit
 #guard (change .many 0).admit
 #guard (change .zero 1).load && !(change .zero 1).admit
 
 def swapped : Family 10 :=
   { nat with primary := ⟨.one, some 1⟩, additional := [(key 4,.one)] }
-#guard Library.admit [swapped,chain]
+#guard Library.admit (Library.ofFamilies [swapped,chain])
 #guard swapped.resultLevel == 1 && swapped.universeLevel == 0
 
 def singleton : Family 4 :=
   ⟨⟨0,0⟩,0,.nil,none,0,[⟨⟨1,1⟩,.result .none⟩],
     ⟨2,2⟩,.one,[(⟨3,3⟩,⟨.zero,some 1⟩)]⟩
-#guard Library.admit [singleton]
+#guard Library.admit (Library.ofFamilies [singleton])
 
 def report (t a : String) : String :=
   match check env t (some a) with
@@ -65,8 +65,8 @@ def down (head : String) (body := "Succ x") :=
 -- the small-result head. An accidentally retained primary head is ill-typed.
 def recursiveHead : Bool := Id.run do
   let .ok src := check env (down "Count") (some "Nat") | return false
-  let some dst := Dispatch.step (n := 0) env.library src.term | return false
-  unless Runtime.root (n := 0) env.library (Runtime.erase src.term) == some (Runtime.erase dst) do
+  let some dst := Mixed.step (n := 0) env.library.program src.term | return false
+  unless Mixed.Runtime.root (n := 0) env.library (Runtime.erase src.term) == some (Runtime.erase dst) do
     return false
   let .app .one _ recCall := dst | return false
   let some (j,args) := Dispatch.view (d := 10) (n := 0) recCall [] | return false

@@ -4,7 +4,7 @@ import Linea.Core.Spine
 The two lookups used by dispatch recover the actual block and constructor. -/
 namespace Linea.Core
 namespace Dispatch
-variable {d : Nat} {ds : Library d} {D E : Family d}
+variable {d : Nat} {ds : Families d} {D E : Family d}
 
 theorem owner (ok : ds.load = true) (hd : D ∈ ds) (he : E ∈ ds)
     {i : Nat} (p : i ∈ keys D) (r : i ∈ keys E) : D = E := by
@@ -80,10 +80,10 @@ theorem picked (ok : ds.load = true) (hd : D ∈ ds) {c : D.Ctor} (hc : c ∈ D.
 
 end Dispatch
 
-theorem Library.covers {d : Nat} {ds : Library d} (ok : ds.load = true) (i : Fin d) :
+theorem Families.covers {d : Nat} {ds : Families d} (ok : ds.load = true) (i : Fin d) :
     ∃ (key : Key d) (U : Term d), (key,U) ∈ ds.entries ∧ i = Slot.decl (n := 0) key.level := by
   have m : i.rev.val ∈ ds.entries.map (fun e => e.1.level.val) := by
-    rw [(Library.layout ok).1]
+    rw [(Families.layout ok).1]
     exact List.mem_range.mpr i.rev.isLt
   obtain ⟨⟨key,U⟩,mem,h⟩ := List.mem_map.mp m
   refine ⟨key,U,mem,?_⟩

@@ -5,7 +5,7 @@ import Linea.Core.Mixed.MarkFields
 reductions of its erased parameters and all its fields. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (Args applyArgs head head_inj parameters arg pick)
-variable {d n k : Nat} {ds : Table d} {j : Fin d} {xs ys zs : Args (d+n)}
+variable {d n k : Nat} {ds : Library d} {j : Fin d} {xs ys zs : Args (d+n)}
   {M : Ordinary (program ds)} {I : Indices d n} {X : FamilyAt d n} {b : Bool}
   {D T : Family d} {L : Layer d k} {s : Subst (d+k) (d+n)} {R : Term (d+n)}
 

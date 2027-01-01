@@ -7,7 +7,7 @@ fully applied. See `canonicalData`, `canonicalReceiver` and
 namespace Linea.Core.Mixed
 open Dispatch (Args applyArgs head view view_args ctorGrades elimGrades)
 open Marked (Declared)
-variable {d n : Nat} {ds : Table d} {a : Instance d} {D : Family d} {B : Receiver d}
+variable {d n : Nat} {ds : Library d} {a : Instance d} {D : Family d} {B : Receiver d}
   {x y f A : Term (d+n)} {T : Term (d+(n+1))} {q : Grade} {j : Fin d} {xs : Args (d+n)}
 
 /-- All erased arguments are included. An intro also supplies its
@@ -31,7 +31,7 @@ namespace Canonical
 
 /-- A slot's full list of arguments before its endpoint. At an input
 endpoint the next argument triggers a generated rule. -/
-inductive SlotSpec (ds : Table d) : Fin d → End d → List Grade → Prop where
+inductive SlotSpec (ds : Library d) : Fin d → End d → List Grade → Prop where
   | ctor {D : Family d} {c : D.Ctor} : Declared ds D → c ∈ D.ctors →
       SlotSpec ds c.key.level (.output D.key.level) (ctorGrades D c)
   | elim {r : Rule d} : Declared ds r.owner →
@@ -45,7 +45,7 @@ inductive SlotSpec (ds : Table d) : Fin d → End d → List Grade → Prop wher
       Block.codata B ∈ ds → p ∈ B.methods.zipIdx →
       SlotSpec ds p.1.key.level (.input B.key.level p.1.grade) (observerGrades B)
 
-inductive Track (ds : Table d) : {n : Nat} → Term (d+n) → End d → List Grade → Prop where
+inductive Track (ds : Library d) : {n : Nat} → Term (d+n) → End d → List Grade → Prop where
   | sort : Track ds t .sort qs
   | spine {j : Fin d} {n} {us : Args (d+n)} {z gs qs} :
       SlotSpec ds j z gs → us.map Prod.fst ++ qs = gs →
@@ -60,7 +60,7 @@ theorem Track.next {z qs} (h : Track ds f z (q :: qs)) (x : Term (d+n)) :
     rw [Dispatch.append] at a
     exact a
 
-inductive Output (ds : Table d) (x : Term (d+n)) : Fin d → Prop where
+inductive Output (ds : Library d) (x : Term (d+n)) : Fin d → Prop where
   | data {D : Family d} : Declared ds D → Value D x → Output ds x D.key.level
   | receiver {B : Receiver d} : Block.codata B ∈ ds → Producer B x → Output ds x B.key.level
 
@@ -93,7 +93,7 @@ theorem Output.producer (ok : load ds = true) (hb : Block.codata B ∈ ds)
   | data hd _ => exact (Marked.family_ne_receiver ok hd hb eq.symm).elim
   | receiver hc v => exact (Marked.receiver_eq ok hb hc eq).symm ▸ v
 
-inductive Class (ds : Table d) : {n : Nat} → Term (d+n) → Term (d+n) → Prop where
+inductive Class (ds : Library d) : {n : Nat} → Term (d+n) → Term (d+n) → Prop where
   | lam {n : Nat} {q : Grade} {a U : Term (d+n)} {b t : Term (d+(n+1))} :
       Conv (program ds) (.pi q a b) U → Class ds (.lam q a t) U
   | spine {n : Nat} {t U a : Term (d+n)} :

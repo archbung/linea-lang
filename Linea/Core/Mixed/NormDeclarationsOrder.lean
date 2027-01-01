@@ -4,7 +4,7 @@ import Linea.Core.Mixed.GraphPrefix
 /-! The type of a slot may refer to all preceding entries. To interpret
 the block itself we retain only the entries before its type declaration. -/
 namespace Linea.Core.Mixed.Marked
-variable {d : Nat} {ds : Table d}
+variable {d : Nat} {ds : Library d}
 
 private theorem firstLevel (ok : load ds = true) {b : Block d} (hb : b ∈ ds)
     {k : Key d} {T : Term d} (row : (k,T) ∈ b.entries (catalog ds)) :

@@ -130,31 +130,31 @@ theorem small_eq (Γ : Context d) : small D Γ = D.small Γ := by
 
 end Checks
 
-variable (ds : Library d)
+variable (ds : Families d)
 
 def entries := ds.flatMap block
 
 theorem entries_eq : entries ds = ds.entries := by
-  rw [entries, Library.entries, funext block_eq]
+  rw [entries, Families.entries, funext block_eq]
 
 def resolve (name : Nat) : Option (Fin d) :=
   ((entries ds).find? fun (key, _) => key.name == name).map (fun e => e.1.level)
 
 theorem resolve_eq (name : Nat) : resolve ds name = ds.resolve name := by
-  rw [resolve, Library.resolve, entries_eq]
+  rw [resolve, Families.resolve, entries_eq]
 
 def allocated : Bool :=
   decide ((entries ds).map (fun e => e.1.level.val) = List.range d) &&
   decide ((entries ds).map (fun e => e.1.name)).Nodup
 
 theorem allocated_eq : allocated ds = ds.allocated := by
-  rw [allocated, Library.allocated, entries_eq]
+  rw [allocated, Families.allocated, entries_eq]
 
 def types : Context d := fun i =>
   ((entries ds)[i.rev.val]?.map Prod.snd).getD (.univ 0)
 
 theorem types_eq : types ds = ds.types := by
-  unfold types Library.types
+  unfold types Families.types
   rw [entries_eq]
 
 /-- Duplicate levels are possible on raw input. Commit to the first
@@ -190,7 +190,7 @@ def admit : Bool :=
   load ds && ds.all (fun D => annotations D && erasedOK D && small D (types ds) && modesOK D)
 
 theorem admit_eq : admit ds = ds.admit := by
-  simp only [admit, Library.admit, load_eq, annotations_eq, erasedOK_eq, small_eq,
+  simp only [admit, Families.admit, load_eq, annotations_eq, erasedOK_eq, small_eq,
     types_eq, modesOK_eq]
 
 end RowTable

@@ -4,7 +4,7 @@ import Linea.Core.Joint
 namespace Linea.Core.Mixed.Runtime
 open Linea.Core.Runtime (erase funded)
 
-variable {d n k : Nat} {ds : Table d} {x y : Term (d+n)} {u : Budget n}
+variable {d n k : Nat} {ds : Library d} {x y : Term (d+n)} {u : Budget n}
 
 /-- A paid source path of length k can be simulated in at most k
 contractions. Steps in discarded arguments may cost nothing. -/

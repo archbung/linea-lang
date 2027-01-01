@@ -1,6 +1,5 @@
 import Linea.Console.Machine
 import Linea.Surface
-import Linea.Core.Extension
 
 namespace Linea.Console
 
@@ -16,14 +15,14 @@ theorem extend_layout {i : Fin d} {rows : Layout d} {e : Nat} (h : d ≤ e)
     (more : Library e) (m : matchesTable ds i rows = true) :
     matchesTable (ds.grow h ++ more) (i.castLE h)
       (rows.map fun r => (r.1.castLE h,r.2)) = true := by
-  obtain ⟨D,mem,t⟩ := List.any_eq_true.mp m
-  obtain ⟨rfl,rfl⟩ := of_decide_eq_true t
-  apply List.any_eq_true.mpr
-  refine ⟨D.grow h, List.mem_append_left _ (List.mem_map.mpr ⟨D,mem,rfl⟩),
-    decide_eq_true ?_⟩
+  obtain ⟨a,mem,rfl,rfl⟩ := matchesTable_iff.mp m
+  apply matchesTable_iff.mpr
+  refine ⟨a.grow h, List.mem_append_left _ (List.mem_map.mpr ⟨_,mem,rfl⟩), ?_⟩
+  simp only [Mixed.Instance.grow]
+  generalize a.family = D
   cases D with
   | mk key k p i u cs elim l more =>
-    cases i <;> simp [Family.grow,Key.grow,Constructor.grow,ctorGrades,
+    cases i <;> simp [layout,Family.grow,Key.grow,Constructor.grow,ctorGrades,
       grow_grades,Function.comp_def]
 
 private def level (env : Surface.Environment d) (name : String) (expected : Nat) :

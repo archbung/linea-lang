@@ -9,7 +9,7 @@ The mixed lookup supplies the same constructor and eliminator actions
 when observations occur in ordinary fields or indices. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch Indexed
-variable {d n : Nat} {ds : Table d} {D : Family d}
+variable {d n : Nat} {ds : Library d} {D : Family d}
 
 theorem stable (M : Atoms ds) : Stable ds (fun {_} => Application.interpret M) where
   conv e := (Application.compatible M).conv e

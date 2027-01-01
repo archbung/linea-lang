@@ -7,7 +7,7 @@ when we restrict the search to their block. This restriction is only
 for the raw match. Typing and conversion still use the whole table. -/
 namespace Linea.Core.Mixed
 open Dispatch
-variable {d n : Nat} {ds : Table d}
+variable {d n : Nat} {ds : Library d}
 
 private theorem findLevel {α : Type} (level : α → Nat) {xs : List α}
     (ordered : (xs.map level).Pairwise (· < ·)) {x : α} (h : x ∈ xs) :

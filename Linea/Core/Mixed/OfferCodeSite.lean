@@ -8,7 +8,7 @@ request binders extend that context. Only the type of the receiver head
 is used, so no realization of the receiver itself is assumed. -/
 namespace Linea.Core.Mixed.Real
 open Semantics Domain Operations GraphBase GraphTypes Observation
-variable {d k n u : Nat} {ds : Table d} {B : Receiver d} {w : Val d}
+variable {d k n u : Nat} {ds : Library d} {B : Receiver d} {w : Val d}
   {v : Val (d+B.arity)} {e : Val (d+k)} {ps : Parameters d k}
   {R J a : Term (d+k)} {Γ : Context (d+k)}
 

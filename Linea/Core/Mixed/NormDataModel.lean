@@ -8,7 +8,7 @@ tests already live in the finite approximants of its predicate. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch Indexed
 
-variable {d n m : Nat} {ds : Table d} {D : Family d} {x t : Term (d+n)}
+variable {d n m : Nat} {ds : Library d} {D : Family d} {x t : Term (d+n)}
   {s : Subst (d+D.arity) (d+n)}
 
 /-- Only ordinary fields request a smaller interpretation. Recursive children
@@ -21,7 +21,7 @@ theorem AllFields.self {I : Interp d} {R : Rel d} (h : AllFields D s I R) :
     ∀ c : D.Ctor, c ∈ D.ctors → Covers I R s c.fields := by
   simpa only [Term.rename_id] using h id LocalRen.id
 
-inductive Node (ds : Table d) (R : Rel d) : {n : Nat} → Term (d+n) → Pred (d+n) → Prop where
+inductive Node (ds : Library d) (R : Rel d) : {n : Nat} → Term (d+n) → Pred (d+n) → Prop where
   | neutral {n : Nat} {t x : Term (d+n)} :
       Conv (program ds) t x → Normal (program ds) x → Safe (program ds) x → Node ds R t (StronglyNormalizing (program ds))
   | data {n : Nat} {t : Term (d+n)} {D : Family d} {s : Subst (d+D.arity) (d+n)}

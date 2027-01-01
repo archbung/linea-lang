@@ -5,7 +5,7 @@ import Linea.Core.Mixed.NormDeclarationsReceiver
 For roll the very same proof runs backwards on the stored alternatives. -/
 namespace Linea.Core.Mixed.Marked.Ops
 open Dispatch Observation
-variable {d n : Nat} {ds : Table d} {M : Atoms ds} {B : Receiver d}
+variable {d n : Nat} {ds : Library d} {M : Atoms ds} {B : Receiver d}
   {s : Subst (d+B.arity) (d+n)} {i : Index d B.index.isSome n}
   {a : Method d B.index.isSome (depth B.arity B.index.isSome)} {x : Term (d+n)}
 

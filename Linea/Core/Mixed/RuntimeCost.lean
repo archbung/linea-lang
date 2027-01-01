@@ -6,7 +6,7 @@ of that term before concluding exact use from the log. -/
 namespace Linea.Core.Mixed.Runtime
 open Usage Budget
 open Linea.Core.Runtime (demand)
-variable {d n : Nat} {ds : Table d} {ρ : Store d n} {s : Strategy}
+variable {d n : Nat} {ds : Library d} {ρ : Store d n} {s : Strategy}
   {u : Budget n} {x y : Term (d+n)} {log : List (Fin n)} {fuel : Nat}
 
 private def multiplicity : Nat → Grade

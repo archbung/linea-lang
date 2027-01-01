@@ -48,16 +48,16 @@ def small (Γ : Context d) : Bool :=
 
 end Family
 
-abbrev Library (d : Nat) := List (Family d)
+abbrev Families (d : Nat) := List (Family d)
 
 namespace Dispatch
 
 /-- Select by allocated level. Even before loading, the first matching
 head determines the rule for both method sharing and computation. -/
-def find (ds : Library d) (j : Fin d) : Option (Rule d) :=
+def find (ds : Families d) (j : Fin d) : Option (Rule d) :=
   (ds.flatMap Family.rules).find? (fun r => r.key.level.val == j.val)
 
-variable {ds : Library d} {j : Fin d} {r : Rule d}
+variable {ds : Families d} {j : Fin d} {r : Rule d}
 
 theorem selected (h : find ds j = some r) :
     r.owner ∈ ds ∧ r.key.level = j ∧ r.entry ∈ r.owner.entries := by
@@ -76,15 +76,15 @@ theorem find_none : find ds j = none ↔
     obtain ⟨D,hd,m⟩ := List.mem_flatMap.mp hr
     exact h D hd r m
 
-theorem find_append (ds es : Library d) (j : Fin d) :
+theorem find_append (ds es : Families d) (j : Fin d) :
     find (ds ++ es) j = (find ds j).or (find es j) := by
   rw [find,List.flatMap_append,List.find?_append]
   rfl
 
 end Dispatch
 
-namespace Library
-variable (ds : Library d)
+namespace Families
+variable (ds : Families d)
 
 def entries := ds.flatMap Family.entries
 
@@ -290,21 +290,6 @@ theorem admit_iff :
     simp only [a, e, m, Bool.and_true, Bool.true_and, Family.small, List.all_eq_true, decide_eq_true_eq]
     exact fun c q => Literal.complete (l c q)
 
-end Library
-
-/-- Keep the declarations and their admission evidence together. The
-signature and dispatch operation both project from this same input. -/
-structure Program (d : Nat) where
-  families : Library d
-  admitted : families.admit = true
-
-def Library.install (ds : Library d) : Option (Program d) :=
-  if h : ds.admit = true then some ⟨ds, h⟩ else none
-
-def Program.signature (p : Program d) : Signature d := p.families.signature
-
-theorem Program.formed (p : Program d) (C : Conversion d) (i : Fin d) :
-    ∃ j, HasType d C (n := 0) p.signature.types (p.signature.types i) (.univ j) :=
-  Library.admitted_formed p.admitted C i
+end Families
 
 end Linea.Core

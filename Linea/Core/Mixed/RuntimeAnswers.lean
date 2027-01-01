@@ -6,7 +6,7 @@ namespace Linea.Core.Mixed.Runtime.Outcome
 open Mixed.Checker Usage
 open Dispatch (Args applyArgs ctorGrades head)
 
-variable {d n : Nat} {ds : Table d} {l : Locals d n} {u : Budget n}
+variable {d n : Nat} {ds : Library d} {l : Locals d n} {u : Budget n}
   {ρ : Store d n} {x y a : Term (d+n)} {s : Strategy} {log : List (Fin n)}
   {ok : Judgment ds l x a u} {c : Closing ds l u ρ} {D : Family d} {xs : Args d}
 

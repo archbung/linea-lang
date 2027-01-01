@@ -9,7 +9,7 @@ namespace Linea.Core.Mixed.Runtime
 open Dispatch (Args applyArgs head view view_args head_inj ctorGrades elimGrades)
 open Mixed.Canonical
 open Linea.Core.Runtime (erase dummy eraseApplyArgs eraseArg_grades)
-variable {d n : Nat} {ds : Table d} {ρ : Store d n} {st : Strategy}
+variable {d n : Nat} {ds : Library d} {ρ : Store d n} {st : Strategy}
   {t f x : Term (d+n)} {q : Grade} {j : Fin d}
 
 /-- Even a delayed operand must have stopped if this particular application forces it. -/

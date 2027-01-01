@@ -5,7 +5,7 @@ import Linea.Core.Mixed.NormCoverCompare
 domains. For a marked successor the induction hypothesis applies at
 its actual index, possibly after requests, fields and replies. -/
 namespace Linea.Core.Mixed.Marked
-variable {d k n m : Nat} {ds : Table d} {M N : Ordinary (program ds)}
+variable {d k n m : Nat} {ds : Library d} {M N : Ordinary (program ds)}
   {B : Receiver d} {p q : Subst (d+B.arity) (d+n)} {I J : Indices d n}
   {R S : Rel d} {i j : Option (Term (d+n))}
 

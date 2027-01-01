@@ -6,7 +6,7 @@ import Linea.Core.Mixed.ActionSubst
 The supplied carrier contributes only its sort. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch
-variable {d k n : Nat} {ds : Table d}
+variable {d k n : Nat} {ds : Library d}
 
 theorem scopeAt {M : Atoms ds} {B : Receiver d} {l : Layer d k} {F : Family d}
     {R A : Term (d+k)} {J : Term (d+n)} {e : Subst (d+k) (d+n)} {ps : Parameters d k}

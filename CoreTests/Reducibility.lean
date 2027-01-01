@@ -1,4 +1,5 @@
 import Linea.Core
+import CoreTests.RowDecision
 
 /-! A List test with a type parameter, a head and a tail in the local
 scope. The constructor supplies a β expansion of the parameter retained
@@ -9,9 +10,10 @@ open Linea.Core Reducibility ListShape
 
 def L : ListShape 5 :=
   ⟨⟨0,0⟩,⟨1,1⟩,⟨2,2⟩,(⟨3,3⟩,.one),[(⟨4,4⟩,.many)]⟩
-def ds : Library 5 := [L.family]
+def raw : Families 5 := [L.family]
+def ds : Library 5 := Library.ofFamilies raw
 theorem admitted : ds.admit = true := by decide +kernel
-theorem loaded : L.Loaded ds := ⟨Library.loaded admitted,List.mem_cons_self ..⟩
+theorem loaded : L.Loaded raw := ⟨by decide +kernel,List.mem_cons_self ..⟩
 
 abbrev T := Term (5+3)
 def A : T := .var 2
@@ -30,33 +32,33 @@ def node : T := L.cons B x tail
 def call : T := .app .one E node
 
 private def stops {n} (t : Term (5+n)) : Bool :=
-  match Checker.pick ds t with
+  match Mixed.Marked.reductionCase ds.program t with
   | .done _ => true
   | .next .. => false
 
-private theorem sn {n} {t : Term (5+n)} (h : stops t = true) : StronglyNormalizing ds t := by
+private theorem sn {n} {t : Term (5+n)} (h : stops t = true) : StronglyNormalizing raw t := by
   unfold stops at h
-  cases e : Checker.pick ds t with
-  | done p => exact .intro _ fun _ s => (p s).elim
+  cases e : Mixed.Marked.reductionCase ds.program t with
+  | done p => exact .intro _ fun _ s => (RowDecision.normal raw p s).elim
   | next _ _ => simp [e] at h
 
-abbrev Members : Pred (5+3) := Lists ds L A (StronglyNormalizing ds)
-theorem memberCandidate : Candidate ds Members := loaded.candidate
+abbrev Members : Pred (5+3) := Lists raw L A (StronglyNormalizing raw)
+theorem memberCandidate : Candidate raw Members := loaded.candidate
 
-theorem projection (q c : Grade) : Acts ds q (StronglyNormalizing ds)
-    (Acts ds c Members (Acts ds q Members Members)) (projectionTerm q c) := by
-  have b : StronglyNormalizing ds (Term.lam c ty.weaken (.lam q ty.weaken.weaken (.var 1))) :=
+theorem projection (q c : Grade) : Acts raw q (StronglyNormalizing raw)
+    (Acts raw c Members (Acts raw q Members Members)) (projectionTerm q c) := by
+  have b : StronglyNormalizing raw (Term.lam c ty.weaken (.lam q ty.weaken.weaken (.var 1))) :=
     snLam _ (sn (by decide +kernel)) (snLam _ (sn (by decide +kernel)) (sn (by decide +kernel)))
   unfold projectionTerm
   apply ((memberCandidate.acts memberCandidate q).acts memberCandidate c).lam snCandidate
     (sn (by decide +kernel)) b
   intro h _
-  change Acts ds c Members (Acts ds q Members Members)
+  change Acts raw c Members (Acts raw q Members Members)
     (.lam c ty (.lam q ty.weaken (.var 1)))
   apply (memberCandidate.acts memberCandidate q).lam memberCandidate
     (sn (by decide +kernel)) (snLam _ (sn (by decide +kernel)) (sn (by decide +kernel)))
   intro t ht
-  change Acts ds q Members Members (.lam q ty t.weaken)
+  change Acts raw q Members Members (.lam q ty t.weaken)
   apply memberCandidate.lam memberCandidate (sn (by decide +kernel)) (LocalRen.weaken.sn ht.sn)
   intro u _
   exact (Term.instantiate_weaken t u).symm ▸ ht
@@ -65,7 +67,7 @@ theorem projectLists {j : Rule 5} (rule : j ∈ L.family.rules) {w : T} (hw : Me
     Members (.app j.scrut (op j A P (L.nil A)
       (projectionTerm (j.scheme.fieldGrade .one) (j.scheme.childGrade .one))) w) := by
   have acts := projection (j.scheme.fieldGrade .one) (j.scheme.childGrade .one)
-  have sa : StronglyNormalizing ds A := sn (by decide +kernel)
+  have sa : StronglyNormalizing raw A := sn (by decide +kernel)
   refine loaded.eliminate (r := j) (P := P) (R := fun _ => Members) (s := _)
     (z := L.nil A) rule sa (sn (by decide +kernel)) acts.1
     ⟨fun _ _ => memberCandidate,fun _ _ _ => rfl⟩ (loaded.nil sa (.refl _)) ?_ hw
@@ -73,17 +75,17 @@ theorem projectLists {j : Rule 5} (rule : j ∈ L.family.rules) {w : T} (hw : Me
   exact ((acts.2 h hh).2 t ht).2 u hu
 
 theorem nodeMember : Members node := by
-  have sa : StronglyNormalizing ds A := sn (by decide +kernel)
-  have sb : StronglyNormalizing ds B := snCandidate.beta
+  have sa : StronglyNormalizing raw A := sn (by decide +kernel)
+  have sb : StronglyNormalizing raw B := snCandidate.beta
     (sn (by decide +kernel)) (sn (by decide +kernel)) sa sa
   exact loaded.cons sb (.symm (.red .beta)) snCandidate (sn (by decide +kernel))
     (memberCandidate.loc 0)
 
-theorem openTail : Steps ds call tail := by
-  have e : Step ds call (branch r project x tail (.app .one E tail)) := .root (by decide +kernel)
+theorem openTail : Steps raw call tail := by
+  have e : Step raw call (branch r project x tail (.app .one E tail)) := .root (by decide +kernel)
   exact .snoc (.snoc (.snoc (.snoc .nil e) (.appL (.appL .beta))) (.appL .beta)) .beta
 
-theorem normalizeBoth : StronglyNormalizing ds call ∧ StronglyNormalizing ds ty :=
+theorem normalizeBoth : StronglyNormalizing raw call ∧ StronglyNormalizing raw ty :=
   ⟨(projectLists (j := r) (List.mem_cons_self ..) nodeMember).sn,sn (by decide +kernel)⟩
 
 theorem typed : Checker.EqualAt ds locals call tail ty :=
@@ -96,9 +98,9 @@ def replaceTail : Subst (5+3) (5+3) := Slot.cons node (fun i => .var i.succ)
 List evidence, so the same elimination lemma covers the newly exposed root. -/
 theorem substitution :
     Fixed (d := 5) (n := 3) (m := 3) replaceTail ∧
-    Dispatch.step ds neutral = none ∧ Members neutral ∧
+    Dispatch.step raw neutral = none ∧ Members neutral ∧
     neutral.subst replaceTail = call ∧ Members (neutral.subst replaceTail) ∧
-    Steps ds (neutral.subst replaceTail) tail :=
+    Steps raw (neutral.subst replaceTail) tail :=
   ⟨by intro c; simp only [replaceTail,Slot.decl_succ,Slot.cons_succ,Fin.castLE_refl],
     rfl,projectLists (j := r) (List.mem_cons_self ..) (memberCandidate.loc 0),
     rfl,projectLists (j := r) (List.mem_cons_self ..) nodeMember,openTail⟩

@@ -7,7 +7,7 @@ arbitrary so that a reply can change both. -/
 namespace Linea.Core.Mixed.Real
 open Semantics Domain GraphBase GraphBuild Operations
 
-variable {d : Nat} {ds : Table d} {codes : Val d} {B : Receiver d} {I : Intro d}
+variable {d : Nat} {ds : Library d} {codes : Val d} {B : Receiver d} {I : Intro d}
     {e : Val (d+B.arity)} {S : D} {ys : List D}
 
 def Sends (B : Receiver d) (e : Val (d+B.arity)) (S g : D) (X : D → D) :=

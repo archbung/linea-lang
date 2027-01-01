@@ -41,7 +41,7 @@ private def functions : Receiver 21 :=
      ⟨more 18,.one,.request .one (more 0).term (.fixed (more 0).term)⟩],
     more 19, [⟨more 20,0⟩]⟩
 
-private def suffix : Table 21 := [.codata functions]
+private def suffix : Library 21 := [.codata functions]
 private def full := relocate (by decide : 16 ≤ 21) ds ++ suffix
 private abbrev Call := Term (21+3)
 

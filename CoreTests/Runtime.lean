@@ -17,7 +17,7 @@ private theorem typedImages {n m} {l : Locals 12 n} {r : Locals 12 m}
     {σ : Subst (12+n) (12+m)}
     (h : ∀ i, ∃ j, σ i = .var j ∧
       ((l.context ds.signature i).subst σ) = r.context ds.signature j) :
-    Images ds (l.context ds.signature) (r.context ds.signature) σ := by
+    Mixed.Images ds (l.context ds.signature) (r.context ds.signature) σ := by
   intro i
   obtain ⟨j,e,hj⟩ := h i
   rw [e,hj]
@@ -35,7 +35,7 @@ def functionStore : Store 12 2 := fun i => if i.val == 0 then 3 else 2
 closed term misses the unspent x because it has become a constant. -/
 theorem unpaidImage :
     Judgment ds functionCtx select (g 0) both ∧
-    Images ds (functionCtx.context ds.signature) ds.signature.types (close functionStore) ∧
+    Mixed.Images ds (functionCtx.context ds.signature) ds.signature.types (close functionStore) ∧
     Judgment ds .empty (select.subst (close functionStore)) (g 0) Budget.empty ∧
     ¬ Usage.Demand ds.signature (n := 0) (close functionStore (Slot.loc 0)) Budget.empty ∧
     observe ds .strict functionStore select 3 = some (g 1,[0]) ∧
@@ -69,7 +69,7 @@ def duplicate : Subst (12+2) (12+2) := Subst.ofLocals (n := 2) (m := 2) (Nat.le_
 /-- Equal bits in separate slots still incur two different lookups.
 Identifying the roles by substitution instead charges the same slot twice. -/
 theorem aliasedChoice (v : Bool) :
-    Images ds (ctx.context ds.signature) (ctx.context ds.signature) duplicate ∧
+    Mixed.Images ds (ctx.context ds.signature) (ctx.context ds.signature) duplicate ∧
     direct.subst duplicate = alias ∧
     Sample direct both v v v [0,1] [0,1] ∧
     Sample alias reusable v v v [1,1] [1,1] ∧
@@ -116,7 +116,7 @@ def successor : T 2 := g 6 •₁ .var 0
 has not fetched the predecessor. Its residual demand is still linear. -/
 theorem successorStop (v : Bool) :
     Judgment ds mixed successor (g 4) (Budget.single 0) ∧
-    Images ds (mixed.context ds.signature) ds.signature.types (close (inputs v)) ∧
+    Mixed.Images ds (mixed.context ds.signature) ds.signature.types (close (inputs v)) ∧
     (∀ i : Fin 2, Usage.check ds.signature (close (inputs v) (Slot.loc i))
       (n := 0) Budget.empty = true) ∧
     observe ds .name (inputs v) successor 1 = some (successor,[]) ∧
@@ -158,12 +158,12 @@ def delayedTransport := (body (.var 0)).instantiate delayedRefl
 can dispatch immediately and spend no lookup on the proof. -/
 theorem delayed :
     Judgment ds .empty delayedTransport (g 0) Budget.empty ∧
-    Dispatch.step ds (n := 0) delayedTransport = none ∧
-    Steps ds (n := 0) delayedTransport (g 1) ∧
-    root ds (n := 0) (erase delayedTransport) = some (g 1) ∧
-    (Runtime.run ds .strict (n := 0) Fin.elim0 (erase delayedTransport) 2).map Trace.events =
+    Mixed.step ds.program (n := 0) delayedTransport = none ∧
+    Mixed.Steps ds.program (n := 0) delayedTransport (g 1) ∧
+    Mixed.Runtime.root ds (n := 0) (erase delayedTransport) = some (g 1) ∧
+    (Runtime.run ds .strict (n := 0) Fin.elim0 (erase delayedTransport) 2).map Mixed.Runtime.Trace.events =
       some [.rule] ∧
-    (Runtime.run ds .name (n := 0) Fin.elim0 (erase delayedTransport) 2).map Trace.events =
+    (Runtime.run ds .name (n := 0) Fin.elim0 (erase delayedTransport) 2).map Mixed.Runtime.Trace.events =
       some [.rule] := by
   refine ⟨accepted (r := tryCheck ds 64 .empty delayedTransport (g 0) Budget.empty)
     (by decide +kernel),by decide +kernel,?_,by decide +kernel⟩

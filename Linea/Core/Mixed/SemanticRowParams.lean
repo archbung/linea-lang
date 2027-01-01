@@ -10,7 +10,7 @@ open Semantics Domain Operations GraphBase GraphBuild
 open Dispatch (parameters many uniform applyArgs)
 variable {d n k : Nat}
 
-structure LayerSite (ds : Table d) (B : Receiver d) (l : Layer d k) (e : Val (d+k))
+structure LayerSite (ds : Library d) (B : Receiver d) (l : Layer d k) (e : Val (d+k))
     (v : Val (d+B.arity)) (w : Val d) (Γ : Context (d+k)) (R : Term (d+k)) : Prop where
   ok : admit ds = true
   codes : DataCodes ds w
@@ -32,7 +32,7 @@ structure LayerSite (ds : Table d) (B : Receiver d) (l : Layer d k) (e : Val (d+
 
 namespace Rows
 
-variable {ds : Table d} {B : Receiver d} {l : Layer d k}
+variable {ds : Library d} {B : Receiver d} {l : Layer d k}
   {e : Val (d+k)} {v : Val (d+B.arity)} {w : Val d} {Γ : Context (d+k)}
   {R : Term (d+k)} {F : Family d}
 

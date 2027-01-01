@@ -1,6 +1,5 @@
 import Linea.Core.Template
 import Linea.Core.LevelFacts
-import Linea.Core.Checker
 
 /-! A uniform declaration check. The slot layout is fixed within a branch.
 A pair of answer levels can share one grade if they are provably apart.
@@ -60,7 +59,7 @@ def smallOK (L : Labels p) (Γ : Context d) (D : Family d) (es : Equalities p :=
     | some (.univ u) => es.equal u (L D.universeLevel)
     | _ => false
 
-def admit (L : Labels p) (xs : Apart p) (ds : Library d) (es : Equalities p := []) :=
+def admit (L : Labels p) (xs : Apart p) (ds : Families d) (es : Equalities p := []) :=
   ds.allocated && decide (∀ i, rowsOK L ds.types i = true) &&
   ds.all fun D => D.annotations && D.erasedOK && smallOK L ds.types D es && modes L xs D
 
@@ -76,9 +75,9 @@ theorem inferred {L : Labels p} (ρ : Val p) {Γ : Context n} {t : Term n} {u : 
 works for tables that also contain receiver operations. -/
 theorem rowsOK_sound {L : Labels p} (ρ : Val p) {Γ : Context d} {i : Fin d}
     (ok : rowsOK L Γ i = true) :
-    Library.sorted (fun j => (Γ j).levels (assign L ρ)) i = true := by
+    Families.sorted (fun j => (Γ j).levels (assign L ρ)) i = true := by
   rw [rowsOK,Bool.and_eq_true] at ok
-  rw [Library.sorted,Bool.and_eq_true,scope]
+  rw [Families.sorted,Bool.and_eq_true,scope]
   refine ⟨ok.1,?_⟩
   have e := ok.2
   split at e <;> try contradiction
@@ -100,10 +99,10 @@ theorem smallOK_sound {L : Labels p} {es : Equalities p} {ρ : Val p}
 
 theorem admitUnder {L : Labels p} {xs : Apart p} {es : Equalities p} {ρ : Val p}
     (facts : es.Hold ρ) (h : Valid xs ρ)
-    {ds : Library d} (ok : admit L xs ds es = true) : (table (assign L ρ) ds).admit = true := by
+    {ds : Families d} (ok : admit L xs ds es = true) : (table (assign L ρ) ds).admit = true := by
   simp only [admit,Bool.and_eq_true,decide_eq_true_iff,List.all_eq_true] at ok
   obtain ⟨⟨alloc,sorted⟩,good⟩ := ok
-  rw [Library.admit,Library.load,allocated,types _ alloc]
+  rw [Families.admit,Families.load,allocated,types _ alloc]
   simp only [Bool.and_eq_true,decide_eq_true_iff,List.all_eq_true]
   refine ⟨⟨alloc,fun i => rowsOK_sound ρ (sorted i)⟩,?_⟩
   · intro E he
@@ -113,6 +112,6 @@ theorem admitUnder {L : Labels p} {xs : Apart p} {es : Equalities p} {ρ : Val p
     exact ⟨⟨⟨ann,era⟩,smallOK_sound facts sm⟩,modes_sound h m⟩
 
 theorem admit_sound {L : Labels p} {xs : Apart p} {ρ : Val p} (h : Valid xs ρ)
-    {ds : Library d} (ok : admit L xs ds = true) : (table (assign L ρ) ds).admit = true :=
+    {ds : Families d} (ok : admit L xs ds = true) : (table (assign L ρ) ds).admit = true :=
   admitUnder (es := []) (by intro _ m; cases m) h ok
 end Linea.Core.Scheme

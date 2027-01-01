@@ -35,17 +35,17 @@ def resumed : T 4 := choose ·₁ .var 2 ·₁ .var 1 ·₁ .var 3
 /-! ## Non-conversion in any loaded table of this size -/
 
 private theorem normal {ds : Library 51} {t : T 4}
-    (h : (search ds t 1).map Subtype.val = some t) : Normal ds t := by
+    (h : (search ds t 1).map Subtype.val = some t) : Mixed.Marked.Normal ds.program t := by
   obtain ⟨r, _, e⟩ := Option.map_eq_some_iff.mp h
   exact e ▸ r.property.2
 
 /-- The direct program is stuck at the bit. The other takes one β step
 and is stuck applying the selected operator. Neither can use ι. -/
-theorem beyondConversion {ds : Library 51} (ok : ds.load = true) : ¬ Conv ds direct late := by
+theorem beyondConversion {ds : Library 51} (ok : ds.load = true) : ¬ Mixed.Conv ds.program direct late := by
   intro h
-  have step : Step ds late resumed := .beta
-  have directNormal : Normal ds direct := normal (by rfl')
-  have resumedNormal : Normal ds resumed := normal (by rfl')
+  have step : Mixed.Step ds.program late resumed := .beta
+  have directNormal : Mixed.Marked.Normal ds.program direct := normal (by rfl')
+  have resumedNormal : Mixed.Marked.Normal ds.program resumed := normal (by rfl')
   have sameNormalForm := Checker.unique ok directNormal resumedNormal (h.trans (.red step))
   exact (by decide : direct ≠ resumed) sameNormalForm
 

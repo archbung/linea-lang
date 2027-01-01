@@ -60,7 +60,7 @@ def console (result : Result 21 false 0) : Receiver 21 where
   intros := [⟨key 19, 1⟩, ⟨key 20, 0⟩]
 
 private def table (src dst : Family 21) (result : Result 21 false 0)
-    (origin : Nat := 1) : Table 21 :=
+    (origin : Nat := 1) : Library 21 :=
   [.data ⟨⟨0, []⟩, bits⟩, .data ⟨⟨origin, [1]⟩, src⟩, .data ⟨layer.target, dst⟩,
     .codata (console result)]
 

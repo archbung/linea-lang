@@ -6,7 +6,7 @@ admission limits the available globals. Marking also removes the
 carrier and the values of previous marked fields. A reply binder
 restores an ordinary local for its own suffix only. -/
 namespace Linea.Core.Mixed.Marked
-variable {d k n m u v x : Nat} {ds : Table d} {M : Atoms ds} {b c : Bool}
+variable {d k n m u v x : Nat} {ds : Library d} {M : Atoms ds} {b c : Bool}
   {J S : Term (d+n)} {ok : Fin (d+k) → Bool} {p : Fin (d+k) → Prop}
   {Γ : Context (d+k)} {e f : Subst (d+k) (d+n)}
 

@@ -5,7 +5,7 @@ import Linea.Core.Mixed.RealData
 /-! Recover ordinary field graphs and computable child indices from the
 admission checks on each data block. -/
 namespace Linea.Core.Mixed.Marked
-variable {d k n : Nat} {ds : Table d} {M : Atoms ds} {D : Family d}
+variable {d k n : Nat} {ds : Library d} {M : Atoms ds} {D : Family d}
   {Γ : Context (d+k)} {s : Subst (d+k) (d+n)} {p : Fin (d+k) → Prop}
 
 theorem Declared.body_level (hd : Declared ds D) (h : admit ds = true)

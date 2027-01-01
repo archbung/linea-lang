@@ -5,7 +5,7 @@ import Linea.Core.Mixed.NormCutGood
 map calls the same introduction at depth l on each computed successor. -/
 namespace Linea.Core.Mixed.Marked.Ops
 open Dispatch Observation
-variable {d n m : Nat} {ds : Table d} {M : Atoms ds} {B : Receiver d} {I : Intro d}
+variable {d n m : Nat} {ds : Library d} {M : Atoms ds} {B : Receiver d} {I : Intro d}
   {S x : Term (d+n)} {s : Subst (d+B.arity) (d+n)} {fs : Args (d+n)}
   {i : Index d B.index.isSome n} {r : Ren (d+n) (d+m)}
 

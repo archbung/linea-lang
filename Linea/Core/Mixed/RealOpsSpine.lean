@@ -72,7 +72,7 @@ theorem methodsIntro {α : Type} {e : Val n} {ms : List α} {q : Grade}
     | zero => cases hj; exact ⟨x,rfl,hx⟩
     | succ j => exact hs m j hj
 
-private theorem represent (gs : List Grade) (ys : List D) {ds : Table d} {codes : Val d}
+private theorem represent (gs : List Grade) (ys : List D) {ds : Library d} {codes : Val d}
     (len : ys.length = gs.length) :
     ∃ (v : Val (d+gs.length)) (xs : Args (d+gs.length)),
       Graph.Pinned ds codes v ∧ xs.map Prod.fst = gs ∧ vals v xs = ys := by
@@ -113,7 +113,7 @@ private theorem indexDen {v : Val (d+n)} {xs : Args (d+n)} {B : Receiver d}
     exact congrArg (fun z => [z]) he
   · rfl
 
-private theorem envDen {v : Val (d+n)} {ds : Table d} {codes : Val d}
+private theorem envDen {v : Val (d+n)} {ds : Library d} {codes : Val d}
     {xs : Args (d+n)} (fit : Fits g p e) (hg : Graph.Pinned ds (n := 0) codes g)
     (hv : Graph.Pinned ds codes v) (i : D) (a : Option (Term (d+k)))
     (h : vals v xs = spine p e ++ indices a.isSome i) :
@@ -138,7 +138,7 @@ private theorem envDen {v : Val (d+n)} {ds : Table d} {codes : Val d}
       exact spine_get p e j
     | some a => exact spine_get (.snoc p a) (push e i) j
 
-variable {ds : Table d} {codes : Val d} {B : Receiver d} {I : Intro d}
+variable {ds : Library d} {codes : Val d} {B : Receiver d} {I : Intro d}
     {e : Val (d+B.arity)} {ys : List D} {S : D}
 
 def prefixArgs (B : Receiver d) (e : Val (d+B.arity)) (S : D) (ys : List D) :=

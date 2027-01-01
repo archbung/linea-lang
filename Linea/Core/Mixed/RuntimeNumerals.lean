@@ -8,7 +8,7 @@ open Dispatch (head)
 open Linea.Core.Mixed.Checker Usage
 open Linea.Core.Runtime (erase)
 
-variable {d n : Nat} {ds : Table d} {ρ : Store d n}
+variable {d n : Nat} {ds : Library d} {ρ : Store d n}
   {t : Term (d+n)} {s y : Term d} (N : NatShape d)
 
 private theorem rigidSucc (load : load ds = true) (mem : Marked.Declared ds N.family) :

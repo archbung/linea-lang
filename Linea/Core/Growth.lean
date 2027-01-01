@@ -42,7 +42,7 @@ theorem Rule.grow_scheme (r : Rule d) : (r.grow h).scheme = r.scheme.grow h := b
   obtain ⟨⟨_,_,_,i,_,_,_,_,_⟩,_⟩ := r
   cases i <;> rfl
 
-def Library.grow (ds : Library d) : Library e := ds.map (Family.grow h)
+def Families.grow (ds : Families d) : Families e := ds.map (Family.grow h)
 
 theorem Term.grow_app (q) (f x : Term (d+n)) :
     (app q f x).grow h = app q (f.grow h) (x.grow h) := rfl

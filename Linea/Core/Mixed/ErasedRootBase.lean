@@ -8,16 +8,16 @@ namespace Linea.Core.Mixed.Runtime
 open Dispatch (Args applyArgs head view)
 open Linea.Core.Runtime (erase dummy)
 
-variable {d n : Nat} {ds : Table d}
+variable {d n : Nat} {ds : Library d}
 
 private def rules : Block d → List (Rule d)
   | .data a => a.family.rules
   | .codata _ => []
 
-private def dataRule (ds : Table d) (j : Fin d) :=
+private def dataRule (ds : Library d) (j : Fin d) :=
   (ds.flatMap rules).find? (fun r => r.key.level.val == j.val)
 
-def patch (ds : Table d) : Term (d+n) → Term (d+n)
+def patch (ds : Library d) : Term (d+n) → Term (d+n)
   | .app .zero f _ =>
     let tag := do
       let (j,_) ← view (d := d) f []
@@ -27,13 +27,13 @@ def patch (ds : Table d) : Term (d+n) → Term (d+n)
     .app .zero f (tag.getD dummy)
   | t => t
 
-theorem patch_same (ds : Table d) (x : Term (d+n)) :
+theorem patch_same (ds : Library d) (x : Term (d+n)) :
     erase (patch ds x) = erase x := by
   cases x with
   | app q => cases q <;> rfl
   | _ => rfl
 
-def root (ds : Table d) (x : Term (d+n)) : Option (Term (d+n)) :=
+def root (ds : Library d) (x : Term (d+n)) : Option (Term (d+n)) :=
   (Mixed.step (program ds) (patch ds x)).map erase
 
 theorem root_data (xs : Catalog d) (x : Term (d+n)) :
@@ -48,7 +48,7 @@ theorem root_data (xs : Catalog d) (x : Term (d+n)) :
     | _ => rfl
   rw [eq]
 
-private theorem rule_levels (ds : Table d) :
+private theorem rule_levels (ds : Library d) :
     ((ds.flatMap rules).map (fun r => r.key.level.val)).Sublist
       ((roles ds).map (fun p => p.1.level.val)) := by
   induction ds with

@@ -273,7 +273,7 @@ theorem Fields.independent_of_literal {Δ : Context d} {D : Family d} {c : D.Cto
 the result index use only earlier declarations, parameters and preceding
 ordinary fields. No separate syntactic restriction on child references is
 needed. The conclusion concerns the stored annotations before substitution. -/
-theorem Library.independent {ds : Library d} (h : ds.admit = true)
+theorem Families.independent {ds : Families d} (h : ds.admit = true)
     {D : Family d} (hd : D ∈ ds) {c : D.Ctor} (hc : c ∈ D.ctors) :
     c.fields.independent (allowed (fun j => j.val < D.key.level.val)) :=
   Fields.independent_of_literal (fun i => (sorted_entry (loaded h) i).1)

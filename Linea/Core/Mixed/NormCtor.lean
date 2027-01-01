@@ -4,7 +4,7 @@ import Linea.Core.Mixed.NormFormationReads
 computability of the generated family and constructor slots. -/
 namespace Linea.Core.Mixed.Marked
 open Indexed Dispatch
-variable {d : Nat} {ds : Table d}
+variable {d : Nat} {ds : Library d}
 
 /-- Computability of a generated family slot from its type interpretation
 and a code at the declared universe for each saturated application. -/

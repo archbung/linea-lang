@@ -8,7 +8,7 @@ import Linea.Core.Mixed.OfferCodeBase
 interpretation of the applied receiver type. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch
-variable {d n : Nat} {ds : Table d} {M : Atoms ds} {B : Receiver d}
+variable {d n : Nat} {ds : Library d} {M : Atoms ds} {B : Receiver d}
   {s : Subst (d+B.arity) (d+n)}
 
 def ReceiverRead (M : Atoms ds) (B : Receiver d) :=

@@ -5,9 +5,9 @@ import Linea.Core.Mixed.Resources
 search preserves the caller's type and budget, even for erased steps. -/
 namespace Linea.Core.Mixed.Checker
 
-variable {d n : Nat} {ds : Table d} {l : Locals d n} {t a : Term (d+n)} {u : Budget n}
+variable {d n : Nat} {ds : Library d} {l : Locals d n} {t a : Term (d+n)} {u : Budget n}
 
-structure Evaluation (ds : Table d) (l : Locals d n) (t a : Term (d+n)) (u : Budget n) where
+structure Evaluation (ds : Library d) (l : Locals d n) (t a : Term (d+n)) (u : Budget n) where
   value : Term (d+n)
   path : Steps (program ds) t value
   normal : Marked.Normal (program ds) value

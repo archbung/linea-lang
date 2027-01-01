@@ -1,4 +1,5 @@
 import Linea.Deploy.Build
+import CoreTests.Mixed.Indexed
 
 namespace Tests.Deploy
 open Linea Core Deploy
@@ -41,5 +42,28 @@ private def num := Checker.numeral tags.zero tags.succ
 #guard match execute (⟨[], .lookup tags, .var 0⟩ : Image 8) ["0","0"] 0 with
   | .error .exhausted => true
   | _ => false
+
+-- A checked two-bit entry ignores the indexed receiver in the same
+-- library. Changing only the receiver's request selector must still
+-- change the printed payload and fail the independent image check.
+open Linea.Core.Mixed.IndexedTests
+
+example : table ≠ declarations successor (.var 1) := by decide +kernel
+
+private def bit : Term 23 := indexKey.term (n := 0)
+private def bits : Term 23 := .pi .one bit (.pi .one bit.weaken bit.weaken.weaken)
+private def code : Term 23 :=
+  let motive : Term 23 := .lam .zero bit bit.weaken
+  .lam .one bit (.lam .one bit.weaken (Dispatch.applyArgs ((key 3).term (n := 2))
+    [(.zero,motive.weaken.weaken),(.one,.var 0),(.one,.var 0),(.one,.var 1)]))
+
+#guard Id.run do
+  let .isTrue ok := Checker.check table .empty code bits Budget.empty | return false
+  let s : Build.Selection 23 := ⟨{library := table},
+    .bits (Slot.decl (d := 23) (n := 0) 1) (Slot.decl (d := 23) (n := 0) 2), ⟨code,bits,ok,[]⟩⟩
+  let v := s.image
+  let bad := { v with table := declarations successor (.var 1) }
+  return Build.matchesImage s v && !Build.matchesImage s bad &&
+    Emit.image v != Emit.image bad && (execute v ["Off","On"] 20).toOption == some "On"
 
 end Tests.Deploy

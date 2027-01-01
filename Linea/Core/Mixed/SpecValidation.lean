@@ -12,7 +12,7 @@ namespace Linea.Core.Mixed.Spec
 open Scheme (Labels Val assign Apart Equalities Valid)
 variable {d p : Nat}
 
-def validate (L : Labels p) (xs : Apart p) (es : Equalities p) (ds : Table d) : Bool :=
+def validate (L : Labels p) (xs : Apart p) (es : Equalities p) (ds : Library d) : Bool :=
   (L 0).equal .zero && allocated ds && distinct L xs ds &&
   ((catalog ds).map Instance.family).all (Scheme.modes L xs) &&
   ds.all (fun b => match b with
@@ -21,7 +21,7 @@ def validate (L : Labels p) (xs : Apart p) (es : Equalities p) (ds : Table d) : 
   sortedSmall L es ds && (compile (catalog ds) ds).isSome
 
 theorem validate_sound {L : Labels p} {xs : Apart p} {es : Equalities p}
-    {ρ : Val p} {ds : Table d} (facts : es.Hold ρ) (apartOK : Valid xs ρ)
+    {ρ : Val p} {ds : Library d} (facts : es.Hold ρ) (apartOK : Valid xs ρ)
     (ok : validate L xs es ds = true) :
     admit (table (assign L ρ) ds) = true ∧ Stable (assign L ρ) (catalog ds) ∧
     types (table (assign L ρ) ds) = (fun i => (types ds i).levels (assign L ρ)) ∧

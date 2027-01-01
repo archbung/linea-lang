@@ -12,7 +12,7 @@ def nat : Family 9 :=
 def eqn : Family 9 :=
   ⟨key 5,2,.snoc (.snoc .nil (.univ 0)) (.var 0),some (.var 1),0,
     [⟨key 6,.result (.atTerm (.var 0))⟩],key 7,.one,[(key 8,.zero)]⟩
-def ds : Library 9 := [nat,eqn]
+def ds : Library 9 := Library.ofFamilies [nat,eqn]
 abbrev T (n : Nat) := Term (9+n)
 def g (i : Fin 9) : T n := (key i).term
 local infixl:70 " •₀ " => Term.app Grade.zero
@@ -44,7 +44,7 @@ theorem checkedCases : checked neutral ∧ checked concrete ∧ checked answer :
 private def unchanged (t : T 0) : Bool :=
   (search ds (n := 0) t 1).any fun r => r.val == t
 
-private theorem blocked : Normal ds (n := 0) neutral := by
+private theorem blocked : Mixed.Marked.Normal ds.program (n := 0) neutral := by
   have h : unchanged neutral = true := by decide +kernel
   unfold unchanged at h
   cases e : search ds (n := 0) neutral 1 with
@@ -55,16 +55,16 @@ private theorem blocked : Normal ds (n := 0) neutral := by
 
 theorem contrast :
     erase neutral = erase concrete ∧
-    Step ds (n := 0) concrete answer ∧
+    Mixed.Step ds.program (n := 0) concrete answer ∧
     Move ds (n := 0) (erase neutral) (erase answer) ∧
-    ¬ Steps ds (n := 0) neutral answer := by
+    ¬ Mixed.Steps ds.program (n := 0) neutral answer := by
   refine ⟨rfl,.lamR (.root (by decide +kernel)),.body (.rule (by decide +kernel)),?_⟩
   exact fun p => (by decide +kernel : neutral ≠ answer) (blocked.stop p)
 
 theorem impossible :
     ¬∃ R : T 0 → T 0 → Prop, ∀ x y, checked x → checked y →
       (R (erase x) (erase y) ↔
-        ∃ z, Steps ds (n := 0) x z ∧ erase z = erase y) := by
+        ∃ z, Mixed.Steps ds.program (n := 0) x z ∧ erase z = erase y) := by
   rintro ⟨R,h⟩
   obtain ⟨a,b,c⟩ := checkedCases
   obtain ⟨e,p,_,_⟩ := contrast
@@ -76,7 +76,7 @@ theorem impossible :
 
 def applied := neutral •₀ reflTerm
 #guard verdict (tryCheck ds 64 .empty applied (g 0) Budget.empty) == .accepted
-#guard [Strategy.strict,.name].all fun s =>
+#guard [Mixed.Runtime.Strategy.strict,.name].all fun s =>
   observe ds s (n := 0) Fin.elim0 applied 64 == some (g 1,[])
 
 -- Returning the original predecessor requires the unrestricted direct child.
@@ -86,7 +86,7 @@ def predCall : T 0 :=
     (.lam .many (g 0) (.lam .many (g (n := 1) 0) (.var 1)))) two
 
 #guard verdict (tryCheck ds 64 .empty predCall (g 0) Budget.empty) == .accepted
-#guard [Strategy.strict,.name].all fun s =>
+#guard [Mixed.Runtime.Strategy.strict,.name].all fun s =>
   observe ds s (n := 0) Fin.elim0 predCall 64 == some (.app .one (g 2) (g 1),[])
 
 end Tests.Transport

@@ -15,7 +15,7 @@ def receiverInterp (cat : Catalog d) (B : Receiver d) (g : Val d) :=
   GraphBuild.bind B.params (fun v =>
     carrier B.index.isSome (Cuts.carrier (offers cat B v))) g
 
-theorem receiverInterp_eq {ds : Table d} (ok : admit ds = true) (hb : Block.codata B ∈ ds)
+theorem receiverInterp_eq {ds : Library d} (ok : admit ds = true) (hb : Block.codata B ∈ ds)
     {u : Val d} (h : GraphStable.Agree (allowed (n := 0) (fun j => j.val < B.key.level.val)) g u) :
     receiverInterp (catalog ds) B g = receiverInterp (catalog ds) B u := by
   apply GraphStable.bindEq _ _ h

@@ -13,7 +13,7 @@ variable {p : Nat}
 
 structure Emission where
   size : Nat
-  ds : Table size
+  ds : Library size
   defs : List (Definition size)
 
 def Emission.valid (x : Emission) :=
@@ -22,7 +22,7 @@ def Emission.valid (x : Emission) :=
 structure Layout (p : Nat) where
   size : Nat
   labels : Labels p
-  ds : Table size
+  ds : Library size
   defs : List (Definition size)
   bindings : List (Binding p size) := []
 

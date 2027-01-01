@@ -10,7 +10,7 @@ open Linea.Core.Runtime (dummy erase scanErase Funded funded split instantiate)
 
 variable {d : Nat}
 
-inductive Move (ds : Table d) : {n : Nat} → Term (d+n) → Term (d+n) → Prop where
+inductive Move (ds : Library d) : {n : Nat} → Term (d+n) → Term (d+n) → Prop where
   | rule : root ds x = some y → Move ds x y
   | beta : Move ds (.app q (.lam q dummy body) x) (body.instantiate x)
   | body {n : Nat} {b e : Term (d+(n+1))} {q : Grade} :
@@ -18,11 +18,11 @@ inductive Move (ds : Table d) : {n : Nat} → Term (d+n) → Term (d+n) → Prop
   | left : Move ds x y → Move ds (.app q x b) (.app q y b)
   | right : q ≠ .zero → Move ds x y → Move ds (.app q a x) (.app q a y)
 
-abbrev Moves (ds : Table d) {n} := Path (@Move d ds n)
+abbrev Moves (ds : Library d) {n} := Path (@Move d ds n)
 
-variable {n : Nat} {ds : Table d} {x y : Term (d+n)} {u : Budget n}
+variable {n : Nat} {ds : Library d} {x y : Term (d+n)} {u : Budget n}
 
-private theorem scanPatch (ds : Table d) (x : Term (d+n)) :
+private theorem scanPatch (ds : Library d) (x : Term (d+n)) :
     scan (signature ds) (patch ds x) = scan (signature ds) x := by
   rw [← scanErase, patch_same, scanErase]
 

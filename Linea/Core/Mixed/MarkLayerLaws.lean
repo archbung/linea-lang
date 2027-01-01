@@ -5,7 +5,7 @@ import Linea.Core.Mixed.MarkFields
 and after changing the predicate. Only the row interpretation varies. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch (Args parameters arg)
-variable {d n m k : Nat} {ds : Table d} {M : Ordinary (program ds)} {I : Indices d n}
+variable {d n m k : Nat} {ds : Library d} {M : Ordinary (program ds)} {I : Indices d n}
   {X : FamilyAt d n} {b : Bool} {D : Family d} {L : Layer d k}
   {s t : Subst (d+k) (d+n)} {R x : Term (d+n)} {r : Ren (d+n) (d+m)}
 

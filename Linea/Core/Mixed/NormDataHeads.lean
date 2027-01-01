@@ -6,7 +6,7 @@ import Linea.Core.Mixed.NormGraphBase
 type head. Data and receiver slots share the same allocation. -/
 namespace Linea.Core.Mixed.Marked
 open Dispatch Indexed
-variable {d n : Nat} {ds : Table d} {D E : Family d} {B C : Receiver d}
+variable {d n : Nat} {ds : Library d} {D E : Family d} {B C : Receiver d}
 
 private def levels (b : Block d) := b.roles.map (fun e => e.1.level.val)
 

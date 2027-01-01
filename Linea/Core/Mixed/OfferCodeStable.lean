@@ -5,7 +5,7 @@ The dependency for a layer family comes from a resolved demand,
 including when there are several intervening request binders. -/
 namespace Linea.Core.Mixed.Real
 open Semantics Domain Operations GraphStable
-variable {d k : Nat} {ds : Table d} {B : Receiver d} {cat : Catalog d}
+variable {d k : Nat} {ds : Library d} {B : Receiver d} {cat : Catalog d}
 
 def Needs (B : Receiver d) (r : Result d B.index.isSome k) : Prop :=
   ∀ i ∈ B.intros, ∀ a, r.demand i.level = some a → a ∈ demands B

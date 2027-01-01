@@ -6,7 +6,7 @@ The same action works with any producer level and any continuous
 target family small at the receiver level. -/
 namespace Linea.Core.Mixed.Real
 open Semantics Domain GraphBase
-variable {d : Nat} {ds : Table d} {B : Receiver d} {w : Val d} {v : Val (d+B.arity)}
+variable {d : Nat} {ds : Library d} {B : Receiver d} {w : Val d} {v : Val (d+B.arity)}
 
 theorem method_laws (ok : admit ds = true) (hb : Block.codata B ∈ ds)
     (codes : DataCodes ds w) (prior : Prior (types ds) w B.key.level) (fit : Fits w B.params v)

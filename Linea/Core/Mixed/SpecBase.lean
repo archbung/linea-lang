@@ -35,7 +35,7 @@ def block : Block d → Block d
   | .data a => .data (inst f a)
   | .codata B => .codata (receiver f B)
 
-def table (ds : Table d) : Table d := ds.map (block f)
+def table (ds : Library d) : Library d := ds.map (block f)
 
 def arm (a : Arm d) : Arm d := ⟨a.key,a.grades,a.arity,a.body.levels f⟩
 
@@ -68,7 +68,7 @@ theorem source (L : Layer d k) (v : Nat) :
     (layer f L).source (f v) = ident f (L.source v) := by
   simp only [Layer.source,layer,ident,List.map_set]
 
-theorem catalog_table (ds : Table d) :
+theorem catalog_table (ds : Library d) :
     catalog (table f ds) = (catalog ds).map (inst f) := by
   induction ds with
   | nil => rfl

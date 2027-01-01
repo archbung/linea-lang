@@ -2,7 +2,14 @@
 
 [All guides](README.md) · [Glossary of terms including family](glossary.md#family)
 
-A [family](../Linea/Core/Family.lean) specifies a [universe](glossary.md#universe), erased uniform
+A [Core library](../Linea/Core/Mixed/Declaration.lean) is an ordered
+list of blocks. A data block describes how to build a value. A codata
+block describes the observations a caller can make. The checker,
+verifier and evaluators use the same library. The proofs use the
+namespace `Linea.Core.Mixed`. The [public API](../Linea/Core/Public.lean)
+exports the library operations under `Linea.Core.Library`.
+
+A data [family](../Linea/Core/Family.lean) specifies a [universe](glossary.md#universe), erased uniform
 parameters, an optional erased [index](glossary.md#index) and constructors with graded fields.
 The generator supplies the family type, constructor types and a dependent
 [eliminator](glossary.md#eliminator) for each selected mode. Each [motive](glossary.md#motive)
@@ -17,12 +24,14 @@ def unitBlock : Family 3 :=
   { key := ⟨20, 0⟩, arity := 0, params := .nil, index := none,
     universeLevel := 0, ctors := [⟨⟨9, 1⟩, .result .none⟩], elim := ⟨33, 2⟩ }
 
-#guard Library.resolve [unitBlock] 9 == some 1
-#guard (Library.install [unitBlock]).isSome
+def units : Library 3 := Library.ofFamilies [unitBlock]
+
+#guard Library.resolveName units 9 == some 1
+#guard Library.admit units
 ```
 
 Each key pairs an external number with a level. Names may be sparse.
-Allocate one slot per entry, starting at level zero. Within each block
+Allocate one slot per entry, starting at level zero. Within each data block
 put the family first, its constructors next and its eliminator heads last.
 Annotations use [scoped terms](../Linea/Core/Scope.lean) with the whole
 table allocated and the indicated number of locals. Use `Key.term` to
@@ -39,23 +48,26 @@ Explicit single-mode inputs can go directly to admission.
 [Examples](../CoreTests/Generate.lean) include a renamed indexed singleton,
 an empty family and a constructor with one erased field.
 
-[Loading and admission](../Linea/Core/Admission.lean) have different jobs.
+[Loading and admission](../Linea/Core/Mixed/Validation.lean) have different jobs.
 
-- `Library.load_iff` checks distinct names, the level order and formation
+- `Library.load` checks distinct names, the level order and formation
   of every generated type using only earlier entries. [Literal inference](../Linea/Core/Literal.lean)
   requires syntactically equal argument types and matching grades.
   It can reject a term that would type-check after β reduction.
-- `Library.admit_iff` also checks that annotations refer only to earlier
+  A library containing codata must also have distinct block identities
+  and pass the [receiver checks](#how-are-mixed-declaration-slots-checked).
+- `Library.admit` also checks that data annotations refer only to earlier
   blocks and local binders. The constructor body after opening parameters
   must inhabit the family universe. Even an erased field of type U₀
   rules out a family in U₀. Erased scrutiny requires one nullary constructor.
 - Use `.child` for direct recursion. It preserves parameters and supplies
   the new index when required. An ordinary field cannot mention its own
   family, even through a positive callback. Mutual and nested recursion
-  are outside this format. [Library.positive](../Linea/Core/Positivity.lean)
-  proves syntactic strict positivity of each admitted constructor type.
+  are outside this format. The [positivity proof](../Linea/Core/Positivity.lean)
+  uses `Fields.positive` for the constructor body and `Parameters.positive`
+  for the uniform parameter telescope.
 
-For admitted constructors, [`Library.independent`](../Linea/Core/LiteralStrengthening.lean)
+For admitted constructors, [`Mixed.Real.independent`](../Linea/Core/Mixed/RealData.lean)
 shows that ordinary field types, child indices and the result index omit
 all earlier recursive children. The scope check alone permits those
 variables. Literal typing rules them out because the type of a child
@@ -67,18 +79,23 @@ binds `x : A`, a child at `x`, a function `f : A → A` and another child at
 `f x`. Its result index can use `f x` even after both children. Using the
 second child itself as that index passes the scope check and fails admission.
 
-`Library.install` returns a `Program` only after admission. Its signature
-and [root ι operation](../Linea/Core/Dispatch.lean) use the same
-[rule lookup](../Linea/Core/Admission.lean). `Dispatch.find` selects by
-allocated level. A `Rule` exposes the owning family, the selected key
-and the [scrutinee](glossary.md#scrutinee) grade. Each family supplies one
+Use `Library.admit` to check the declarations. Given a library `ds`,
+`ds.signature` supplies types and choice groups, and `ds.program`
+[compiles](../Linea/Core/Mixed/Compile.lean) the root rules. Obtaining
+that list of rules alone gives no evidence of admission. The
+[checker](checking.md) checks admission as part of its judgment.
+
+For data, a `Rule` records the family, selected key and
+[scrutinee](glossary.md#scrutinee) grade. Each family supplies one
 `primary` mode and any `additional` keyed modes. Each pair of grade and
 resolved answer level must occur at most once for that family. A fieldless
 singleton can therefore have a linear and an erased eliminator with a
 shared constructor. Even a partial application selects a single type. On raw input
 the first matching head wins, even if its constructor lookup fails.
-Loading excludes duplicate levels. `Library.selected_type` recovers
-the selected type in a loaded signature.
+Loading excludes duplicate levels. [`Mixed.entry`](../Linea/Core/Mixed/Allocation.lean)
+recovers a generated type at its allocated slot. The
+[data comparison](../Linea/Core/Mixed/Integration.lean) includes raw
+step results on malformed data tables.
 
 In the Lean API, [ElimMode](../Linea/Core/Family.lean) pairs the grade
 with an optional result level. Omitting the level uses the family's
@@ -119,11 +136,12 @@ appear once in the source, then twice in its reduct when the recursive
 call passes the method along. The usage proof charges the method separately
 from the scrutinee and uses reusability precisely at a direct child.
 
-`Program.step` requires a saturated eliminator and a matching saturated
-constructor with the generated grades. It returns `none` on a neutral
+For data, [`Mixed.step ds.program`](../Linea/Core/Mixed/Code.lean)
+requires a saturated eliminator and a matching saturated constructor
+with the generated grades. It returns `none` on a neutral
 scrutinee, wrong head, wrong grade or wrong arity. It does no type checking.
 The recursive call retains the eliminator parameters and computes its
-index from the constructor arguments. `Program.step_subst` proves successful
+index from the constructor arguments. [`Mixed.step_subst`](../Linea/Core/Mixed/Reduction.lean) proves successful
 steps survive substitution fixing the declarations. Substitution may expose
 a new step where none was possible before.
 
@@ -144,13 +162,16 @@ exercise both meanings with an open substitution.
 
 The [correspondence proofs](results.md#what-does-the-direct-row-preserve)
 compare the data path with the original grammar, including failed
-checks. The response view is used by the candidate table below.
+checks. Codata uses the response view for its successor positions.
 
 ### How are mixed declaration slots checked?
 
-The [candidate table](../Linea/Core/Mixed/Declaration.lean) interleaves
-data and receiver blocks. A receiver allocates its type, observers, roll
-and one intro for each requested seed level. Fixed annotations see only
+The [allocation order](../Linea/Core/Mixed/Allocation.lean) for a
+receiver is its type, observers, roll and one intro for each requested
+seed level. There must be at least one method and one introduction.
+Seed levels must be distinct within a receiver. An introduction can use
+a seed in a larger universe while the [observation result](../Linea/Core/Mixed/Signatures.lean)
+must fit at the receiver level. Fixed annotations see only
 earlier declarations. A direct successor has no field for changing its
 owner. Each observer takes the receiver once or allows reuse. Roll takes
 one linear argument per method and groups alternatives after the erased
@@ -178,9 +199,9 @@ inspect a marked field. The source and destination must agree on the
 ordinary domains, constructor order, grades and indices. A field taking
 a successor as input is legal in ordinary data but rules out this use.
 
-The [candidate checks](results.md#what-does-a-mixed-table-check)
-are available to Lean clients. The installed language still accepts
-data declarations only.
+See [what the table checks](results.md#what-does-a-mixed-table-check)
+and [explicit Core](explicit-core.md) for the declaration interface.
+The ordinary surface parser still accepts data declarations only.
 
 ### What does an observation map do?
 
@@ -200,7 +221,7 @@ and the [generation results](results.md#does-every-loaded-table-generate-actions
 
 ### When does an observation compute?
 
-In the [candidate dispatcher](../Linea/Core/Mixed/Code.lean), the last
+In the [dispatcher](../Linea/Core/Mixed/Code.lean), the last
 argument of an observer is its receiver. The observer and producer
 must belong together and both spines must have exactly the expected
 grades. A request after the receiver is a separate application.

@@ -8,7 +8,7 @@ data elimination and both kinds of observation uniformly. -/
 namespace Linea.Core.Mixed.Runtime
 open Linea.Core.Runtime (dummy erase again subst)
 open Dispatch (Args applyArgs head no_lam head_inj arg parameters)
-variable {d n m : Nat} {ds : Table d} {a c f g x y : Term (d+n)}
+variable {d n m : Nat} {ds : Library d} {a c f g x y : Term (d+n)}
   {b e : Term (d+(n+1))} {q : Grade}
 
 /-- A zero-grade argument is always represented by a dummy slot. -/
@@ -16,7 +16,7 @@ def Masked (q : Grade) (x : Term n) := q = .zero → x = dummy
 
 /-- Parallel runtime reduction on erased terms. A dispatch step
 records both matches, before and after reducing its operands. -/
-inductive Together (ds : Table d) : {n : Nat} → Term (d+n) → Term (d+n) → Prop where
+inductive Together (ds : Library d) : {n : Nat} → Term (d+n) → Term (d+n) → Prop where
   | var : Together ds (.var i) (.var i)
   | hole : Together ds dummy dummy
   | lam {n : Nat} {b e : Term (d+(n+1))} {q} :
@@ -205,7 +205,7 @@ private theorem Together.spine_inv (H : ∀ (zs : Args (d+n)), zs.length ≤ xs.
       rw [Dispatch.append]
       exact r
 
-private abbrev Related (ds : Table d) (x y : Term (d+n)) := Together ds (erase x) (erase y)
+private abbrev Related (ds : Library d) (x y : Term (d+n)) := Together ds (erase x) (erase y)
 
 private theorem weakenArgs (h : ArgsRel (Together ds) xs ys) :
     ArgsRel (Related ds) xs ys := by

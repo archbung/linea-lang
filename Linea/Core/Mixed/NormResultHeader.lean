@@ -6,7 +6,7 @@ import Linea.Core.Mixed.RowTypedBase
 checked headers recovers ordinary domains verbatim and the index domain
 of the carrier. Its universe is read from the selected specialization. -/
 namespace Linea.Core.Mixed.Marked
-variable {d n k : Nat} {ds : Table d} {M : Atoms ds} {D T : Family d}
+variable {d n k : Nat} {ds : Library d} {M : Atoms ds} {D T : Family d}
   {L : Layer d k} {e : Subst (d+k) (d+n)} {R S J : Term (d+n)} {b : Bool} {u v : Nat}
 
 -- Use the direct natural-number equality laws in the header tests.

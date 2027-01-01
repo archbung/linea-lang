@@ -44,6 +44,7 @@ repack A S T seal p = split {u} {v} {max u r} A S (Pair {u} {r} A T)
 
 namespace Paths
 open Core.Scheme
+open Core.Mixed.Spec (Plan)
 private def u : Core.Level 3 := .var 0
 private def v : Core.Level 3 := .var 1
 private def r : Core.Level 3 := .var 2
@@ -55,12 +56,12 @@ private def r : Core.Level 3 := .var 2
 #guard !Equalities.equal [(v,r)] (.succ v) r
 
 -- The bad leaf claims Type : Type. Only the first path to it is impossible.
-private def good : Plan 3 := .leaf ⟨0,fun _ => .zero,[],[]⟩
-private def bad : Plan 3 := .leaf ⟨0,fun _ => .zero,[],[⟨.univ 0,.univ 0⟩]⟩
+private def good : Plan 3 := .pure ⟨0,fun _ => .zero,[],[],[]⟩
+private def bad : Plan 3 := .pure ⟨0,fun _ => .zero,[],[⟨.univ 0,.univ 0⟩],[]⟩
 private def split : Plan 3 := .branch (u.max v) (u.max r) good bad
-#guard (Plan.branch v r split good).check 8 []
-#guard !(Plan.branch v r good split).check 8 []
-#guard !(Plan.branch v r bad good).check 8 []
+#guard (Plan.check 8 [] (.branch v r split good))
+#guard !(Plan.check 8 [] (.branch v r good split))
+#guard !(Plan.check 8 [] (.branch v r bad good))
 end Paths
 
 -- The two calls to identity in both share an entry exactly on the diagonal.
@@ -69,6 +70,23 @@ def count (x y : Nat) : Nat := Id.run do
   let some u := f.schemes.find? (fun s => s.name == "both") | return 0
   return (u.plan.emit (fun i => if i.val == 0 then x else y)).defs.length
 #guard count 11 11 == 3 && count 11 13 == 4
+
+-- The level occurs only in the request tuple. Read the emitted owner
+-- levels, all requested family and constructor levels, then the slots.
+-- The diagonal shares both slots without dropping either request.
+private def phantom (x y : Nat) : List (List Nat) := Id.run do
+  let .ok file := Universes.load "data Phantom {u : Level} : Type where
+  Mk : Phantom {u}
+both {u v : Level} : Phantom {u} -> Phantom {v} -> Phantom {v}
+both a b = b".toUTF8 | return []
+  let some u := file.schemes.find? (fun s => s.name == "both") | return []
+  let ρ := fun i : Fin u.arity => if i.val == 0 then x else y
+  let layout := u.plan.run ρ
+  let out := u.plan.emit ρ
+  return [((out.ds.map Core.Mixed.Block.id).map Core.Mixed.InstanceId.levels).flatten,
+    (layout.bindings.flatMap fun b => (b.key ρ).1.levels),layout.bindings.map fun x => x.slot.val]
+#guard phantom 5 6 == [[5,6],[5,5,6,6],[0,1,5,6]]
+#guard phantom 11 11 == [[11],[11,11,11,11],[0,1,0,1]]
 
 -- The same prelude with no budget for unknown equalities is inconclusive.
 #guard match Universes.load UniverseLibrary.source.toUTF8 (splitLimit := 0) with

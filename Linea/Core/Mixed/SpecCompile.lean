@@ -149,7 +149,7 @@ theorem compileReceiver_map {cat : Catalog d} (h : Stable f cat)
     rfl
 
 theorem compile_map {cat : Catalog d} (h : Stable f cat)
-    {ds : Table d} {p : Program d} (ok : compile cat ds = some p) :
+    {ds : Library d} {p : Program d} (ok : compile cat ds = some p) :
     compile (cat.map (inst f)) (table f ds) = some (p.map (code f)) := by
   induction ds generalizing p with
   | nil => rw [compile] at ok; cases ok; rfl

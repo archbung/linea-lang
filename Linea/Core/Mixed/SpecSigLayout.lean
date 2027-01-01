@@ -16,7 +16,7 @@ private theorem keys (cat cat' : Catalog d) (b : Block d) :
     cases ix <;> simp only [block, receiver, Block.entries, List.map_cons, List.map_append,
       List.map_map, Function.comp_def, method, introSlot] <;> rfl
 
-theorem allocated_map (ds : Table d) : allocated (table f ds) = allocated ds := by
+theorem allocated_map (ds : Library d) : allocated (table f ds) = allocated ds := by
   have eq : (entries (table f ds)).map Prod.fst = (entries ds).map Prod.fst := by
     simp only [entries, table, List.flatMap_map, List.map_flatMap,
       keys f (catalog ds)]
@@ -34,11 +34,11 @@ private theorem choices_map (b : Block d) : (block f b).choices = b.choices := b
     obtain ⟨_,_,_,_,ix,_,_,_,_⟩ := B
     cases ix <;> simp only [block, Block.choices, receiver, Receiver.group, List.length_map] <;> rfl
 
-theorem choice_map (ds : Table d) : choice (table f ds) = choice ds := by
+theorem choice_map (ds : Library d) : choice (table f ds) = choice ds := by
   funext j
   simp only [choice, table, List.flatMap_map, choices_map]
 
-theorem scan_map (ds : Table d) (t : Term (d+n)) :
+theorem scan_map (ds : Library d) (t : Term (d+n)) :
     Usage.scan (n := n) (signature (table f ds)) (t.levels f) =
       Usage.scan (n := n) (signature ds) t := by
   have start {n : Nat} : Usage.start (n := n) (signature (table f ds)) =

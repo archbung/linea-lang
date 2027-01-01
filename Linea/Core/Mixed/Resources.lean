@@ -4,10 +4,10 @@ import Linea.Core.Mixed.Charge
 /-! Static and quantitative transport use the same mixed signature.
 The matrix adds the costs of images that share a local. -/
 namespace Linea.Core.Mixed
-variable {d n m : Nat} {ds : Table d} {l : Locals d n} {r : Locals d m}
+variable {d n m : Nat} {ds : Library d} {l : Locals d n} {r : Locals d m}
   {x y A : Term (d+n)} {u : Budget n}
 
-abbrev Checked (ds : Table d) (l : Locals d n) (x A : Term (d+n)) (u : Budget n) :=
+abbrev Checked (ds : Library d) (l : Locals d n) (x A : Term (d+n)) (u : Budget n) :=
   Checks (signature ds) (Conv (program ds)) l x A u
 
 /-- Every image has its substituted type, including the images of

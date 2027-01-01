@@ -9,7 +9,7 @@ open Dispatch (Args applyArgs head view_args from_view elimGrades)
 open Linea.Core.Runtime (erase viewEraseInv)
 open Core.Canonical (Shape eliminator)
 
-variable {d : Nat} {ds : Table d} {f x y A : Term d}
+variable {d : Nat} {ds : Library d} {f x y A : Term d}
 
 /-- Follow the principal type through parameters, motive, methods and
 optional index. The next operand must belong to the declared family. -/

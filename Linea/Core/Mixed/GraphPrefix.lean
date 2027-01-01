@@ -17,7 +17,7 @@ def typeLevel : Block d → Fin d
   | .data a => a.family.key.level
   | .codata B => B.key.level
 
-def CodesAgree (ds : Table d) (A : Val d) (C : Val e) :=
+def CodesAgree (ds : Library d) (A : Val d) (C : Val e) :=
   ∀ b ∈ ds, C ((typeLevel b).castLE h) = A (typeLevel b)
 
 variable {p : Program d} {q : Program e} {w v : D} {A : Val d} {C : Val e}
@@ -95,7 +95,7 @@ private theorem block_grow (fresh : ∀ r ∈ q, d ≤ r.key.val) (hw : Agree h 
     cases idx <;> simp only [Receiver.grow,Key.grow,List.zipIdx_map,List.map_map,
       Function.comp_def,Prod.map,id_eq,typeLevel] at hc ⊢ <;> rw [hc] <;> rfl
 
-variable {ds : Table d} {es : Table e}
+variable {ds : Library d} {es : Library e}
 
 theorem update_agree (old : load ds = true) (full : load (relocate h ds ++ es) = true)
     (hc : CodesAgree h ds A C) (hw : Agree h w v) :

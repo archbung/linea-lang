@@ -14,7 +14,7 @@ def motive {m : Nat} (idx : Option (Term m)) (A B : Term m) : Term m :=
   | some a => .lam .zero a
       (.lam .zero (.app .zero A.weaken (.var 0)) (Term.app .zero B.weaken (.var 0)).weaken)
 
-variable {d n m k' u v : Nat} {ds : Table d} {Γ : Context (d+n)}
+variable {d n m k' u v : Nat} {ds : Library d} {Γ : Context (d+n)}
   {A B : Term (d+n)} {idx : Option (Term (d+n))}
 
 theorem motive_typed (w : Ready ds Γ) (hA : Typed ds Γ A (sortAt u idx))
