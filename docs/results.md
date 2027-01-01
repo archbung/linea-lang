@@ -174,6 +174,32 @@ the generated result from the introduction's incoming allowance.
 Transport from a surrounding observation and preservation of all
 checked paths remain separate obligations.
 
+### What do the mixed operations denote?
+
+[Graph.all_locals](../Linea/Core/Mixed/Graph.lean) proves equality of
+denotations for convertible terms over a loaded mixed table. The
+caller supplies graphs at family and receiver type slots. All local
+graphs are arbitrary, even empty or partial. The other global slots
+are [generated together](../Linea/Core/Mixed/GraphOperations.lean).
+Each finite approximation interprets introductions using the compiled
+arms and the previous approximation. Continuity gives the
+[fixed point equation](../Linea/Core/Mixed/GraphFix.lean).
+
+[observe_roll](../Linea/Core/Mixed/GraphObservation.lean) projects
+the selected graph unchanged. Rebuilding a stored function could
+lose a token even if all its applications agree.
+[observe_action](../Linea/Core/Mixed/GraphObservation.lean) gives
+the [generated map](../Linea/Core/Mixed/MapGraphAction.lean) on the
+producer's actual offer. [emitted_tag](../Linea/Core/Mixed/MapGraphRows.lean)
+recovers the target constructor and marked row at the source tag.
+[Examples](../CoreTests/Mixed/MapGraph.lean) distinguish empty, indexed
+and marked inputs.
+
+[Graph.open_term](../Linea/Core/Mixed/GraphPrefix.lean) preserves the
+denotation of an earlier term when both tables load, the supplied type
+codes agree on old type slots and the locals agree. These equations
+do not establish smallness of the codes or realization of typing.
+
 ### What does checking a universe scheme establish?
 
 [Scheme.Plan.instantiate](../Linea/Core/Instance.lean) takes a successful
