@@ -36,6 +36,7 @@ def checkFile (input : ByteArray) : Except Error Universes.CheckedFile := do
   let blocks ← (UniverseSyntax.blocks input).mapError Error.invalid
   let blocks ← match blocks with
     | [[⟨"using",_⟩,⟨"Effects",_⟩]] :: client => Effects.expand client
+    | [[⟨"using",_⟩,⟨"ScopedEffects",_⟩]] :: client => Effects.expand client true
     | _ => pure blocks
   prior.clientBlocks blocks
 
