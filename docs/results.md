@@ -104,7 +104,7 @@ specific signatures, index mismatches, missing modes and dependency
 violations. The [declaration guide](declarations.md#how-are-mixed-declaration-slots-checked)
 explains the boundary. Loading suffices for
 [finite type preservation](#does-a-mixed-reduction-preserve-its-type).
-Termination remains open.
+Admission supplies [strong normalization](#do-typed-mixed-terms-normalize).
 
 ### Does every loaded table generate actions?
 
@@ -238,7 +238,7 @@ uses the same mixed conversion.
 [Examples](../CoreTests/Mixed/Preservation.lean) include a mixed-level
 reduct that literal inference cannot type, a free indexed request,
 a visible step with coincident carriers and a typed observation that
-fails a linear budget. Mixed typing decisions and termination remain open.
+fails a linear budget. Mixed typing decisions remain open.
 
 ### Do admitted mixed tables have a model?
 
@@ -288,8 +288,8 @@ applies the emitted layer action to both inputs under a
 [The result laws](../Linea/Core/Mixed/MarkedLaws.lean) give candidate
 closure, recovery in both directions at full membership and
 commutation with countable nonempty intersections at fixed syntax.
-Constructing the receiver interpretation and deriving these ordinary
-laws for all admitted terms remain part of the normalization proof.
+The [normalization proof](#do-typed-mixed-terms-normalize) supplies the
+receiver interpretation and the ordinary laws for admitted tables.
 
 ### Which observations survive erasure?
 
@@ -312,6 +312,37 @@ table without requiring payment.
 [Controls](../CoreTests/Mixed/Erased.lean) distinguish two seed levels
 even at identical raw inputs, follow a live reply and reject cross-owner
 matches. Execution strategies and read bounds remain separate.
+
+### Do typed mixed terms normalize?
+
+[Mixed.normalizeBoth](../Linea/Core/Mixed/Normalization.lean) proves
+strong normalization of **both the term and its given type** in an
+admitted mixed table, for any valid local telescope and static typing
+derivation. It covers every compatible reduction, including under
+binders and inside erased arguments. No payment, closedness or supplied
+interpretation is required.
+
+[The receiver predicate](../Linea/Core/Mixed/NormCut.lean) tests the
+term at every finite observation depth. Depth zero already requires
+strong normalization. The next depth checks every observation that
+can fire after local renaming and reduction. Intersecting the tests
+gives the fixed point. [Uniqueness](../Linea/Core/Mixed/NormCoverCuts.lean)
+compares the tests at the same arguments using agreement on the
+ordinary domains. Recursive positions need only the preceding depth.
+
+For [intro](../Linea/Core/Mixed/NormOpsDepth.lean), the state must be
+fully computable. The callback only has to pass the preceding depth
+at the successor index. The [generated map](../Linea/Core/Mixed/NormOpsAction.lean)
+then gives the next test. Roll returns the selected answer directly.
+[Declaration order](../Linea/Core/Mixed/NormDeclarations.lean) supplies
+the ordinary interpretations and the computability of each generated
+slot. The [fundamental theorem](../Linea/Core/Mixed/NormGraph.lean)
+applies these results to open terms.
+
+[Examples](../CoreTests/Mixed/Normalization.lean) exercise an
+observation that fails its live budget, a reduction in its given
+type, an indexed request and a state above the receiver universe.
+Decision procedures and installed evaluation remain separate.
 
 ### What does checking a universe scheme establish?
 

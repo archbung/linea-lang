@@ -9,6 +9,7 @@ import Linea.Core.Mixed.Reach
 import CoreTests.Mixed.PairSteps
 import CoreTests.Mixed.LayerSteps
 import CoreTests.Mixed.IndexedSteps
+import CoreTests.Mixed.Normalization
 import Linea.Core.Mixed.ErasedJoin
 import CoreTests.Mixed.Erased
 import CoreTests.Mixed.MarkedDirect
