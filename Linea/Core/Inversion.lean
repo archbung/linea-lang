@@ -5,12 +5,12 @@ import Linea.Core.Transport
 Regularity supplies the universe premise of each cast. -/
 namespace Linea.Core
 open Dispatch
-variable {d n : Nat} {ds : Library d} {Γ : Context (d+n)}
+variable {d n : Nat} {ds : Families d} {Γ : Context (d+n)}
   {a c x f t A : Term (d+n)} {b : Term (d+(n+1))} {q : Grade}
 
 /-- Lookups in an extended telescope are the original entries weakened
 past the locals. State this for any map fixing every declaration. -/
-structure Ready (ds : Library d) (Γ : Context (d+n)) : Prop where
+structure Ready (ds : Families d) (Γ : Context (d+n)) : Prop where
   load : ds.load = true
   valid : Formed ds Γ
   lookup : ∀ {key U}, (key,U) ∈ ds.entries → ∀ {s : Subst (d+0) (d+n)}, Fixed s →
@@ -33,7 +33,7 @@ theorem Locals.Valid.ready {l : Locals d n} (v : l.Valid ds.signature (Conv ds))
     (ok : ds.load = true) : Ready ds (l.context ds.signature) := by
   induction l with
   | empty =>
-    refine ⟨ok,Library.formed ok _,?_⟩
+    refine ⟨ok,Families.formed ok _,?_⟩
     intro key U mem s p
     have e : s = Term.var := by
       funext i
@@ -41,7 +41,7 @@ theorem Locals.Valid.ready {l : Locals d n} (v : l.Valid ds.signature (Conv ds))
       | l i => exact Fin.elim0 i
       | g i => exact p i
     rw [e,Term.subst_var]
-    exact Library.entry ok mem
+    exact Families.entry ok mem
   | push _ _ ih =>
     obtain ⟨v,_,h⟩ := v
     exact (ih v).push h
@@ -88,11 +88,11 @@ theorem Ready.apply (w : Ready ds Γ) (hf : Typed ds Γ f (.pi q a b))
   obtain ⟨_,_,ha,hb⟩ := p.pi_inv
   exact .app ha hb hf (.conv hx ha r)
 
-structure Principal (ds : Library d) (Γ : Context (d+n)) (f A : Term (d+n)) : Prop where
+structure Principal (ds : Families d) (Γ : Context (d+n)) (f A : Term (d+n)) : Prop where
   ty : Typed ds Γ f A
   unique : ∀ {B}, Typed ds Γ f B → Conv ds A B
 
-def Has (ds : Library d) (Γ : Context (d+n)) (f : Term (d+n)) := ∃ A, Typed ds Γ f A
+def Has (ds : Families d) (Γ : Context (d+n)) (f : Term (d+n)) := ∃ A, Typed ds Γ f A
 
 theorem Has.fn (h : Has ds Γ (.app q f x)) : Has ds Γ f := by
   obtain ⟨_,h⟩ := h

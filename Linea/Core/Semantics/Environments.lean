@@ -1,55 +1,9 @@
 import Linea.Core.Semantics.Operations
-import Linea.Core.Checker
-import Linea.Core.Canonical
-import Linea.Core.ExtendTyping
-import Linea.Core.Preservation
+import Linea.Core.Shape
+import Linea.Core.GrowTypes
 
-/-! What must a valuation satisfy? Follow the use of Real in
-Meaning.noBottom and the rules for dependent functions in piIntro. -/
+/-! Realizing parameter telescopes and dependent functions in the graph model. -/
 namespace Linea.Core.Semantics
-
-namespace Meaning
-open Operations
-open Domain (H D Val atom node push enter)
-variable {d n m : Nat} {ds : Library d} {codes : Family d → D}
-
-def world (ds : Library d) (codes : Family d → D) (i : Fin d) :=
-  globals ds codes i.rev
-
-theorem pin : Pinned ds (n := 0) codes (world ds codes) := by
-  intro j
-  change globals ds codes (Slot.decl (n := 0) j).rev = globals ds codes j
-  rw [Slot.decl_rev]
-
-theorem realImages (ok : ds.load = true) {Γ : Context (d+n)} {Δ : Context (d+m)}
-    {s : Subst (d+n) (d+m)} {e : Val (d+m)}
-    (p : Pinned ds codes e) (r : Real Δ e) (fix : Fixed s) (im : Images ds Γ Δ s) :
-    Pinned ds codes (fun j => den (s j) e) ∧ Real Γ (fun j => den (s j) e) := by
-  constructor
-  · intro j
-    change den (s (Slot.decl j)) e = _
-    rw [fix j]
-    exact p j
-  · intro j
-    rw [← Operations.subst]
-    exact fundamental ok (im j) p r
-
-theorem noBottom (ok : ds.load = true) (real : Real ds.types (world ds codes))
-    (i : Nat) (q : Grade) (t : Term d) :
-    ¬ Typed ds (n := 0) ds.types t (.pi q (.univ i) (.var 0)) := by
-  intro polymorphic
-  let emptyEquality := node .eq (atom (.lit false)) (atom (.lit true))
-  have inUniverse : H emptyEquality (atom (.u i)) := enter (.eqty rfl)
-  have atVariable : Typed ds (n := 1) (Context.push ds.types (.univ i))
-      (.app q t.weaken (.var 0)) (.var 0) :=
-    HasType.app (b := .var 0) .univ (.var (i := 0)) (polymorphic.weaken (.univ i)) (.var (i := 0))
-  -- Interpret the fresh type variable by equality of two distinct literals.
-  have inhabitant := fundamental ok atVariable ((pin (ds := ds) (codes := codes)).push emptyEquality)
-    (real.push (a := .univ i) inUniverse)
-  have endpointsEqual := (Domain.pathH.mp (show H _ emptyEquality from inhabitant)).1
-  simp [atom, Domain.node_eq] at endpointsEqual
-
-end Meaning
 
 namespace GraphBase
 open Operations

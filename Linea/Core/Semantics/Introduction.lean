@@ -76,7 +76,7 @@ theorem fieldsIntro (laws : Laws) {v : Val (d+k)} {t : Term (d+k)}
     · rw [Term.weaken, Operations.rename]
       exact h
 
-variable {ds : Library d} {F : Family d}
+variable {ds : Families d} {F : Family d}
 
 theorem familyIntro (laws : Laws) (ok : ds.admit = true) (m : F ∈ ds)
     (p : Prior ds.types g F.key.level) (s : Sorted (den F.familyType g)) :

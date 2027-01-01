@@ -1,10 +1,14 @@
 module Prelude.Pair where
+  import Prelude.Reusable as R
 
-  data Sigma (%0 A : Type) (%0 B : %0 A -> Type) : Type where
-    Pack : (%1 x : A) -> %1 B x -> Sigma A B
+  data Pair {u v : Level} (%0 A : Type u) (%0 B : Type v) : Type (max u v) where
+    Mk : %1 A -> %1 B -> Pair {u} {v} A B
 
-  Pair : (%0 A : Type) -> (%0 B : Type) -> Type
-  Pair A B = Sigma A (\x -> B)
+  pair {u v : Level} : (%0 A : Type u) -> (%0 B : Type v) -> %1 A -> %1 B -> Pair {u} {v} A B
+  pair A B x y = Pair.Mk {u} {v} x y
 
-  mkPair : (%0 A : Type) -> (%0 B : Type) -> %1 A -> %1 B -> Pair A B
-  mkPair A B x y = Pack x y
+  mkPair {u v : Level} : (%0 A : Type u) -> (%0 B : Type v) -> %1 A -> %1 B -> Pair {u} {v} A B
+  mkPair = pair {u} {v}
+
+  dup {u : Level} : (%0 A : Type u) -> %1 R.Ur {u} A -> Pair {u} {u} A A
+  dup A w = R.Ur.elim {u} A (\_ -> Pair {u} {u} A A) (\x -> Pair.Mk {u} {u} x x) w

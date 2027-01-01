@@ -10,7 +10,7 @@ open DeclarationTests (choice tag select)
 #guard verdict (tryCheck ds 2 locals x (.univ 1) linear) == .rejected
 #guard verdict (tryCheck ds 2 invalid x bad.weaken linear) == .rejected
 #guard verdict (tryCheck ds 2 locals x bad.weaken linear) == .rejected
-#guard verdict (tryCheck [DeclarationTests.box 0] 0 .empty (.univ 0) (.univ 1) Budget.empty)
+#guard verdict (tryCheck (Library.ofFamilies [DeclarationTests.box 0]) 0 .empty (.univ 0) (.univ 1) Budget.empty)
   == .rejected
 
 -- Even though the body ignores it, an erased argument needs a typing derivation.
@@ -27,15 +27,15 @@ def arrow : Term (0+0) := .pi .zero (.univ 0) (.univ 1)
 #guard verdict (tryEqual ds 4 .empty (under redex) (under redex) (.univ 1)) == .rejected
 
 def bit : Term (4+1) := DeclarationTests.bit.key.term
-def test (v : Term (4+1)) := tryCheck choice.families 12 bits (select v) bit linear
+def test (v : Term (4+1)) := tryCheck choice 12 bits (select v) bit linear
 #guard verdict (test (.var 0)) == .accepted
 #guard verdict (test tag) == .rejected
-#guard verdict (tryEqual choice.families 12 bits (select tag) tag bit) == .accepted
-#guard verdict (tryEqual choice.families 12 bits (select (.var 0)) tag bit) == .rejected
+#guard verdict (tryEqual choice 12 bits (select tag) tag bit) == .accepted
+#guard verdict (tryEqual choice 12 bits (select (.var 0)) tag bit) == .rejected
 
 -- Agreement on erased computation cannot repair an ill-formed cast target.
 def unsorted : Term (0+1) := .app .zero (.lam .zero (.univ 1) (.univ 0)) (.univ 1)
-#guard Replay.compare ds (.univ 0) unsorted ⟨[],[.beta]⟩
+#guard Replay.compare ds.program (.univ 0) unsorted ⟨[],[.beta]⟩
 #guard !Certificate.verify ds locals x unsorted linear outline
   (.cast unsorted ⟨[],[.beta]⟩ .atom (.app (.lam .atom .atom) .atom))
 #guard verdict (tryCheck ds 8 locals x unsorted linear) == .rejected
@@ -44,7 +44,7 @@ def unsorted : Term (0+1) := .app .zero (.lam .zero (.univ 1) (.univ 0)) (.univ 
 
 -- Rejection excludes every certificate for this judgment.
 theorem noPlan (r p) :
-    Certificate.verify choice.families bits (select tag) bit linear r p ≠ true := by
+    Certificate.verify choice bits (select tag) bit linear r p ≠ true := by
   intro h
   exact rejected (r := test tag) (by decide +kernel) ((certificate_iff ..).mp ⟨r,p,h⟩)
 

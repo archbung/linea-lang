@@ -139,6 +139,43 @@ can satisfy a `Key : Type` field. This exports neither its constructors
 nor its generated eliminators. A client can use only the operations
 declared in the signature.
 
+## Pass levels through an import
+
+A transparent module can export [polymorphic](universes.md) data and definitions.
+Save these two complete files as `Lib.linea` and `Main.linea`.
+
+```linea
+module Lib where
+  keep {u : Level} : (%0 A : Type u) -> %1 A -> A
+  keep A x = x
+```
+
+```linea
+module Main where
+  import Lib as L
+  Ty : Type
+  Ty = L.keep {1} Type Bit
+  use : Ty
+  use = Off
+  #run L.keep Bit On
+  #run use
+```
+
+Run `lake exe surface --modules Lib.linea Main.linea`. Expect `On`
+and `Off`. The first request uses the level-zero instance of `keep`.
+The definition of `Ty` needs the same function one level higher to
+return a type. Try omitting `{1}` there. The resulting level-zero
+instance expects an element type in `Type`, but `Type` lives in `Type 1`.
+
+For an imported family `B.Box` with constructor `Wrap`, the same
+qualification rules apply at higher levels. `B.Wrap {1} Bit` and
+`B.Box.Wrap {1} Bit` select the same constructor.
+
+Use concrete levels in signature fields. For example, a field can
+require a `List {1} Type`. A signature cannot demand that an abstract
+field work at every level. [Module tests](../CoreTests/ModuleLevels.lean)
+exercise this boundary.
+
 ## How names and applications work
 
 - Supply all files explicitly, in any order. Names come from headers.
@@ -174,9 +211,10 @@ witnesses before evaluation. The generated names start with `@`, which
 source identifiers cannot contain.
 
 The linker orders modules by dependency, breaking ties by unit name.
-It qualifies family and constructor names internally and admits the
-combined declaration table once before checking definitions. This
-rebuilds the table from source. Persistent compiled interfaces,
+It qualifies family and constructor names internally. It resolves
+imports and seals before [specializing level arguments](../Linea/Modules/Levels.lean).
+The abstract and concrete requests share one admitted table rebuilt
+from source. Persistent compiled interfaces,
 automatic dependency selection and effectful initializers remain open.
 The checker may exhaust its normalization budget. As elsewhere, Core
 checks the resulting terms. See [the resolver proofs](#what-the-resolver-proves)

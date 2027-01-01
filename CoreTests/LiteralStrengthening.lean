@@ -1,4 +1,4 @@
-import Linea.Core.LiteralStrengthening
+import Linea.Core.Mixed.RealData
 
 /-! A constructor with two recursive children, a function field between
 them, and an index that uses the function and an earlier ordinary field. -/
@@ -23,16 +23,18 @@ private def second : Term 8 := .app .one (.var 0) (.var 2)
 private def result : Term 9 := .app .one (.var 1) (.var 3)
 private def branch := node domain second result
 
-private theorem accepted : Library.admit [tree branch] = true := by decide +kernel
+private def block (c : Constructor 4 true 1) : Mixed.Instance 4 := ⟨⟨0,[]⟩,tree c⟩
+
+private theorem accepted : Mixed.admit [.data (block branch)] = true := by decide +kernel
 
 private theorem branchIndependent :
     branch.fields.independent (allowed (fun j => j.val < (key 0).level.val)) :=
-  Library.independent accepted (D := tree branch) (c := branch) (by simp) (.tail _ (.head _))
+  Mixed.Real.independent accepted (a := block branch) (c := branch) (.head _) (.tail _ (.head _))
 
 -- The original scope check allows every earlier local. Attempt to use
 -- left in the domain or second index, and right in the result index.
 private def blocked (c : Constructor 4 true 1) : Bool :=
-  (tree c).annotations && !(Library.admit [tree c])
+  (tree c).annotations && !(Mixed.admit [.data (block c)])
 
 #guard blocked (node (.var 0) second result)
 #guard blocked (node domain (.app .one (.var 0) (.var 1)) result)

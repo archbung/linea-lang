@@ -4,10 +4,10 @@ import Linea.Core.Telescope
 applications of a rigid family. Lookup always uses the allocated level. -/
 namespace Linea.Core
 open Dispatch
-variable {d n k : Nat} {ds : Library d} {Γ : Context (d+n)}
+variable {d n k : Nat} {ds : Families d} {Γ : Context (d+n)}
   {s t : Subst (d+k) (d+n)} {x y : Term (d+n)}
 
-def Related (ds : Library d) (s t : Subst (d+k) (d+n)) := ∀ i, Conv ds (s i) (t i)
+def Related (ds : Families d) (s t : Subst (d+k) (d+n)) := ∀ i, Conv ds (s i) (t i)
 
 theorem Related.push (r : Related ds s t) (h : Conv ds x y) :
     Related ds (k := k+1) (Slot.cons x s) (Slot.cons y t) := by

@@ -1,0 +1,6 @@
+-- Select a small numeral from a pair whose second field holds a type.
+first {u v : Level} : (%0 A : Type u) -> (%0 B : Type v) -> Pair {u} {v} A B -> A
+first A B p = Pair.elimW {u} {v} {u} A B (\_ -> A) (\x _ -> x) p
+
+answer : Nat
+answer = first {0} {1} Nat Type (Pair.Mk {0} {1} (Succ (Succ Zero)) Bit)

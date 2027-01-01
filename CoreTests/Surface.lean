@@ -9,7 +9,7 @@ private def natFamily : Family 4 :=
     ⟨⟨45, 2⟩, .child .one .none (.result .none)⟩], ⟨60, 3⟩, .one, []⟩
 
 private def env : Environment 4 :=
-  { library := [natFamily], names := [("Nat",21), ("Zero",37), ("Succ",45)] }
+  { library := Library.ofFamilies [natFamily], names := [("Nat",21), ("Zero",37), ("Succ",45)] }
 
 private def translates (src : String) (term ty : Term 4) (sig : Option String := none) : Bool :=
   match check env src sig with

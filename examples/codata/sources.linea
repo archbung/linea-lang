@@ -1,0 +1,108 @@
+-- Count the elements of the returned list. This view requires a reusable pair.
+-- The length theorem below applies it only inside erased arguments.
+sourceCount : (%0 A : Type) -> Pair {0} {0} (List {0} A) (Source {0} A) -> Nat
+sourceCount A p = Pair.elimW {0} {0} (List {0} A) (Source {0} A) (\_ -> Nat)
+  (\xs _ -> List.elimW {0} A (\_ -> Nat) Zero (\_ _ rec -> Succ rec) xs) p
+
+sourcePush : (%0 A : Type) -> %1 A -> %1 Pair {0} {0} (List {0} A) (Source {0} A) ->
+  Pair {0} {0} (List {0} A) (Source {0} A)
+sourcePush A a p = Pair.elim {0} {0} (List {0} A) (Source {0} A)
+  (\_ -> Pair {0} {0} (List {0} A) (Source {0} A))
+  (\xs final -> Pair.Mk {0} {0} (List.Cons {0} a xs) final) p
+
+sourcePushLength : (%0 A : Type) -> (a : A) -> (p : Pair {0} {0} (List {0} A) (Source {0} A)) ->
+  (%0 n : Nat) -> %0 Id {0} Nat (sourceCount A p) n ->
+  Id {0} Nat (sourceCount A (sourcePush A a p)) (Succ n)
+sourcePushLength A a p n eq = Id.elim0 {0} Nat (sourceCount A p)
+  (\k _ -> Id {0} Nat (sourceCount A (sourcePush A a p)) (Succ k))
+  (Pair.elimW {0} {0} (List {0} A) (Source {0} A)
+    (\q -> Id {0} Nat (sourceCount A (sourcePush A a q)) (Succ (sourceCount A q)))
+    (\_ _ -> Id.Refl {0}) p)
+  n eq
+
+sourceStep : (%0 A : Type) -> %1 Nat -> %1 Pair {0} {0} A (Source {0} A) ->
+  Pair {0} {0} (List {0} A) (Source {0} A)
+sourceStep A n p = Pair.elim {0} {0} A (Source {0} A)
+  (\_ -> Pair {0} {0} (List {0} A) (Source {0} A))
+  (\a rest -> sourcePush A a (sourcePull {0} A n rest)) p
+
+-- Split the first response and apply the induction to its successor.
+-- Erasing the induction with Id.elim0 leaves the original available to the caller.
+sourceLength : (%0 A : Type) -> (%0 n : Nat) -> (%0 s : Source {0} A) ->
+  Id {0} Nat (sourceCount A (sourcePull {0} A n s)) n
+sourceLength A n original = Id.elim0 {0} Nat (sourceCount A (sourcePull {0} A n original))
+  (\k _ -> Id {0} Nat (sourceCount A (sourcePull {0} A n original)) k)
+  (Id.Refl {0}) n
+  (Nat.elimW
+    (\k -> (s : Source {0} A) -> Id {0} Nat (sourceCount A (sourcePull {0} A k s)) k)
+    (\_ -> Id.Refl {0})
+    (\k ih s -> Pair.elimW {0} {0} A (Source {0} A)
+      (\p -> Id {0} Nat (sourceCount A (sourceStep A k p)) (Succ k))
+      (\a rest -> sourcePushLength A a (sourcePull {0} A k rest) k (ih rest))
+      (Source.next {0} A s))
+    n original)
+
+sourceSend : %1 Bit -> Pair {0} {0} Bit Bit
+sourceSend b = Bit.elim (\_ -> Pair {0} {0} Bit Bit)
+  (Pair.Mk {0} {0} Off On) (Pair.Mk {0} {0} On Off) b
+
+sourceStop : %1 Bit -> Unit
+sourceStop b = Bit.elim (\_ -> Unit) Star Star b
+
+sourceBits : Source Bit
+sourceBits = Source.intro Bit Bit sourceSend sourceStop On
+
+-- This transition is well typed, but returns the old seed after On.
+sourceStale : Source {0} Bit
+sourceStale = Source.intro {0} {0} Bit Bit
+  (\b -> Bit.elim (\_ -> Pair {0} {0} Bit Bit)
+    (Pair.Mk {0} {0} Off On) (Pair.Mk {0} {0} On On) b)
+  sourceStop On
+
+sourceFirst {u : Level} : (%0 A : Type u) -> %1 Source {u} A -> A
+sourceFirst A s = Pair.elim {u} {u} A (Source {u} A) (\_ -> A)
+  (\a rest -> Unit.elim {u} (\_ -> A) a (Source.close {u} A rest))
+  (Source.next {u} A s)
+
+sourceResume : %1 Nat -> %1 Pair {0} {0} (List {0} Bit) (Source {0} Bit) ->
+  Pair {0} {0} (List {0} Bit) (Source {0} Bit)
+sourceResume n p = Pair.elim {0} {0} (List {0} Bit) (Source {0} Bit)
+  (\_ -> Pair {0} {0} (List {0} Bit) (Source {0} Bit))
+  (\xs rest -> Pair.elim {0} {0} (List {0} Bit) (Source {0} Bit)
+    (\_ -> Pair {0} {0} (List {0} Bit) (Source {0} Bit))
+    (\ys last -> Pair.Mk {0} {0}
+      (List.elim {0} Bit (\_ -> %1 List {0} Bit -> List {0} Bit)
+        (\zs -> zs) (\x _ rec zs -> List.Cons {0} x (rec zs)) xs ys) last)
+    (sourcePull {0} Bit n rest)) p
+
+sourceEnd : %1 Pair {0} {0} (List {0} Bit) (Source {0} Bit) -> Pair {0} {0} (List {0} Bit) Bit
+sourceEnd p = Pair.elim {0} {0} (List {0} Bit) (Source {0} Bit)
+  (\_ -> Pair {0} {0} (List {0} Bit) Bit)
+  (\xs rest -> Pair.Mk {0} {0} xs (sourceFirst {0} Bit rest)) p
+
+sourceTypes : Source {1} Type
+sourceTypes = sourceMap {0} {1} Bit Type (\b -> Bit.elim {1} (\_ -> Type) Bit Nat b) sourceBits
+
+sourceThree : Nat
+sourceThree = Succ (Succ (Succ Zero))
+
+-- Check each rejection separately. sourceFirst closes exactly the residual.
+-- sourceDrop : %1 Source {0} Bit -> Bit
+-- sourceDrop x = Pair.elim {0} {0} Bit (Source {0} Bit) (\_ -> Bit)
+--   (\b rest -> b) (Source.next {0} Bit x)
+--
+-- sourceReplay : %1 Source {0} Bit -> Pair {0} {0} Bit Bit
+-- sourceReplay x = Pair.Mk {0} {0} (sourceFirst {0} Bit x) (sourceFirst {0} Bit x)
+--
+-- sourceTwice : %1 Source {0} Bit -> Pair {0} {0} Bit (Pair {0} {0} Bit Bit)
+-- sourceTwice x = Pair.elim {0} {0} Bit (Source {0} Bit)
+--   (\_ -> Pair {0} {0} Bit (Pair {0} {0} Bit Bit))
+--   (\b rest -> Pair.Mk {0} {0} b
+--     (Pair.Mk {0} {0} (sourceFirst {0} Bit rest) (sourceFirst {0} Bit rest)))
+--   (Source.next {0} Bit x)
+
+#run sourceFirst {1} (Pair {0} {1} Bit Type) (sourceZip {0} {1} Bit Type sourceBits sourceTypes)
+#run sourceEnd (sourcePull {0} Bit (Succ Zero) sourceBits)
+#run sourceEnd (sourcePull {0} Bit (Succ Zero) sourceStale)
+#run sourceEnd (sourceResume sourceThree (sourceResume Zero (sourcePull {0} Bit (Succ Zero) sourceBits)))
+#run sourceEnd (sourcePull {0} Bit (Succ sourceThree) sourceBits)

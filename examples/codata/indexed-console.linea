@@ -1,0 +1,139 @@
+-- Two symbols, Off for A and On for B. Each acknowledgment names its write.
+data Answer : Type where
+  End : Answer
+  Failed : Answer
+  Got : %w Bit -> Answer
+
+data Ack : %0 Bit -> Type where
+  Ok : (%0 b : Bit) -> Ack b
+  Refused : (%0 b : Bit) -> Ack b
+  Unknown : (%0 b : Bit) -> Ack b
+
+data Point : Type where
+  Start : Point
+  Input : %0 Answer -> Point
+  Output : (%0 b : Bit) -> %0 Ack b -> Point
+
+data Outcome : Type where
+  Success : Outcome
+  Eof : Outcome
+  ReadFailed : Outcome
+  WriteFailed : Outcome
+  Uncertain : Outcome
+  Cancelled : Outcome
+
+data Step {v : Level} (%0 X : %0 Point -> Type v) : Type v where
+  Done : %1 Outcome -> Step {v} X
+  Read : %1 ((%1 a : Answer) -> X (Input a)) -> Step {v} X
+  Write : (%1 b : Bit) -> %1 ((%1 a : Ack b) -> X (Output b a)) -> Step {v} X
+
+codata Console : %0 Point -> Type where
+  ask : (%0 i : Point) -> %1 Console i -> %1 Bit -> Step {0} Console
+  close : (%0 i : Point) -> %1 Console i -> Outcome
+
+-- The machine carries a small type code and a buffer of at most two bits.
+data State : %0 Point -> Type 1 where
+  Begin : %0 Type -> State Start
+  One : %0 Type -> (%w a : Bit) -> State (Input (Got a))
+  Two : %0 Type -> %w Bit -> (%w b : Bit) -> State (Input (Got b))
+  Last : %0 Type -> %w Bit -> (%0 b : Bit) -> State (Output b (Ok b))
+  Halt : (%0 i : Point) -> %0 Type -> %1 Outcome -> State i
+
+data Trace : Type where
+  Sent : %1 Bit -> %1 Trace -> Trace
+  Stopped : %1 Outcome -> Trace
+  Requested : %1 Outcome -> Trace
+  Mismatch : %1 Trace -> Trace
+
+data Review : Type where
+  Accepted : %1 Step {0} Console -> Review
+  Rejected : %1 Step {0} Console -> Review
+
+receive : (%0 T : Type) -> %w ((%w b : Bit) -> State (Input (Got b))) ->
+  (%1 a : Answer) -> State (Input a)
+receive T save a = Answer.elim {1} (\x -> State (Input x))
+  (Halt (Input End) T Eof) (Halt (Input Failed) T ReadFailed) (\b -> save b) a
+
+acknowledge : (%0 T : Type) ->
+  %w ((%0 b : Bit) -> State (Output b (Ok b))) ->
+  (%0 b : Bit) -> (%1 a : Ack b) -> State (Output b a)
+acknowledge T next b a = Ack.elim {1} (\x y -> State (Output x y))
+  next (\x -> Halt (Output x (Refused x)) T WriteFailed)
+  (\x -> Halt (Output x (Unknown x)) T Uncertain) b a
+
+advance : (%0 i : Point) -> %1 State i -> Step {1} State
+advance i s = State.elim (\j _ -> Step {1} State)
+  (\T -> Step.Read {1} (receive T (One T)))
+  (\T a -> Step.Read {1} (receive T (Two T a)))
+  (\T a b -> Step.Write {1} b (acknowledge T (Last T a) b))
+  (\T a b -> Step.Write {1} a (acknowledge T
+    (\x -> Halt (Output x (Ok x)) T Success) a))
+  (\j T o -> Step.Done {1} o) i s
+
+stop : (%0 i : Point) -> %1 State i -> Outcome
+stop i s = State.elim {0} (\j _ -> Outcome)
+  (\T -> Cancelled) (\T a -> Cancelled) (\T a b -> Cancelled)
+  (\T a b -> Cancelled) (\j T o -> o) i s
+
+-- On requests the next step. Off requests the outcome and ends the session.
+offer : (%0 i : Point) -> %1 State i -> %1 Bit -> Step {1} State
+offer i s m = Bit.elim {1} (\_ -> Step {1} State)
+  (Step.Done {1} (stop i s)) (advance i s) m
+
+begin : Console Start
+begin = Console.intro {1} State offer stop Start (Begin Bit)
+
+-- A neutral request must reach the exact stored offer.
+select : (%0 i : Point) -> (%0 h : %1 Bit -> Step {0} Console) ->
+  (%0 o : Outcome) -> (%0 m : Bit) ->
+  Id {0} (Step {0} Console) (Console.ask i (Console.roll i h o) m) (h m)
+select i h o m = Id.Refl {0}
+
+poll : %1 Bit -> Step {0} Console
+poll m = Console.ask Start begin m
+
+feed : %w Answer -> %1 Step {0} Console -> Step {0} Console
+feed a s = Step.elim {0} Console (\_ -> Step {0} Console)
+  (\o -> Step.Done {0} o)
+  (\k -> Console.ask (Input a) (k a) On)
+  (\b k -> Step.Write {0} b k) s
+
+-- A finite script must close even an unexpected extra request.
+finish : %1 Step {0} Console -> Trace
+finish s = Step.elim {0} Console (\_ -> Trace) Stopped
+  (\k -> Requested (Console.close (Input Failed) (k Failed)))
+  (\b k -> Sent b (Stopped (Console.close (Output b (Unknown b)) (k (Unknown b))))) s
+
+send : %w ((%0 b : Bit) -> Ack b) -> %w (%1 Step {0} Console -> Trace) ->
+  %1 Step {0} Console -> Trace
+send ack rest s = Step.elim {0} Console (\_ -> Trace) Stopped
+  (\k -> Requested (Console.close (Input Failed) (k Failed)))
+  (\b k -> Sent b (rest (Console.ask (Output b (ack b)) (k (ack b)) On))) s
+
+-- Inspect the symbol before accepting a claim. Retain the same continuation.
+claimA : %1 Step {0} Console -> Review
+claimA s = Step.elim {0} Console (\_ -> Review)
+  (\o -> Rejected (Step.Done {0} o))
+  (\k -> Rejected (Step.Read {0} k))
+  (\b k -> Bit.elim (\x -> %1 ((%1 a : Ack x) -> Console (Output x a)) -> Review)
+    (\f -> Accepted (Step.Write {0} {Console} Off f))
+    (\f -> Rejected (Step.Write {0} {Console} On f)) b k) s
+
+uncertain : %1 Review -> Trace
+uncertain r = Review.elim (\_ -> Trace) finish
+  (\saved -> Mismatch (send Unknown finish saved)) r
+
+-- Each run starts a fresh session. The pauses retain the next Read and Write.
+afterA : Step {0} Console
+afterA = feed (Got Off) (poll On)
+
+afterAB : Step {0} Console
+afterAB = feed (Got On) afterA
+
+#run Console.close Start begin
+#run finish (poll Off)
+#run finish (feed End afterA)
+#run finish (feed Failed afterA)
+#run send Ok (send Ok finish) afterAB
+#run send Refused finish afterAB
+#run uncertain (claimA afterAB)

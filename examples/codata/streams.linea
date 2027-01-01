@@ -1,0 +1,80 @@
+-- Reject each example independently. Use the boxed transition in streamMap,
+-- a reusable receiver for head, and a seed that needs no self-reference.
+-- badObserver : %w Stream {0} Bit -> Stream {0} Bit
+-- badObserver s = Stream.intro {0} {0} Bit (Stream {0} Bit) (Stream.head {0} Bit) (\t -> t) s
+--
+-- badTail : %1 Stream {0} Bit -> Bit
+-- badTail s = Stream.head {0} Bit s
+--
+-- badSelf : Stream {0} Bit
+-- badSelf = Stream.intro {0} {0} Bit Bit (\b -> Bit.elim (\_ -> Bit) Off (Stream.head {0} Bit badSelf) b) (\b -> b) On
+
+streamFlip : %1 Bit -> Bit
+streamFlip b = Bit.elim (\_ -> Bit) On Off b
+
+ones : Stream Bit
+ones = Stream.intro Bit Bit (\b -> b) (\b -> b) On
+
+naturals : Stream Nat
+naturals = Stream.intro Nat Nat (\n -> n) (\n -> Succ n) Zero
+
+alternating : Stream Bit
+alternating = Stream.intro Bit Bit (\b -> b) streamFlip On
+
+-- A different seed stores a whole stream one step ahead.
+alternateSeed : Stream {0} Bit
+alternateSeed = streamMap {0} {0} Bit Bit streamFlip (Stream.tail {0} Bit alternating)
+
+streamAppend : %1 List {0} Bit -> %1 List {0} Bit -> List {0} Bit
+streamAppend xs = List.elim {0} Bit (\_ -> %1 List {0} Bit -> List {0} Bit)
+  (\ys -> ys) (\x _ rec ys -> List.Cons {0} x (rec ys)) xs
+
+-- Unrestricted scrutiny lets both the list and the residual be replayed.
+streamContinue : %1 Nat -> %w Pair {0} {0} (List {0} Bit) (Stream {0} Bit) ->
+  Pair {0} {0} (List {0} Bit) (Stream {0} Bit)
+streamContinue n p = Pair.elimW {0} {0} (List {0} Bit) (Stream {0} Bit)
+  (\_ -> Pair {0} {0} (List {0} Bit) (Stream {0} Bit))
+  (\xs rest -> Pair.elim {0} {0} (List {0} Bit) (Stream {0} Bit)
+    (\_ -> Pair {0} {0} (List {0} Bit) (Stream {0} Bit))
+    (\ys last -> Pair.Mk {0} {0} (streamAppend xs ys) last)
+    (streamPull {0} Bit n rest)) p
+
+streamSample : %w Pair {0} {0} (List {0} Bit) (Stream {0} Bit) -> Pair {0} {0} (List {0} Bit) Bit
+streamSample p = Pair.elimW {0} {0} (List {0} Bit) (Stream {0} Bit)
+  (\_ -> Pair {0} {0} (List {0} Bit) Bit)
+  (\xs rest -> Pair.Mk {0} {0} xs (Stream.head {0} Bit rest)) p
+
+streamThree : Nat
+streamThree = Succ (Succ (Succ Zero))
+
+streamFirst : Pair {0} {0} (List {0} Bit) (Stream {0} Bit)
+streamFirst = streamPull {0} Bit (Succ Zero) alternating
+
+streamPause : Pair {0} {0} (List {0} Bit) (Stream {0} Bit)
+streamPause = streamContinue Zero streamFirst
+
+-- Restarting from alternating inside streamContinue would give On On Off On
+-- and the next bit Off. Correct resumption gives On Off On Off and then On.
+streamRest : Pair {0} {0} (List {0} Bit) (Stream {0} Bit)
+streamRest = streamContinue streamThree streamPause
+
+streamFour : Pair {0} {0} (List {0} Bit) (Stream {0} Bit)
+streamFour = streamPull {0} Bit (Succ streamThree) alternating
+
+streamMapHead : (%0 A : Type) -> (%0 B : Type) -> (%w f : %1 A -> B) -> (%w s : Stream {0} A) ->
+  Id {0} B (Stream.head {0} B (streamMap {0} {0} A B f s)) (f (Stream.head {0} A s))
+streamMapHead A B f s = Id.Refl {0}
+
+streamTypes : Stream {1} Type
+streamTypes = streamMap {0} {1} Bit Type (\b -> Bit.elim {1} (\_ -> Type) Bit Nat b) alternating
+
+#run Stream.head {0} Bit (Stream.tail {0} Bit ones)
+#run Stream.head {0} Nat (Stream.tail {0} Nat (Stream.tail {0} Nat naturals))
+#run Stream.head {0} (Pair {0} {0} Bit Nat) (Stream.tail {0} (Pair {0} {0} Bit Nat)
+  (streamZip {0} {0} Bit Nat alternateSeed naturals))
+#run Stream.head {1} (Pair {0} {1} Bit Type) (streamZip {0} {1} Bit Type alternating streamTypes)
+#run streamSample streamFirst
+#run streamSample streamPause
+#run streamSample streamRest
+#run streamSample streamFour
+#run streamSample (streamPull {0} Bit (Succ streamThree) alternateSeed)

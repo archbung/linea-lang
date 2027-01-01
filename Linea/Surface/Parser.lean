@@ -105,8 +105,7 @@ where
       scan cs (col+2) "" (⟨"->",⟨line,col,2⟩⟩ :: (← flush col word ts))
     | c :: cs, col, word, ts => do
       if c.isWhitespace then scan cs (col+1) "" (← flush col word ts)
-      else if ['(', ')', '.', ':', '=', '\\'].contains c ||
-          (!levels && ['{', '}'].contains c) then
+      else if ['(', ')', '.', ':', '=', '\\', '{', '}'].contains c then
         scan cs (col+1) "" (⟨String.singleton c,⟨line,col,1⟩⟩ :: (← flush col word ts))
       else scan cs (col+1) (word.push c) ts
 
@@ -417,10 +416,15 @@ structure DataDecl where
   name : Token
   params : List (Token × Expr)
   index : Option Expr
+  /-- Constructors for data, observation signatures for codata. -/
   ctors : List (Token × Expr)
+  codata : Bool := false
+  /-- The final Type in the parsed family type. Preserve its site through
+  renaming so a module can recover its level without parsing the header again. -/
+  sortSite : Span
 
-private def header : Parser DataDecl := do
-  expect "data"
+private def header (codata : Bool) : Parser DataDecl := do
+  expect (if codata then "codata" else "data")
   let name ← takeToken
   unless surfaceName name.text do throw (problem name.site s!"expected binder name, got '{name.text}'")
   if name.binding.isNone then
@@ -445,33 +449,54 @@ private def header : Parser DataDecl := do
   let ⟨"where",last⟩ :: ts := (← get).reverse | throw (missing "expected 'where' after family type")
   if ts.isEmpty then throw (problem last "expected a family type")
   let ty ← liftM (complete ts.reverse)
-  let index ← match ty with
-    | .sort _ => pure none
-    | .pi _ _ .zero a (.sort _) false => pure (some a)
+  let (index,site) ← match ty with
+    | .sort s => pure (none,s)
+    | .pi _ _ .zero a (.sort s) false => pure (some a,s)
     | _ => throw (problem ty.site "expected Type or one explicit %0 index followed by -> Type")
-  return ⟨name, params.reverse, index, []⟩
+  return ⟨name, params.reverse, index, [], codata, site⟩
 
-private def constructors (input : Block) : Except Diagnostic (List (Token × Expr)) := do
-  let first :: _ := input | return []
+-- The ordinary arrow parser defaults an absent grade to %w. Require the
+-- actual marker at the anonymous receiver's site before discarding tokens.
+private def checkReceiver (indexed : Bool) (ts : List Token) (ty : Expr) :
+    Except Diagnostic Unit := do
+  let receiver := match indexed, ty with
+    | true, .pi _ _ .zero _ body _ => body
+    | _, _ => ty
+  if let .pi site none _ _ _ false := receiver then
+    if ts.any fun t => t.site == site && (t.text == "%1" || t.text == "%w") then return
+  throw (problem receiver.site "write the receiver as an anonymous domain with %1 or %w")
+
+private def members (decl : DataDecl) (input : Block) : Except Diagnostic DataDecl := do
+  let first :: _ := input | return decl
+  let kind := if decl.codata then "observation" else "constructor"
+  let article := if decl.codata then "an observation" else "a constructor"
+  let reserved := if decl.codata then ["_", "intro", "roll"] else ["_", "elim", "elimW", "elim0"]
   let indent := (start first).column
   let mut blocks := []
   for ts in input do
-    if (start ts).column < indent then throw (problem (start ts) "misaligned constructor")
+    if (start ts).column < indent then throw (problem (start ts) s!"misaligned {kind}")
     if (start ts).column == indent then blocks := [ts] :: blocks
     else
-      let g :: gs := blocks | throw (problem (start ts) "missing constructor")
+      let g :: gs := blocks | throw (problem (start ts) s!"missing {kind}")
       blocks := (ts :: g) :: gs
   let mut ctors : List (Token × Expr) := []
   for block in blocks.reverse do
     let row := block.reverse.flatten
-    let x :: ⟨":",_⟩ :: ts := row | throw (problem (start row) "expected a constructor signature")
-    unless localNameOK x.text && !["_", "elim", "elimW", "elim0"].contains x.text do
-      throw ⟨.declaration,x.site,s!"invalid or reserved constructor '{x.text}'",none⟩
+    let x :: ⟨":",_⟩ :: ts := row | throw (problem (start row) s!"expected {article} signature")
+    unless localNameOK x.text && !reserved.contains x.text do
+      throw ⟨.declaration,x.site,s!"invalid or reserved {kind} '{x.text}'",none⟩
     if let some (prior,_) := ctors.find? (fun p => p.1.text == x.text) then
-      throw ⟨.declaration,x.site,s!"duplicate constructor '{x.text}'",some (prior.site,"first declared here")⟩
-    if ts.isEmpty then throw (problem (after row) "expected a constructor type")
-    ctors := (x, ← complete ts) :: ctors
-  return ctors.reverse
+      throw ⟨.declaration,x.site,s!"duplicate {kind} '{x.text}'",some (prior.site,"first declared here")⟩
+    if ts.isEmpty then throw (problem (after row) s!"expected {article} type")
+    let ty ← complete ts
+    if decl.codata then checkReceiver decl.index.isSome ts ty
+    ctors := (x, ty) :: ctors
+  return {decl with ctors := ctors.reverse}
+
+private def familyBlock (ts : Line) (rest : Block) : Except Diagnostic DataDecl := do
+  let codata := ts.head?.any (·.text == "codata")
+  let (decl, _) ← ((header codata).run ts).mapError (locate ts)
+  members decl rest
 
 structure Program where
   declarations : List DataDecl
@@ -485,10 +510,9 @@ def parseProgram (source : ByteArray) : Except Diagnostic (List DataDecl × List
   let blocks ← groups source
   for block in blocks do
     let ts :: rest := block | throw (problem ⟨1,1,1⟩ "empty block")
-    let ⟨"data",_⟩ :: x :: _ := ts | break
-    unless identifier x.text do break
-    let (decl, _) ← (header.run ts).mapError (locate ts)
-    ds := {decl with ctors := ← constructors rest} :: ds
+    let keyword :: x :: _ := ts | break
+    unless (keyword.text == "data" || keyword.text == "codata") && identifier x.text do break
+    ds := (← familyBlock ts rest) :: ds
   let (defs,commands) := (blocks.drop ds.length).span fun b =>
     match b with
     | (⟨"#run",_⟩ :: _) :: _ => false
@@ -512,9 +536,8 @@ namespace UniverseSyntax
 def blocks (input : ByteArray) : Except Diagnostic (List (List (List Token))) :=
   groups input true
 
-def family (ts : List Token) (rest : List (List Token)) : Except Diagnostic DataDecl := do
-  let (decl, _) ← (header.run ts).mapError (locate ts)
-  return {decl with ctors := ← constructors rest}
+def family (ts : List Token) (rest : List (List Token)) : Except Diagnostic DataDecl :=
+  familyBlock ts rest
 
 end UniverseSyntax
 
@@ -522,7 +545,7 @@ namespace ModuleSyntax
 
 /-- One header followed by a layout block. Keep original coordinates. -/
 def rows (source : ByteArray) : Except Diagnostic (List Token × List (List Token)) := do
-  let head :: body ← lines source | throw (problem ⟨1,1,1⟩ "expected a module header")
+  let head :: body ← lines source false true | throw (problem ⟨1,1,1⟩ "expected a module header")
   let indent := (start (body.headD [])).column
   let mut blocks := []
   for row in body do
@@ -541,7 +564,7 @@ The header determines where the constructor sub-block begins. -/
 def dataBlock (tokens : List Token) : Except Diagnostic DataDecl := do
   let site := start tokens
   let (head,tail) := tokens.span fun t => t.site.line == site.line
-  let (decl, _) ← (header.run head).mapError (locate head)
+  let (decl, _) ← ((header false).run head).mapError (locate head)
   let mut rows := []
   for tok in tail do
     match rows with
@@ -549,7 +572,7 @@ def dataBlock (tokens : List Token) : Except Diagnostic DataDecl := do
       if t.site.line == tok.site.line then rows := (tok :: t :: rest) :: done
       else rows := [tok] :: rows
     | _ => rows := [tok] :: rows
-  return {decl with ctors := ← constructors (rows.reverse.map List.reverse)}
+  members decl (rows.reverse.map List.reverse)
 
 
 end ModuleSyntax

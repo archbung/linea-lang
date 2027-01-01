@@ -5,7 +5,9 @@ import CoreTests.Reducibility
 /-! All-path normalization with eleven families together, then an indexed
 family with a function-valued ordinary field after a recursive child. -/
 namespace NormalizationTests
-open Linea.Core Reducibility
+open Linea.Core
+open Linea.Core.Reducibility (ListShape)
+open Linea.Core.Mixed.Marked (StronglyNormalizing)
 
 private def key (i : Fin 38) : Key 38 := ⟨i.val,i⟩
 abbrev T (n : Nat) := Term (38+n)
@@ -59,24 +61,24 @@ def treeD : Family 38 :=
 
 /-- One table with primitive Pair, dependent Sigma and erased J. -/
 def mixed : Library 38 :=
-  [emptyD,unitD,bitD,natD,pairD,sigmaD,idD,lists.family,vecD,finD,treeD]
+  Library.ofFamilies [emptyD,unitD,bitD,natD,pairD,sigmaD,idD,lists.family,vecD,finD,treeD]
 
 set_option maxHeartbeats 4000000 in
 theorem admitted : mixed.admit = true := by decide +kernel
 
 theorem allFamilies {n} {l : Locals 38 n} {t a}
     (v : Checker.Valid mixed l) (h : Checker.Typing mixed l t a) :
-    StronglyNormalizing mixed t ∧ StronglyNormalizing mixed a :=
-  Library.normalizeBoth admitted v h
+    StronglyNormalizing mixed.program t ∧ StronglyNormalizing mixed.program a :=
+  Mixed.normalizeBoth admitted v h
 
 theorem everySlot (i : Fin 38) :
-    StronglyNormalizing mixed (n := 0) (.var i) ∧
-    StronglyNormalizing mixed (n := 0) (mixed.types i) :=
+    StronglyNormalizing mixed.program (n := 0) (.var i) ∧
+    StronglyNormalizing mixed.program (n := 0) (mixed.types i) :=
   allFamilies (l := .empty) trivial .var
 
 private theorem replaceHead {d n} {ds : Library d} {l : Locals d n} {a : Term (d+n)}
     {x : Term (d+(n+1))} (h : Checker.Typing ds (l.push a) x a.weaken) :
-    Images ds ((l.push a).context ds.signature) ((l.push a).context ds.signature)
+    Mixed.Images ds ((l.push a).context ds.signature) ((l.push a).context ds.signature)
       (Slot.cons x (fun i => .var i.succ)) := by
   have skip (t : Term (d+n)) :
       t.weaken.subst (Slot.cons x (fun i => .var i.succ)) = t.weaken := by
@@ -93,7 +95,7 @@ private theorem replaceHead {d n} {ds : Library d} {l : Locals d n} {a : Term (d
     exact .var
 
 namespace Tail
-open ListShape
+open Linea.Core.Reducibility.ListShape
 
 def A : T 3 := .var 2
 def x : T 3 := .var 1
@@ -113,19 +115,19 @@ def neutral : T 3 := .app .one elim xs
 def replace : Subst (38+3) (38+3) := Slot.cons node (fun i => .var i.succ)
 
 /-- The original local survives the β expansion of the constructor parameter. -/
-theorem openTail : Steps mixed call xs := by
-  have e : Step mixed call (branch rule project x xs neutral) := .root (by decide +kernel)
+theorem openTail : Mixed.Steps mixed.program call xs := by
+  have e : Mixed.Step mixed.program call (branch rule project x xs neutral) := .root (by decide +kernel)
   exact .snoc (.snoc (.snoc (.snoc .nil e) (.appL (.appL .beta))) (.appL .beta)) .beta
 
 theorem substituted :
     Fixed (d := 38) (n := 3) (m := 3) replace ∧
-    Dispatch.step mixed neutral = none ∧ neutral.subst replace = call ∧
-    Steps mixed (neutral.subst replace) xs :=
+    Mixed.step mixed.program neutral = none ∧ neutral.subst replace = call ∧
+    Mixed.Steps mixed.program (neutral.subst replace) xs :=
   ⟨by intro c; simp only [replace,Slot.decl_succ,Slot.cons_succ,Fin.castLE_refl],
    rfl,rfl,openTail⟩
 
 set_option maxHeartbeats 6000000 in
-theorem images : Images mixed (locals.context mixed.signature) (locals.context mixed.signature)
+theorem images : Mixed.Images mixed (locals.context mixed.signature) (locals.context mixed.signature)
     replace :=
   replaceHead (l := (Locals.empty.push (.univ 0)).push (.var 0))
     (a := .app .zero lists.typeKey.term (.var 1))
@@ -142,28 +144,28 @@ theorem before : Checker.EqualAt mixed locals neutral neutral neutralType :=
 theorem typed : Checker.EqualAt mixed locals call xs expected := by
   have h : Checker.Typing mixed locals call expected :=
     before.2.2.1.subst substituted.1 images
-  exact ⟨admitted,before.2.1,h,h.steps (before.2.1.ready (Library.loaded admitted)) openTail,
+  exact ⟨admitted,before.2.1,h,Mixed.preserve (Library.loaded admitted) before.2.1 h openTail,
     openTail.conv⟩
 
 theorem normalizeBoth :
-    StronglyNormalizing mixed (neutral.subst replace) ∧ StronglyNormalizing mixed expected :=
+    StronglyNormalizing mixed.program (neutral.subst replace) ∧ StronglyNormalizing mixed.program expected :=
   allFamilies typed.2.1 typed.2.2.1
 
 theorem normalizeBefore :
-    StronglyNormalizing mixed neutral ∧ StronglyNormalizing mixed neutralType :=
+    StronglyNormalizing mixed.program neutral ∧ StronglyNormalizing mixed.program neutralType :=
   allFamilies before.2.1 before.2.2.1
 
 end Tail
 
 private theorem reaches {d n} {ds : Library d} {l : Locals d n} {t u a}
     (eq : Checker.EqualAt ds l t u a)
-    (h : (match Checker.pick ds u with | .done _ => true | .next .. => false) = true) :
-    Steps ds t u := by
-  have norm : Normal ds u := by
-    cases e : Checker.pick ds u with
+    (h : (match Mixed.Marked.reductionCase ds.program u with | .done _ => true | .next .. => false) = true) :
+    Mixed.Steps ds.program t u := by
+  have norm : Mixed.Marked.Normal ds.program u := by
+    cases e : Mixed.Marked.reductionCase ds.program u with
     | done hn => exact hn
     | next _ _ => simp [e] at h
-  obtain ⟨_,p,q⟩ := eq.2.2.2.2.join (Library.loaded eq.1)
+  obtain ⟨_,p,q⟩ := eq.2.2.2.2.join (Mixed.disjoint (Library.loaded eq.1))
   exact (norm.stop q).symm ▸ p
 
 namespace Indexed
@@ -211,12 +213,13 @@ theorem treeTyped : Checker.EqualAt mixed .empty fold one foldType :=
   Checker.accepted (r := Checker.tryEqual mixed 32 .empty fold one foldType)
     (by decide +kernel)
 
-theorem reductions : Steps mixed (count value) (one (n := 0)) ∧ Steps mixed fold one :=
+theorem reductions :
+    Mixed.Steps mixed.program (count value) (one (n := 0)) ∧ Mixed.Steps mixed.program fold one :=
   ⟨reaches finTyped (by decide +kernel),reaches treeTyped (by decide +kernel)⟩
 
 theorem normalizeBoth :
-    (StronglyNormalizing mixed (n := 0) (count value) ∧ StronglyNormalizing mixed countType) ∧
-    (StronglyNormalizing mixed fold ∧ StronglyNormalizing mixed foldType) :=
+    (StronglyNormalizing mixed.program (n := 0) (count value) ∧ StronglyNormalizing mixed.program countType) ∧
+    (StronglyNormalizing mixed.program fold ∧ StronglyNormalizing mixed.program foldType) :=
   ⟨allFamilies finTyped.2.1 finTyped.2.2.1,allFamilies treeTyped.2.1 treeTyped.2.2.1⟩
 
 end Indexed
@@ -240,7 +243,7 @@ def family : Family 4 :=
          (.child .one (.atTerm (.app .one (.var 0) (.var 2)))
            (.result (.atTerm (.var 3))))))⟩],elimKey,.many,[]⟩
 
-def ds : Library 4 := [family]
+def ds : Library 4 := Library.ofFamilies [family]
 theorem admitted : ds.admit = true := by decide +kernel
 
 abbrev S (n : Nat) := Term (4+n)
@@ -278,11 +281,11 @@ def dispatch : S 5 := .app .many (.app .many (.app .many (.app .many
   (.app .many (.app .many right x) l) (invoke x l)) f) r) (invoke fx r)
 
 theorem split :
-    Step ds call dispatch ∧
+    Mixed.Step ds.program call dispatch ∧
     Fixed (d := 4) (n := 5) (m := 5) replace ∧
-    Dispatch.step ds (invoke fx r) = none ∧
+    Mixed.step ds.program (invoke fx r) = none ∧
     (invoke fx r).subst replace = invoke fx point ∧
-    Step ds (invoke fx point) (.app .many leaf fx) :=
+    Mixed.Step ds.program (invoke fx point) (.app .many leaf fx) :=
   ⟨.root (by decide +kernel),
    by intro c; simp only [replace,Slot.decl_succ,Slot.cons_succ,Fin.castLE_refl],
    rfl,rfl,.root (by decide +kernel)⟩
@@ -292,7 +295,7 @@ theorem typed : Checker.EqualAt ds locals call (invoke fx r) expected :=
   Checker.accepted (r := Checker.tryEqual ds 28 locals call (invoke fx r) expected) (by decide +kernel)
 
 set_option maxHeartbeats 6000000 in
-theorem images : Images ds (locals.context ds.signature) (locals.context ds.signature) replace :=
+theorem images : Mixed.Images ds (locals.context ds.signature) (locals.context ds.signature) replace :=
   replaceHead (l := (((Locals.empty.push (.univ 0)).push (.var 0)).push
       (fiber (.var 1) (.var 0))).push (endo (.var 2)))
     (a := fiber (.var 3) (.app .one (.var 0) (.var 2)))
@@ -301,24 +304,25 @@ theorem images : Images ds (locals.context ds.signature) (locals.context ds.sign
 
 /-- Contract the two generated calls before contracting the method.
 The right recursive call reduces in argument position. -/
-theorem reduces : Steps ds (call.subst replace) fx := by
+theorem reduces : Mixed.Steps ds.program (call.subst replace) fx := by
   have root := split.1.subst split.2.1
   have child := split.2.2.2.2
-  have p := Path.snoc (.snoc .nil root) (Step.appR child)
-  have q := Path.snoc p (Step.appR Step.beta)
+  have p := Path.snoc (.snoc .nil root) (Mixed.Step.appR child)
+  have q := Path.snoc p (Mixed.Step.appR Mixed.Step.beta)
   exact .snoc (.snoc (.snoc (.snoc (.snoc (.snoc q
     (.appL (.appL (.appL (.appL (.appL .beta)))))) (.appL (.appL (.appL (.appL .beta)))))
     (.appL (.appL (.appL .beta)))) (.appL (.appL .beta))) (.appL .beta)) .beta
 
 theorem substituted : Checker.EqualAt ds locals (call.subst replace) fx (expected.subst replace) := by
   have h := typed.2.2.1.subst split.2.1 images
-  exact ⟨admitted,typed.2.1,h,h.steps (typed.2.1.ready (Library.loaded admitted)) reduces,
+  exact ⟨admitted,typed.2.1,h,Mixed.preserve (Library.loaded admitted) typed.2.1 h reduces,
     reduces.conv⟩
 
 theorem normalizeBoth :
-    (StronglyNormalizing ds call ∧ StronglyNormalizing ds expected) ∧
-    (StronglyNormalizing ds (call.subst replace) ∧ StronglyNormalizing ds (expected.subst replace)) :=
-  ⟨Library.normalizeBoth admitted typed.2.1 typed.2.2.1,Library.normalizeBoth admitted substituted.2.1 substituted.2.2.1⟩
+    (StronglyNormalizing ds.program call ∧ StronglyNormalizing ds.program expected) ∧
+    (StronglyNormalizing ds.program (call.subst replace) ∧ StronglyNormalizing ds.program (expected.subst replace)) :=
+  ⟨Mixed.normalizeBoth admitted typed.2.1 typed.2.2.1,
+    Mixed.normalizeBoth admitted substituted.2.1 substituted.2.2.1⟩
 
 end Outside
 
@@ -328,13 +332,13 @@ open DeclarationTests DeclarationTests.Indexed
 /-- The child index evaluates at the constructor's parameter.
 The recursive call keeps the independently reducing eliminator prefix. -/
 theorem unequalPeak :
-    StronglyNormalizing ds peak ∧ StronglyNormalizing ds expected :=
-  Library.normalizeBoth program.admitted unequal.1 unequal.2.1
+    StronglyNormalizing ds.program peak ∧ StronglyNormalizing ds.program expected :=
+  Mixed.normalizeBoth DeclarationTests.admitted unequal.1 unequal.2.1
 
 theorem unequalMiddle :
-    StronglyNormalizing ds middle ∧ StronglyNormalizing ds expected :=
-  Library.normalizeBoth program.admitted unequal.1
-    (unequal.preserve loaded bothPaths.2.1).2.1
+    StronglyNormalizing ds.program middle ∧ StronglyNormalizing ds.program expected :=
+  Mixed.normalizeBoth DeclarationTests.admitted unequal.1
+    (Mixed.Checked.preserve loaded unequal bothPaths.2.1).2.1
 end
 
 section
@@ -343,12 +347,12 @@ variable {d n : Nat} {ds : Library d}
 private def decideAdmitted (ok : ds.admit = true) (l : Locals d n)
     (t a : Term (d+n)) (u : Budget n) :
     Decidable (Checker.Judgment ds l t a u) :=
-  Checker.decideCheck ok (Checker.TypedSN.sorted (Library.typedSN ok)) l t a u
+  Checker.decideCheck ok l t a u
 
 open ReducibilityTests
 def unrestrictedProjection : Bool :=
   match Checker.decideEqual ReducibilityTests.admitted
-      (Library.typedSN ReducibilityTests.admitted) locals callW tail ty with
+      locals callW tail ty with
   | .isTrue _ => true
   | .isFalse _ => false
 

@@ -1,5 +1,5 @@
-import Linea.Core.Observe
-import Linea.Core.Evaluate
+import Linea.Core.Mixed.Observe
+import Linea.Core.Mixed.NumeralSyntax
 
 /-! A linked constant and the small execution boundary for pure programs.
 Only the build tools read Linea source. No image or table comes from argv. -/
@@ -38,7 +38,7 @@ private def number (t : Lookup d) (word : String) : Option (Term d) := do
   guard (word.utf8ByteSize = 1)
   let [c] := word.toUTF8.data.toList | none
   guard (48 ≤ c.toNat && c.toNat ≤ 55)
-  return Checker.numeral t.zero t.succ (c.toNat - 48)
+  return Mixed.Checker.numeral t.zero t.succ (c.toNat - 48)
 
 private def scope (t : Lookup d) : Nat → List String → Option (Term d)
   | _, [] => some (.var t.empty)
@@ -58,7 +58,7 @@ def call (t : Lookup d) (code : Term d) (args : List String) : Option (Term d) :
 
 def decode (t : Lookup d) (value : Term d) : Option String := do
   let read := fun x => do
-    let n ← Checker.readNat t.zero t.succ x
+    let n ← Mixed.Checker.readNat t.zero t.succ x
     guard (n < 8)
     return n
   match value with
@@ -93,7 +93,7 @@ def Entry.decode (entry : Entry d) (value : Term d) : Option String := do
     if tag = on then return "On"
     none
   | .lookup tags => tags.decode value
-  | .nat zero succ => return toString (← Checker.readNat zero succ value)
+  | .nat zero succ => return toString (← Mixed.Checker.readNat zero succ value)
 
 inductive Failure where
   | arguments | exhausted | malformed
@@ -102,7 +102,7 @@ inductive Failure where
 /-- Evaluate the actual call. A weak stop alone does not establish a result. -/
 def execute (image : Image d) (args : List String) (fuel : Nat) : Except Failure String := do
   let some call := image.call args | throw .arguments
-  let some trace := Runtime.run image.table .strict (n := 0) Fin.elim0 call fuel
+  let some trace := Mixed.Runtime.run image.table .strict (n := 0) Fin.elim0 call fuel
     | throw .exhausted
   let some text := image.entry.decode trace.stop | throw .malformed
   return text

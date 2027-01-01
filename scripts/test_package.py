@@ -9,6 +9,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 DRIVER = [sys.executable, "-I", "-B", ROOT / "scripts/package.py"]
 BITS = ROOT / "examples/package/bits.linea"
+MIXED = ROOT / "examples/package/mixed.linea"
 LOOKUP = ROOT / "examples/package/Lookup.linea"
 CASES = list(itertools.product(("Off", "On"), repeat=2))
 
@@ -41,6 +42,10 @@ def build(directory, name, source, *entry):
     if "--lookup" in entry:
         assert (record / "Scope.linea").read_bytes() == LOOKUP.with_name("Scope.linea").read_bytes()
         assert "Scope.elimW" in (record / "entry.core").read_text()
+    elif source == MIXED:
+        # The verifier parses this request in the expanded table.
+        request = (record / "entry.core").read_text()
+        assert "Pair.elimW{0}{1}{0}" in request and "Pair.Mk{0}{1}" in request
     else:
         expect([ROOT / ".lake/build/bin/core", "check", record / "entry.core"],
                0, b"accepted\n", b"", cwd=directory)
@@ -56,6 +61,38 @@ def reject(directory, source, entry, reason):
                          cwd=directory, timeout=120)
     if run.returncode != 1 or reason not in run.stderr or output.exists():
         raise AssertionError(run)
+
+
+def check_worker_levels(directory, source):
+    """The lookup adapter still requires a concrete Scope -> Nat -> Nat -> Result."""
+    helper = """  carry {u : Level} : (%0 A : Type u) -> %0 A -> %1 S.Result -> S.Result
+  carry A x r = r
+
+"""
+    worker = source.replace("  import Compiler.Scope", "  import Prelude.List as L\n  import Compiler.Scope")
+    worker = worker.replace("  lookup :", helper + "  lookup :").replace(
+        "(S.Missing site)", "(carry {1} (L.List {1} Type) (L.Nil {1} {Type}) (S.Missing site))")
+    assert "carry {1}" in worker
+    shutil.copy2(LOOKUP.with_name("Scope.linea"), directory)
+    path = directory / "levels.linea"
+    cmd = [ROOT / ".lake/build/bin/emit", "lookup", path]
+    path.write_text(worker)
+    emitted = subprocess.check_output(cmd, cwd=directory, timeout=120)
+    assert b".lookup" in emitted
+    extra = "  data Extra {u : Level} : Type u where\n    E : Extra {u}\n\n  same :"
+    scheme = source.split("  lookup :")[0] + """  lookup {u : Level} : S.Scope -> N.Nat -> N.Nat -> S.Result
+  lookup s n site = S.Missing site
+"""
+    for text, reason in [
+        (worker.replace("carry {1}", "carry {0}"), b"error[type]"),
+        (worker.replace("L.Nil", "Nil"), b"error[scope]"),
+        (worker.replace("  same :", extra), b"unexpected lookup declarations"),
+        (scheme, b"missing lookup definition"),
+    ]:
+        path.write_text(text)
+        bad = subprocess.run(cmd, cwd=directory, capture_output=True, timeout=120)
+        if bad.returncode != 1 or bad.stdout or reason not in bad.stderr:
+            raise AssertionError(bad)
 
 
 def check_lookup(clean):
@@ -100,9 +137,11 @@ def test(clean):
         for name in ("choose", "keep"):
             shutil.copy2(build(directory, name, BITS, name), clean)
         shutil.copy2(build(directory, "one", ROOT / "examples/package/next.linea", "answer"), clean)
+        shutil.copy2(build(directory, "two", MIXED, "answer"), clean)
         shutil.copy2(build(directory, "three", ROOT / "examples/add.core"), clean)
         shutil.copy2(build(directory, "lookup", LOOKUP, "--lookup"), clean)
         source = LOOKUP.read_text()
+        check_worker_levels(directory, source)
         reject(directory, source.replace("S.Uses ident site", "S.Uses site ident"),
                ["--lookup"], b"returned Uses 7 4, expected Uses 4 7")
         reject(directory, source.replace("lookup", "other"), ["--lookup"], b"missing lookup")
@@ -116,6 +155,14 @@ def test(clean):
         reject(directory, "data Coin : Type where\n  Heads : Coin\nx : Nat\nx = Zero\n",
                ["x"], b"error[")
         reject(directory, "x : Nat\nx = Zero\n", ["y"], b"no definition named")
+        mixed = MIXED.read_text()
+        reject(directory, mixed.replace("first {0} {1}", "first {0} {0}"),
+               ["answer"], b"expected Type, found Type 1")
+        reject(directory, mixed + "invalid {u : Level} : Type u\ninvalid = Type u\n",
+               ["answer"], b"cannot establish the type of 'invalid' for all levels")
+        # Even a generated instance with the right entry type needs a concrete wrapper.
+        reject(directory, "zeroAt {u : Level} : Nat\nzeroAt = Zero\nanswer : Nat\nanswer = zeroAt {1}\n",
+               ["zeroAt{1}"], b"no definition named")
         reject(directory, "Nat.Zero : Bit\n", [], b"Core rejected")
         existing = directory / "keep"
         before = existing.read_bytes()
@@ -135,7 +182,7 @@ def test(clean):
         for args in [[], ["On"], ["On", "On", "On"], ["On", "on"], ["", "On"]]:
             expect([clean / name, *args], 2, b"", b"expected two arguments, each Off or On\n",
                    cwd=clean, env={})
-    for name, answer in [("one", b"1\n"), ("three", b"3\n")]:
+    for name, answer in [("one", b"1\n"), ("two", b"2\n"), ("three", b"3\n")]:
         expect([clean / name], 0, answer, b"", cwd=clean, env={})
         expect([clean / name, "Off"], 2, b"", b"expected no arguments\n", cwd=clean, env={})
 

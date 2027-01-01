@@ -4,16 +4,18 @@ module Prelude.Fold where
 
   -- N.Nat.elim may reuse its base. Recurse on linear functions so the
   -- base is the identity and the seed is supplied only once, at the end.
-  foldNat : (%0 A : Type) -> %1 A ->
+  -- The annotation on advance exposes the arrow to symbolic checking.
+  foldNat {u : Level} : (%0 A : Type u) -> %1 A ->
             %w ((%0 k : N.Nat) -> %1 A -> A) -> %1 N.Nat -> A
   foldNat A seed step n =
-    N.Nat.elim (\_ -> %1 A -> A) (\x -> x) (\k rec x -> step k (rec x)) n seed
+    (\(%1 advance : %1 A -> A) -> advance seed)
+      (N.Nat.elim {u} (\_ -> %1 A -> A) (\x -> x) (\k rec x -> step k (rec x)) n)
 
   -- Both equations hold for an arbitrary seed and step.
   _ : (%0 A : Type) -> (%0 z : A) -> (%0 s : (%0 k : N.Nat) -> %1 A -> A) ->
-      E.Id A (foldNat A z s N.Zero) z
-  _ A z s = E.Refl
+      E.Id A (foldNat A z s N.Nat.Zero) z
+  _ A z s = E.Id.Refl
 
   _ : (%0 A : Type) -> (%0 z : A) -> (%0 s : (%0 k : N.Nat) -> %1 A -> A) ->
-      (%0 k : N.Nat) -> E.Id A (foldNat A z s (N.Succ k)) (s k (foldNat A z s k))
-  _ A z s k = E.Refl
+      (%0 k : N.Nat) -> E.Id A (foldNat A z s (N.Nat.Succ k)) (s k (foldNat A z s k))
+  _ A z s k = E.Id.Refl

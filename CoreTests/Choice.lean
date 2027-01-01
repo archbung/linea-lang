@@ -34,18 +34,18 @@ def resumed : T 4 := choose ·₁ .var 2 ·₁ .var 1 ·₁ .var 3
 
 /-! ## Non-conversion in any loaded table of this size -/
 
-private theorem normal {ds : Library 51} {t : T 4}
-    (h : (search ds t 1).map Subtype.val = some t) : Normal ds t := by
+private theorem normal {ds : Library width} {t : T 4}
+    (h : (search ds t 1).map Subtype.val = some t) : Mixed.Marked.Normal ds.program t := by
   obtain ⟨r, _, e⟩ := Option.map_eq_some_iff.mp h
   exact e ▸ r.property.2
 
 /-- The direct program is stuck at the bit. The other takes one β step
 and is stuck applying the selected operator. Neither can use ι. -/
-theorem beyondConversion {ds : Library 51} (ok : ds.load = true) : ¬ Conv ds direct late := by
+theorem beyondConversion {ds : Library width} (ok : ds.load = true) : ¬ Mixed.Conv ds.program direct late := by
   intro h
-  have step : Step ds late resumed := .beta
-  have directNormal : Normal ds direct := normal (by rfl')
-  have resumedNormal : Normal ds resumed := normal (by rfl')
+  have step : Mixed.Step ds.program late resumed := .beta
+  have directNormal : Mixed.Marked.Normal ds.program direct := normal (by rfl')
+  have resumedNormal : Mixed.Marked.Normal ds.program resumed := normal (by rfl')
   have sameNormalForm := Checker.unique ok directNormal resumedNormal (h.trans (.red step))
   exact (by decide : direct ≠ resumed) sameNormalForm
 
@@ -60,14 +60,14 @@ def source : String := include_str "../examples/choice.linea"
 -- intact so reduction cannot conceal a usage error.
 def body (s : Linea.Surface.Source) (name : String) (q : Grade) : Option (T 4) := do
   let entry ← s.definitions.lookup name
-  if h : s.size = 51 then
-    let t : Term 51 := h ▸ entry.term
+  if h : s.size = width then
+    let t : Term width := h ▸ entry.term
     let .lam a _ (.lam b _ (.lam c _ (.lam .one _ v))) := t | none
     guard (a == q && b == q && c == q)
     return v
   else none
 
-def locals : Locals 51 4 :=
+def locals : Locals width 4 :=
   .push (.push (.push (.push .empty bit) endo) endo) bit
 
 local infixl:70 " ·₀ " => Term.app Grade.zero

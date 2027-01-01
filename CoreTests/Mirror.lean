@@ -8,14 +8,14 @@ local instance : BEq String := ⟨fun a b => decide (a = b)⟩
 local infixl:70 " ·₀ " => Term.app Grade.zero
 
 def source : String := include_str "../examples/mirror.linea"
-def locals : Locals 51 3 :=
+def locals : Locals width 3 :=
   .push (.push (.push .empty (.univ 0)) (g "Nat")) (g "Tree" ·₀ .var 1 ·₀ .var 0)
 
 def opened (s : Linea.Surface.Source) (name : String) (q : Grade) : Option (T 3 × T 3) := do
   let entry ← s.definitions.lookup name
-  if h : s.size = 51 then
-    let t : Term 51 := h ▸ entry.term
-    let a : Term 51 := h ▸ entry.type
+  if h : s.size = width then
+    let t : Term width := h ▸ entry.term
+    let a : Term width := h ▸ entry.type
     let .lam .zero _ (.lam .zero _ (.lam p _ v)) := t | none
     let .pi .zero _ (.pi .zero _ (.pi r _ b)) := a | none
     guard (p == q && r == q)
@@ -59,13 +59,13 @@ private def treeRow (u : Budget m) : Matrix 3 m where
 
 /-- Specialize the open check to any typed substitution. Each finite
 reduct retains the substituted result type and the tree's allowance. -/
-theorem residuals {ds : Library 51} {t a : T 3} {r : Locals 51 m}
-    {s : Subst (51+3) (51+m)} {u : Budget m} {out : T m}
+theorem residuals {ds : Library width} {t a : T 3} {r : Locals width m}
+    {s : Subst (width+3) (width+m)} {u : Budget m} {out : T m}
     (checked : Judgment ds locals t a (Budget.single 0))
-    (valid : r.Valid ds.signature (Conv ds)) (fixed : Fixed s)
-    (typed : Images ds (locals.context ds.signature) (r.context ds.signature) s)
+    (valid : r.Valid ds.signature (Mixed.Conv ds.program)) (fixed : Fixed s)
+    (typed : Mixed.Images ds (locals.context ds.signature) (r.context ds.signature) s)
     (paid : Usage.Demand ds.signature (s (Slot.loc 0)) u)
-    (path : Steps ds (t.subst s) out) : Judgment ds r out (a.subst s) u := by
+    (path : Mixed.Steps ds.program (t.subst s) out) : Judgment ds r out (a.subst s) u := by
   have row : (treeRow u).act (Budget.single 0) = u := Budget.scale_one u
   have pay : Usage.Rows ds.signature s (treeRow u) (Budget.single 0) := by
     intro i live
@@ -74,7 +74,8 @@ theorem residuals {ds : Library 51} {t a : T 3} {r : Locals 51 m}
       rw [row]
       exact paid
     · simp [Budget.single, e] at live
-  have h := (checked.2.subst valid fixed typed pay).preserve (Library.loaded checked.1) path
+  have h := Mixed.Checked.preserve (Library.loaded checked.1)
+    (Mixed.Checked.subst checked.2 valid fixed typed pay) path
   rw [row] at h
   exact ⟨checked.1, h⟩
 

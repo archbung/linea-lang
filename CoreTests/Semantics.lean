@@ -1,8 +1,13 @@
-import Linea.Library
+import Linea.Core.DeclarationEquality
+import CoreTests.Prelude
 import Linea.Core
+import Linea.Core.Mixed.LibraryFacts
+import Linea.Core.Mixed.RealDataSound
 
 namespace SemanticTests
+open Tests.Prelude (width)
 open Linea.Core.Semantics
+open Linea.Core.Mixed.Marked (Declared)
 
 namespace NumericIndex
 open Linea.Core Linea.Core.Checker
@@ -17,7 +22,7 @@ def fam : Family 3 where
     (.field .one (.var 0) (.result (.atTerm (.var 1))))⟩]
   elim := ⟨2, 2⟩
 
-def ds : Library 3 := [fam]
+def ds : Library 3 := Library.ofFamilies [fam]
 
 theorem admitted : ds.admit = true := by decide +kernel
 
@@ -53,12 +58,12 @@ def replace : Fin 2 → Term (3+3) := Slot.cons pack (fun _ => .var 0)
 def applied := unpack.subst (Subst.ofLocals (Nat.le_refl 3) replace)
 
 -- Raw dispatch ignores B and exposes A,x to the method.
-theorem equation : Conv ds applied (.var 1) := by
+theorem equation : Mixed.Conv ds.program applied (.var 1) := by
   let m := method.subst (Subst.ofLocals (Nat.le_refl 3) replace)
   let rhs : Term (3+3) := .app .one (.app .zero m (.var 2)) (.var 1)
-  have fire : Step ds applied (.app .zero rhs (.var 0)) := .appL (.root rfl)
-  exact (Conv.red fire).trans ((Conv.red (.appL (.appL .beta))).trans
-    ((Conv.red (.appL .beta)).trans (.red .beta)))
+  have fire : Mixed.Step ds.program applied (.app .zero rhs (.var 0)) := .appL (.root rfl)
+  exact (Mixed.Conv.red fire).trans ((Mixed.Conv.red (.appL (.appL .beta))).trans
+    ((Mixed.Conv.red (.appL .beta)).trans (.red .beta)))
 
 end NumericIndex
 
@@ -147,37 +152,37 @@ theorem controls (e : Val 3) :
 open NumericIndex (ds admitted equation unpack_judgment pack_judgment)
 open Domain (push)
 
-abbrev g := GraphReal.vals ds
+abbrev g := Mixed.Real.vals ds
 
-theorem real : Real ds.types g := GraphReal.real admitted
+theorem real : Real ds.types g := Mixed.Real.real admitted
 
 theorem familyAt (b : D) : app (g 2) b = code fam.ctors g b := by
   have hf : g 2 = GraphBuild.interp fam g :=
-    GraphReal.family admitted (F := fam) (.head _)
+    Mixed.Real.family admitted (F := fam) ⟨_,.head _,rfl⟩
   rw [hf]
   exact GraphBuild.forkRead laws fam.ctors g b
 
 theorem shared (b a x : D) :
     H (app (app (g 1) a) x) (app (g 2) b) ↔ b = a ∧ H a U ∧ H x a := by
   have hc : g 1 = ctor fam packet :=
-    GraphReal.constructor (Library.loaded admitted) (F := fam) (.head _) (c := packet) (.head _)
+    Mixed.Real.constructor (Library.loaded admitted) (F := fam) ⟨_,.head _,rfl⟩ (c := packet) (.head _)
   rw [hc,familyAt,actual]
 
 theorem raw (b a x : D) :
     den NumericIndex.applied (push (push (push g a) x) b) = x :=
-  conversion (Library.loaded admitted)
-    ((((GraphReal.pinned (ds := ds)).push a).push x).push b) equation
+  Mixed.Graph.conversion (Library.loaded admitted)
+    ((((Mixed.Real.pinned (ds := ds) (codes := Mixed.Real.codes ds)).push a).push x).push b) equation
 
 theorem typedPack (a x b : D) (ha : H a U) (hx : H x a) (hb : H b U) :
     H (den NumericIndex.pack (push (push (push g a) x) b)) (app (g 2) a) :=
-  fundamental (Library.loaded admitted) pack_judgment.2.2.1
-    ((((GraphReal.pinned (ds := ds)).push a).push x).push b)
+  Mixed.Real.fundamental (Library.loaded admitted) pack_judgment.2.2.1
+    ((((Mixed.Real.pinned (ds := ds) (codes := Mixed.Real.codes ds)).push a).push x).push b)
     (((real.push (a := .univ 0) ha).push (a := .var 0) hx).push (a := .univ 0) hb)
 
 theorem typedUnpack (b w : D) (hb : H b U) (hw : H w (app (g 2) b)) :
     H (den NumericIndex.unpack (push (push g b) w)) b :=
-  fundamental (Library.loaded admitted) unpack_judgment.2.2.1
-    (((GraphReal.pinned (ds := ds)).push b).push w)
+  Mixed.Real.fundamental (Library.loaded admitted) unpack_judgment.2.2.1
+    (((Mixed.Real.pinned (ds := ds) (codes := Mixed.Real.codes ds)).push b).push w)
     ((real.push (a := .univ 0) hb).push (a := NumericIndex.T (.var 0)) hw)
 
 theorem separates :
@@ -213,18 +218,18 @@ def branch : Constructor 4 true 1 :=
 def tree : Family 4 :=
   ⟨⟨0,0⟩,1,.snoc .nil (.univ 0), some (.var 0),0,[tip,branch],⟨3,3⟩,.one,[]⟩
 
-def ds : Library 4 := [tree]
+def ds : Library 4 := Library.ofFamilies [tree]
 
 theorem admitted : ds.admit = true := by decide +kernel
 
-def g : Val 4 := Meaning.world ds (codes ds)
+def g : Val 4 := Mixed.Real.vals ds
 def atIndex (A i : D) : D := app (app (g (Slot.decl (n := 0) tree.key.level)) A) i
 def E (A : D) := push g A
 
 variable {A : D} (ha : H A (atom (.u 0)))
 
 theorem small (ha : H A (atom (.u 0))) : Small 0 tree.ctors (E A) := by
-  apply GraphTypes.small (g := g) (F := tree) admitted (.head _)
+  apply Mixed.Real.small (g := g) (a := ⟨⟨0, []⟩,tree⟩) admitted (.head _)
   · exact fun _ h => False.elim (Nat.not_lt_zero _ h)
   · exact .snoc .nil ha
 
@@ -232,9 +237,7 @@ include ha in
 theorem evaluatedAt (i : D) : atIndex A i = code tree.ctors (E A) i := by
   have fit : GraphBase.Fits g tree.params (E A) := .snoc .nil ha
   have head : g (Slot.decl (n := 0) tree.key.level) = interp tree g :=
-    (Meaning.pin (ds := ds) (codes := codes ds) _).trans
-      ((getType (Library.loaded admitted) (F := tree) (.head _)).trans
-        (stable admitted (.head _)))
+    Mixed.Real.family admitted (F := tree) ⟨_,.head _,rfl⟩
   rw [atIndex, head]
   have eq : app (interp tree g) A = lam (code tree.ctors (E A)) := evaluated laws tree fit
   rw [eq]
@@ -386,20 +389,21 @@ theorem bits :
 end GraphTree
 
 namespace Bridge
-open Linea.Core Linea.Core.Canonical Linea.Core.Dispatch
+open Linea.Core Linea.Core.Mixed.Canonical Linea.Core.Dispatch
 variable {d n : Nat} {ds : Library d} {D : Family d}
 
-theorem observe {x : Term d} {xs : Args d} (ok : ds.load = true) (mem : D ∈ ds)
-    (typed : Typed ds (n := 0) ds.types x (applyArgs (head D.key.level) xs))
-    (sn : StronglyNormalizing ds (n := 0) x) :
-    ∃ y, Steps ds (n := 0) x y ∧ Normal ds (n := 0) y ∧ Value D (n := 0) y := by
+theorem observe {x : Term d} {xs : Args d} (ok : ds.load = true) (mem : Declared ds D)
+    (typed : Mixed.Typed ds (n := 0) ds.types x (applyArgs (head D.key.level) xs))
+    (sn : Mixed.Marked.StronglyNormalizing ds.program (n := 0) x) :
+    ∃ y, Mixed.Steps ds.program (n := 0) x y ∧ Mixed.Marked.Normal ds.program (n := 0) y ∧ Value D (n := 0) y := by
   obtain ⟨y,p,h⟩ := Checker.normalize ds (n := 0) x sn
-  have v : Locals.Valid ds.signature (Conv ds) .empty := trivial
-  exact ⟨y,p,h,canonical ok mem (typed.steps (v.ready ok) p) h⟩
+  have v : Checker.Valid ds .empty := trivial
+  have shape := Mixed.Canonical.classify ok (Mixed.preserve ok v typed p) rfl HEq.rfl h
+  exact ⟨y,p,h,(shape.output ok (mem.family ok)).value ok mem⟩
 
-theorem noEmpty {x : Term d} {xs : Args d} (ok : ds.load = true) (mem : D ∈ ds)
+theorem noEmpty {x : Term d} {xs : Args d} (ok : ds.load = true) (mem : Declared ds D)
     (empty : D.ctors = []) (sn : Checker.TypedSN ds) :
-    ¬ Typed ds (n := 0) ds.types x (applyArgs (head D.key.level) xs) := by
+    ¬ Mixed.Typed ds (n := 0) ds.types x (applyArgs (head D.key.level) xs) := by
   intro h
   obtain ⟨_,_,_,c,hc,_⟩ := observe ok mem h (sn (l := .empty) trivial h)
   rw [empty] at hc
@@ -409,12 +413,9 @@ theorem weakenTrack {z qs} {x : Term (d+n)} (h : Track ds x z qs) :
     Track ds (n := n+1) x.weaken z qs := by
   cases h with
   | sort => exact .sort
-  | @data D c _ us _ hd hc eq =>
+  | @spine _ _ us _ _ _ slot eq =>
     rw [Term.weaken,Term.rename_eq_subst,apply_subst,head,Term.subst,Ren.fixed_succ]
-    exact .data hd hc (by rw [replace,List.map_map]; exact eq)
-  | @elim r _ us _ hd eq =>
-    rw [Term.weaken,Term.rename_eq_subst,apply_subst,head,Term.subst,Ren.fixed_succ]
-    exact .elim hd (by rw [replace,List.map_map]; exact eq)
+    exact .spine slot (by rw [replace,List.map_map]; exact eq)
 
 theorem weakenClass {x a : Term (d+n)} (h : Class ds x a) :
     Class ds (n := n+1) x.weaken a.weaken := by
@@ -423,8 +424,8 @@ theorem weakenClass {x a : Term (d+n)} (h : Class ds x a) :
   | spine tr sh e => exact .spine (weakenTrack tr) sh.weaken (e.rename Ren.fixed_succ)
 
 theorem classifyWith {Γ : Context (d+n)} {x A : Term (d+n)} (ok : ds.load = true)
-    (h : Typed ds Γ x A) (good : ∀ i, Class ds (.var i) (Γ i))
-    (nf : Normal ds x) : Class ds x A := by
+    (h : Mixed.Typed ds Γ x A) (good : ∀ i, Class ds (.var i) (Γ i))
+    (nf : Mixed.Marked.Normal ds.program x) : Class ds x A := by
   induction h with
   | var => exact good _
   | univ | pi => exact .spine .sort .sort (.refl _)
@@ -443,38 +444,39 @@ theorem goodAt (ok : ds.load = true) (i : Nat) (j : Fin (d+1)) :
 
 theorem impossible {x : Term (d+1)} (ok : ds.load = true)
     (h : Class ds (n := 1) x (.var 0)) : False := by
-  have normal : Normal ds (n := 1) (.var 0) := by
+  have normal : Mixed.Marked.Normal ds.program (n := 1) (.var 0) := by
     intro y e
     cases e with | root e => contradiction
-  have clash {q a b} (e : Conv ds (n := 1) (.pi q a b) (.var 0)) : False := by
-    obtain ⟨_,p,r⟩ := e.join ok
-    obtain ⟨_,_,rfl,_⟩ := pathPi p
+  have clash {q a b} (e : Mixed.Conv ds.program (n := 1) (.pi q a b) (.var 0)) : False := by
+    obtain ⟨_,p,r⟩ := e.join (Mixed.disjoint ok)
+    obtain ⟨_,_,rfl,_⟩ := Mixed.pathPi p
     cases normal.stop r
   cases h with
   | lam e => exact clash e
   | spine tr sh e =>
     cases sh with
-    | more | scrut => exact clash e
-    | sort =>
-      obtain ⟨_,p,r⟩ := e.join ok
-      cases (normal.stop r).trans p.univ
-    | data =>
-      cases tr with
-      | data hd _ _ =>
-        obtain ⟨_,p,r⟩ := e.join ok
-        obtain ⟨_,eq,_⟩ := steps_spine (disjoint ok hd (.head _)) p
-        have bad := congrArg (fun t => view (d := d) (n := 1) t []) ((normal.stop r).trans eq)
-        rw [view_args] at bad
-        contradiction
+    | more | input => exact clash e
+    | @sort _ i =>
+      obtain ⟨_,p,r⟩ := e.join (Mixed.disjoint ok)
+      have nf : Mixed.Marked.Normal ds.program (n := 1) (.univ i) := by
+        intro y st
+        cases st with | root e => contradiction
+      cases (normal.stop r).trans (nf.stop p).symm
+    | output =>
+      obtain ⟨_,p,r⟩ := e.join (Mixed.disjoint ok)
+      obtain ⟨_,eq,_⟩ := Mixed.steps_spine (tr.output.rigid ok) p
+      have bad := congrArg (fun t => view (d := d) (n := 1) t []) ((normal.stop r).trans eq)
+      rw [view_args] at bad
+      contradiction
 
 theorem noBottom (ok : ds.load = true) (sn : Checker.TypedSN ds) (i : Nat) (q : Grade)
-    (t : Term d) : ¬ Typed ds (n := 0) ds.types t (.pi q (.univ i) (.var 0)) := by
+    (t : Term d) : ¬ Mixed.Typed ds (n := 0) ds.types t (.pi q (.univ i) (.var 0)) := by
   intro ht
   have v : Checker.Valid ds (ctx d i) := ⟨trivial,i+1,.univ⟩
   have app : Checker.Typing ds (ctx d i) (.app q t.weaken (.var 0)) (.var 0) :=
     HasType.app (b := .var 0) .univ (.var (i := 0)) (ht.weaken (.univ i)) (.var (i := 0))
   obtain ⟨_,p,nf⟩ := Checker.normalize ds _ (sn v app)
-  exact impossible ok (classifyWith ok (app.steps (v.ready ok) p) (goodAt ok i) nf)
+  exact impossible ok (classifyWith ok (Mixed.preserve ok v app p) (goodAt ok i) nf)
 
 end Bridge
 
@@ -484,8 +486,8 @@ open Linea.Core Linea.Core.Dispatch
 variable {d : Nat} {ds : Library d} {D : Family d} {t u f A B : Term d} {xs : Args d}
 
 abbrev Closed (ds : Library d) := Checker.Typing ds (n := 0) .empty
-abbrev NF (ds : Library d) := Normal ds (n := 0)
-abbrev Eqv (ds : Library d) := Conv ds (n := 0)
+abbrev NF (ds : Library d) := Mixed.Marked.Normal ds.program (n := 0)
+abbrev Eqv (ds : Library d) := Mixed.Conv ds.program (n := 0)
 abbrev spine (j : Fin d) (xs : Args d) := applyArgs (head (n := 0) j) xs
 
 /-- Invert a constructor at its generated telescope. Each argument is checked
@@ -520,7 +522,7 @@ private theorem bound {x : Term d} {q : Grade} (h : (q,x) ∈ xs)
     · exact ih (f := .app p.1 f p.2) h nf
 
 private theorem invert {qs : List Grade} (ok : ds.load = true)
-    (pr : Principal ds (n := 0) ds.types f A)
+    (pr : Mixed.Principal ds (n := 0) ds.types f A)
     (sh : Canonical.Shape (n := 0) (.data D) qs A)
     (ty : Closed ds (applyArgs f xs) B) (gr : xs.map Prod.fst = qs)
     (args : ∀ q x, (q,x) ∈ xs → NF ds x ∧ ∀ a, Closed ds x a → P x a) :
@@ -532,9 +534,9 @@ private theorem invert {qs : List Grade} (ok : ds.load = true)
     subst qs
     cases sh with
     | more sh =>
-      have w : Ready ds (n := 0) ds.types :=
-        Locals.Valid.ready (l := .empty) (ds := ds) trivial ok
-      have ht : Has ds (n := 0) ds.types (applyArgs (.app q f x) xs) := ⟨_,ty⟩
+      have w : Mixed.Ready ds (n := 0) ds.types :=
+        Mixed.Ready.ofValid (l := .empty) (ds := ds) trivial ok
+      have ht : Mixed.Has ds (n := 0) ds.types (applyArgs (.app q f x) xs) := ⟨_,ty⟩
       obtain ⟨hx,next⟩ := pr.advance w ht.head
       obtain ⟨n,k⟩ := args q x (.head _)
       exact .more hx n (k _ hx) (ih next (sh.sub (Subst.preserves_instantiate (d := d) (n := 0) x))
@@ -544,15 +546,20 @@ def Layer (ds : Library d) (D : Family d) (P : Term d → Term d → Prop) (t A 
   ∃ c ∈ D.ctors, ∃ ys, t = spine c.key.level ys ∧
     ys.map Prod.fst = ctorGrades D c ∧ Read ds P A (D.constructorType c) ys
 
-theorem layer (ok : ds.load = true) (mem : D ∈ ds)
+theorem layer (ok : ds.load = true) (mem : Declared ds D)
     (h : Closed ds t (spine D.key.level xs)) (nf : NF ds t)
     (children : ∀ x : Term d, sizeOf x < sizeOf t → NF ds x → ∀ a, Closed ds x a → P x a) :
     Layer ds D P t (spine D.key.level xs) := by
-  obtain ⟨c,hc,ys,rfl,gr⟩ := canonical ok mem h nf
+  have val := ((Mixed.Canonical.classify ok h rfl HEq.rfl nf).output ok
+    (mem.family ok)).value ok mem
+  obtain ⟨c,hc,ys,rfl,gr⟩ := val
   have entry : (c.key,D.constructorType c) ∈ ds.entries :=
-    List.mem_flatMap.mpr ⟨D,mem,List.mem_append_left _ (.tail _ (List.mem_map.mpr ⟨c,hc,rfl⟩))⟩
-  have pr : Principal ds (n := 0) ds.types (head c.key.level) (D.constructorType c) := by
-    rw [← Library.entry ok entry]
+    by
+      obtain ⟨a,ha,rfl⟩ := mem
+      exact List.mem_flatMap.mpr ⟨_,ha,List.mem_append_left _ (.tail _ (List.mem_map.mpr ⟨c,hc,rfl⟩))⟩
+  have pr : Mixed.Principal ds (n := 0) ds.types (head c.key.level) (D.constructorType c) := by
+    have typed : ds.types (Slot.decl (n := 0) c.key.level) = _ := Mixed.entry (Mixed.ordered ok) entry
+    rw [← typed]
     exact ⟨.var,fun k => k.var_inv⟩
   refine ⟨c,hc,ys,rfl,gr,?_⟩
   apply invert ok pr (Canonical.Shape.bind _ (Canonical.constructor c.fields (Canonical.base D))) h gr
@@ -563,11 +570,11 @@ theorem layer (ok : ds.load = true) (mem : D ∈ ds)
 /-- Induct over all normal data arguments, including erased ones.
 The motive can ask for a different family at each child. -/
 theorem inductionOnData (ok : ds.load = true)
-    (rule : ∀ E ∈ ds, ∀ (x : Term d) ys,
-      Layer ds E (fun u _ => ∀ F ∈ ds, ∀ zs, Closed ds u (spine F.key.level zs) →
+    (rule : ∀ E, Declared ds E → ∀ (x : Term d) ys,
+      Layer ds E (fun u _ => ∀ F, Declared ds F → ∀ zs, Closed ds u (spine F.key.level zs) →
         P u (spine F.key.level zs)) x (spine E.key.level ys) → P x (spine E.key.level ys))
     {D : Family d} {t : Term d} {xs : Args d}
-    (mem : D ∈ ds) (h : Closed ds t (spine D.key.level xs)) (nf : NF ds t) :
+    (mem : Declared ds D) (h : Closed ds t (spine D.key.level xs)) (nf : NF ds t) :
     P t (spine D.key.level xs) := by
   apply rule D mem _ _
   apply layer ok mem h nf
@@ -577,14 +584,12 @@ termination_by sizeOf t
 
 abbrev Plain (ds : Library d) (D : Family d) := Layer ds D (fun _ _ => True)
 
-theorem observe (ok : ds.load = true) (mem : D ∈ ds)
-    (h : Closed ds t (spine D.key.level xs)) (sn : StronglyNormalizing ds (n := 0) t) :
-    ∃ y, Steps ds (n := 0) t y ∧ NF ds y ∧ Closed ds y (spine D.key.level xs) ∧
+theorem observe (ok : ds.load = true) (mem : Declared ds D)
+    (h : Closed ds t (spine D.key.level xs)) (sn : Mixed.Marked.StronglyNormalizing ds.program (n := 0) t) :
+    ∃ y, Mixed.Steps ds.program (n := 0) t y ∧ NF ds y ∧ Closed ds y (spine D.key.level xs) ∧
       Plain ds D y (spine D.key.level xs) := by
   obtain ⟨y,path,norm⟩ := Checker.normalize ds (n := 0) t sn
-  have w : Ready ds (n := 0) ds.types :=
-    Locals.Valid.ready (l := .empty) (ds := ds) trivial ok
-  have ty := h.steps w path
+  have ty := Mixed.preserve ok (l := .empty) trivial h path
   exact ⟨y,path,norm,ty,layer ok mem ty norm (by intros; trivial)⟩
 
 variable {j k i : Fin d} {ys : Args d}
@@ -617,99 +622,113 @@ private theorem last (h : ArgsRel (Eqv ds) (xs ++ [(.zero,t)]) (ys ++ [(.zero,u)
     | nil => cases h with | cons _ z => cases xs <;> cases z
     | cons _ ys => cases h with | cons _ z => exact ih z
 
-theorem indexHead (ok : ds.load = true) (rigid : find ds j = none)
+theorem indexHead (ok : ds.load = true) (rigid : Mixed.lookup ds.program j = none)
     (shape : Forces j k (n := 0) A)
     (r : Read ds P (spine j (xs ++ [(.zero,t)])) A ys) :
     ∃ zs, Eqv ds (spine k zs) t := by
   induction r with
   | done e =>
     cases shape with
-    | binder => exact (e.symm.rigid_pi ok rigid).elim
+    | binder =>
+      obtain ⟨_,p⟩ := Mixed.Marked.rigidHead ok rigid e
+      obtain ⟨_,_,eq,_⟩ := Mixed.pathPi p
+      have v := congrArg (fun t => view (d := d) (n := 0) t []) eq
+      rw [view_args] at v
+      contradiction
     | result ps zs =>
       have eq : Eqv ds (spine j (ps ++ [(.zero,spine k zs)]))
           (spine j (xs ++ [(.zero,t)])) := by
         unfold spine
         rw [Dispatch.append]
         exact e
-      exact ⟨zs,last (eq.apps_inj ok rigid rigid).2⟩
+      exact ⟨zs,last (eq.apps_inj (Mixed.disjoint ok) rigid rigid).2⟩
   | more _ _ _ _ ih =>
     cases shape with
     | binder h => exact ih (h.sub (Subst.preserves_instantiate (d := d) (n := 0) _))
 
 /-- An omitted index is empty even if there are many constructors.
 Only the proposed inhabitant needs to normalize. -/
-theorem noIndex (ok : ds.load = true) (mem : D ∈ ds)
-    (rk : find ds k = none) (ri : find ds i = none) (diff : k ≠ i)
+theorem noIndex (ok : ds.load = true) (mem : Declared ds D)
+    (rk : Mixed.lookup ds.program k = none) (ri : Mixed.lookup ds.program i = none) (diff : k ≠ i)
     (result : ∀ c ∈ D.ctors, Forces D.key.level k (n := 0) (D.constructorType c))
-    (sn : StronglyNormalizing ds (n := 0) t) :
+    (sn : Mixed.Marked.StronglyNormalizing ds.program (n := 0) t) :
     ¬ Closed ds t (spine D.key.level (xs ++ [(.zero,spine i ys)])) := by
   intro h
   obtain ⟨_,_,_,_,c,hc,_,_,_,r⟩ := observe ok mem h sn
-  obtain ⟨_,e⟩ := indexHead ok (disjoint ok mem (.head _)) (result c hc) r
-  exact diff (e.apps_inj ok rk ri).1
+  obtain ⟨_,e⟩ := indexHead ok (mem.family ok) (result c hc) r
+  exact diff (e.apps_inj (Mixed.disjoint ok) rk ri).1
 
 namespace Prelude
 
 /- A literal table permits kernel reduction without evaluating the frontend
 in the kernel. The regression below compares every field, including names,
 indices, recursive markers, and alternative scrutiny modes. -/
-abbrev T := Term 51
-abbrev key (i : Fin 51) : Key 51 := ⟨i.val,i⟩
-abbrev g (i : Fin 51) : T := head (n := 0) i
-abbrev globalAt {n} (i : Fin 51) : Term (51+n) := head i
+abbrev T := Term width
+abbrev key (i : Fin width) : Key width := ⟨i.val,i⟩
+abbrev g (i : Fin width) : T := head (n := 0) i
+abbrev globalAt {n} (i : Fin width) : Term (width+n) := head i
 
-def emptyF : Family 51 :=
+def emptyF : Family width :=
   ⟨key 0,0,.nil,none,0,[],key 1,.one,[(key 2,.many)]⟩
-def unitF : Family 51 :=
+def unitF : Family width :=
   ⟨key 3,0,.nil,none,0,[⟨key 4,.result .none⟩],key 5,.one,[(key 6,.many),(key 7,.zero)]⟩
-def bitF : Family 51 :=
+def bitF : Family width :=
   ⟨key 8,0,.nil,none,0,[⟨key 9,.result .none⟩,⟨key 10,.result .none⟩],
     key 11,.one,[(key 12,.many)]⟩
-def natF : Family 51 :=
+def natF : Family width :=
   ⟨key 13,0,.nil,none,0,[⟨key 14,.result .none⟩,
     ⟨key 15,.child .one .none (.result .none)⟩],key 16,.one,[(key 17,.many)]⟩
-abbrev small : Parameters 51 1 := .snoc .nil (.univ 0)
-def sigmaF : Family 51 :=
+abbrev small : Parameters width 1 := .snoc .nil (.univ 0)
+def sigmaF : Family width :=
   ⟨key 18,2,.snoc small (.pi .zero (.var 0) (.univ 0)),none,0,
     [⟨key 19,.field .one (.var 1) (.field .one (.app .zero (.var 1) (.var 0)) (.result .none))⟩],
     key 20,.one,[(key 21,.many)]⟩
-def idF : Family 51 :=
+def idF : Family width :=
   ⟨key 22,2,.snoc small (.var 0),some (.var 1),0,
     [⟨key 23,.result (.atTerm (.var 0))⟩],key 24,.one,[(key 25,.many),(key 26,.zero)]⟩
-def urF : Family 51 :=
+def urF : Family width :=
   ⟨key 27,1,small,none,0,[⟨key 28,.field .many (.var 0) (.result .none)⟩],
     key 29,.one,[(key 30,.many)]⟩
-def listF : Family 51 :=
+def listF : Family width :=
   ⟨key 31,1,small,none,0,[⟨key 32,.result .none⟩,
     ⟨key 33,.field .one (.var 0) (.child .one .none (.result .none))⟩],
     key 34,.one,[(key 35,.many)]⟩
-def vecF : Family 51 :=
+def vecF : Family width :=
   ⟨key 36,1,small,some (globalAt 13),0,[⟨key 37,.result (.atTerm (globalAt 14))⟩,
     ⟨key 38,.field .zero (globalAt 13) (.field .one (.var 1)
       (.child .one (.atTerm (.var 1)) (.result (.atTerm (.app .one (globalAt 15) (.var 2))))))⟩],
     key 39,.one,[(key 40,.many)]⟩
-def finF : Family 51 :=
+def finF : Family width :=
   ⟨key 41,0,.nil,some (g 13),0,[
     ⟨key 42,.field .zero (g 13) (.result (.atTerm (.app .one (globalAt 15) (.var 0))))⟩,
     ⟨key 43,.field .zero (g 13) (.child .one (.atTerm (.var 0))
       (.result (.atTerm (.app .one (globalAt 15) (.var 1)))))⟩],
     key 44,.one,[(key 45,.many)]⟩
-def treeF : Family 51 :=
+def treeF : Family width :=
   ⟨key 46,1,small,some (globalAt 13),0,[
     ⟨key 47,.field .zero (globalAt 13) (.field .one (.var 1) (.result (.atTerm (.var 1))))⟩,
     ⟨key 48,.field .zero (globalAt 13) (.child .one (.atTerm (.var 0))
       (.child .one (.atTerm (.var 1)) (.result (.atTerm (.app .one (globalAt 15) (.var 2))))))⟩],
     key 49,.one,[(key 50,.many)]⟩
 
-def table : Library 51 :=
-  [emptyF,unitF,bitF,natF,sigmaF,idF,urF,listF,vecF,finF,treeF]
+def pairF : Family width :=
+  ⟨key 51,2,.snoc small (.univ 0),none,0,
+    [⟨key 52,.field .one (.var 1) (.field .one (.var 1) (.result .none))⟩],
+    key 53,.one,[(key 54,.many)]⟩
+
+-- Origins count declarations, including intervening definitions. Each
+-- polymorphic block records all of its zero-level arguments.
+def table : Library width :=
+  [.data ⟨⟨0,[]⟩,emptyF⟩, .data ⟨⟨1,[]⟩,unitF⟩, .data ⟨⟨2,[]⟩,bitF⟩,
+   .data ⟨⟨4,[]⟩,natF⟩, .data ⟨⟨5,[0,0]⟩,sigmaF⟩, .data ⟨⟨6,[0]⟩,idF⟩,
+   .data ⟨⟨7,[0]⟩,urF⟩, .data ⟨⟨8,[0]⟩,listF⟩, .data ⟨⟨10,[0]⟩,vecF⟩,
+   .data ⟨⟨13,[]⟩,finF⟩, .data ⟨⟨14,[0]⟩,treeF⟩, .data ⟨⟨15,[0,0]⟩,pairF⟩]
 
 section
-deriving instance DecidableEq for Key, Parameters, Index, Fields, Constructor, ElimMode, Family
 def matchesSource : Bool := Id.run do
   let .ok src := Linea.Library.preludeFile | return false
-  if h : src.size = 51 then
-    return decide ((h ▸ src.env.library : Library 51) = table)
+  if h : src.size = width then
+    return decide ((h ▸ src.env.library : Library width) = table)
   return false
 
 #guard matchesSource
@@ -732,14 +751,14 @@ theorem loaded : table.load = true := Library.loaded admitted
 variable {x y A t : T}
 
 theorem noEmpty (sn : SN) : ¬ Typing t (g 0) :=
-  Bridge.noEmpty (D := emptyF) (xs := []) loaded (.head _) rfl sn
+  Bridge.noEmpty (D := emptyF) (xs := []) loaded ⟨_,.head _,rfl⟩ rfl sn
 
 theorem noBottom (sn : SN) (i : Nat) (q : Grade) :
     ¬ Typing t (.pi q (.univ i) (.var 0)) :=
   Bridge.noBottom loaded sn i q t
 
-theorem finMem : finF ∈ table := by
-  simp [table]
+theorem finMem : Declared table finF :=
+  ⟨⟨⟨13,[]⟩,finF⟩, by simp [table], rfl⟩
 
 theorem finSucc (c : finF.Ctor) (m : c ∈ finF.ctors) :
     Forces finF.key.level 15 (n := 0) (finF.constructorType c) := by
@@ -755,15 +774,15 @@ theorem noFinZero (sn : SN) : ¬ Typing t (fin (g 14)) := by
   exact noIndex (k := 15) (i := 14) (xs := []) (ys := []) loaded finMem rfl rfl
     (by decide) finSucc (sn (l := .empty) trivial h) h
 
-theorem idMem : idF ∈ table := by
-  simp [table]
+theorem idMem : Declared table idF :=
+  ⟨⟨⟨6,[0]⟩,idF⟩, by simp [table], rfl⟩
 
 abbrev identityType (A x y : T) : T := spine 22 [(.zero,A),(.zero,x),(.zero,y)]
 abbrev reflAt (A x : T) : T := spine 23 [(.zero,A),(.zero,x)]
 
 theorem identity (h : Typing t (identityType A x y))
-    (sn : StronglyNormalizing table (n := 0) t) :
-    Eqv table x y ∧ ∃ B z, Steps table (n := 0) t (reflAt B z) ∧
+    (sn : Mixed.Marked.StronglyNormalizing table.program (n := 0) t) :
+    Eqv table x y ∧ ∃ B z, Mixed.Steps table.program (n := 0) t (reflAt B z) ∧
       NF table (reflAt B z) ∧ Eqv table B A ∧ Eqv table z x := by
   obtain ⟨u,path,norm,_,c,hc,ys,rfl,gr,r⟩ := observe (xs := [(.zero,A),(.zero,x),(.zero,y)])
     loaded idMem h sn
@@ -779,7 +798,7 @@ theorem identity (h : Typing t (identityType A x y))
       | done e =>
         change Eqv table (identityType (B.weaken.instantiate z) z z) (identityType A x y) at e
         rw [Term.instantiate_weaken] at e
-        have b := (e.apps_inj loaded rfl rfl).2
+        have b := (e.apps_inj (Mixed.disjoint loaded) rfl rfl).2
         cases b with
         | cons eB b =>
           cases b with
@@ -791,7 +810,8 @@ def numeral : Nat → T
   | 0 => g 14
   | k+1 => .app .one (g 15) (numeral k)
 
-theorem natMem : natF ∈ table := by simp [table]
+theorem natMem : Declared table natF :=
+  ⟨⟨⟨4,[]⟩,natF⟩, by simp [table], rfl⟩
 
 theorem numeralOfNormal {t : T} (ty : Typing t (g 13)) (nf : NF table t) :
     ∃ k, t = numeral k := by
@@ -814,8 +834,8 @@ theorem numeralOfNormal {t : T} (ty : Typing t (g 13)) (nf : NF table t) :
         obtain ⟨k,e⟩ := ih (sizeOf x) (by rw [← eq]; exact small) h n rfl
         exact ⟨k+1,congrArg (Term.app .one (g 15)) e⟩
 
-theorem nat (ty : Typing t (g 13)) (sn : StronglyNormalizing table (n := 0) t) :
-    ∃ k, Steps table (n := 0) t (numeral k) ∧ NF table (numeral k) := by
+theorem nat (ty : Typing t (g 13)) (sn : Mixed.Marked.StronglyNormalizing table.program (n := 0) t) :
+    ∃ k, Mixed.Steps table.program (n := 0) t (numeral k) ∧ NF table (numeral k) := by
   obtain ⟨_,path,nf,ty,_⟩ := observe (xs := []) loaded natMem ty sn
   obtain ⟨k,rfl⟩ := numeralOfNormal ty nf
   exact ⟨k,path,nf⟩
@@ -834,14 +854,14 @@ theorem trees : Typing original treeBit ∧ Typing mirrored treeBit ∧
 
 theorem distinctTrees : ¬ Eqv table original mirrored := by
   intro e
-  have a := (e.apps_inj loaded rfl rfl).2
+  have a := (e.apps_inj (Mixed.disjoint loaded) rfl rfl).2
   cases a with
   | cons _ a =>
     cases a with
     | cons _ a =>
       cases a with
       | cons l =>
-        have b := (l.apps_inj loaded rfl rfl).2
+        have b := (l.apps_inj (Mixed.disjoint loaded) rfl rfl).2
         cases b with
         | cons _ b =>
           cases b with
@@ -849,7 +869,7 @@ theorem distinctTrees : ¬ Eqv table original mirrored := by
             cases b with
             | cons x =>
               have d : Eqv table (spine 9 []) (spine 10 []) := x
-              exact (by decide : (9 : Fin 51) ≠ 10) (d.apps_inj loaded rfl rfl).1
+              exact (by decide : (9 : Fin width) ≠ 10) (d.apps_inj (Mixed.disjoint loaded) rfl rfl).1
 
 /-- Also rules out identification of computed results converting to these two values. -/
 theorem swappedTree (sn : SN) (l : Eqv table x original) (r : Eqv table y mirrored) :
@@ -869,14 +889,14 @@ theorem finiteTests : Typing (g 0) (.univ 0) ∧ Typing (fin (g 14)) (.univ 0) �
 Their typing, budgets and computation require no normalization premise. -/
 open Linea.Core.Checker
 
-def tree {n : Nat} (A k : Term (51+n)) : Term (51+n) :=
+def tree {n : Nat} (A k : Term (width+n)) : Term (width+n) :=
   .app .zero (.app .zero (globalAt 46) A) k
 
-def motive : Term (51+1) :=
+def motive : Term (width+1) :=
   .lam .zero (globalAt 13)
     (.lam .zero (tree (n := 2) (.var 1) (.var 0)) (tree (n := 3) (.var 2) (.var 1)))
 
-def branch (swap : Bool) : Term (51+1) :=
+def branch (swap : Bool) : Term (width+1) :=
   .lam .zero (globalAt 13)
    (.lam .zero (tree (n := 2) (.var 1) (.var 0))
    (.lam .one (tree (n := 3) (.var 2) (.var 1))
@@ -912,7 +932,7 @@ theorem evaluation (s : Bool) : EqualAt table .empty (test s)
   cases s <;> decide +kernel
 
 theorem reduction (s : Bool) :
-    Steps table (n := 0) (test s) (if s then mirrored else original) ∧
+    Mixed.Steps table.program (n := 0) (test s) (if s then mirrored else original) ∧
       NF table (if s then mirrored else original) := by
   have e : (search table (n := 0) (test s) 16).map Subtype.val =
       some (if s then mirrored else original) := by cases s <;> decide +kernel
@@ -948,7 +968,7 @@ namespace Arbitrary
 def bit : Family 4 :=
   ⟨⟨0,0⟩,0,.nil,none,3,[⟨⟨1,1⟩,.result .none⟩,⟨⟨2,2⟩,.result .none⟩],⟨3,3⟩,.one,[]⟩
 
-def ds : Library 4 := [bit]
+def ds : Library 4 := Library.ofFamilies [bit]
 
 def motive : Term 4 := .lam .zero (.var 3) (.univ 2)
 def bottom : Term 4 := .pi .zero (.univ 1) (.var 0)
@@ -979,14 +999,18 @@ theorem real : Real ds.types env := by
   intro i
   have split : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
   rcases split with rfl | rfl | rfl | rfl
-  · have s := GraphTypes.slot (Library.loaded admitted) (g := env) 0 (by
+  · have prior : Prior ds.types env (0 : Fin 4).rev := by
       intro i h
       have q : i = 1 ∨ i = 2 ∨ i = 3 := by simp [Fin.rev] at h; omega
       rcases q with rfl | rfl | rfl
       · exact one
       · exact one
-      · exact uu)
-    change Sorted (den bit.eliminatorType env) at s
+      · exact uu
+    obtain ⟨scope,_,h⟩ := Mixed.Real.sorted_entry (Library.loaded admitted) 0
+    have formed := GraphTypes.literal (d := 4) (n := 0) h (Within.scope scope)
+      (e := env) (fun k hk => prior k ((Library.earlier_slot _ _).mp hk))
+    have s : Sorted (den bit.eliminatorType env) :=
+      Domain.raiseG formed.graph (fun _ _ => trivial)
     change H first (den bit.eliminatorType env)
     refine piIntro s fun m _ sm => piIntro sm fun x hx sx =>
       piIntro sx fun y _ sy => piIntro sy fun v hv _ => ?_
@@ -1011,7 +1035,7 @@ theorem fails : ¬ H (den (.univ 0) env) (den redex env) := by
 
 /-- The generated iota equation and the always-first operation disagree. -/
 theorem wrongEquation :
-    Conv ds (n := 0) redex (.univ 1) ∧ den redex env ≠ den (.univ 1) env := by
+    Mixed.Conv ds.program (n := 0) redex (.univ 1) ∧ den redex env ≠ den (.univ 1) env := by
   refine ⟨.red (.root rfl), ?_⟩
   intro eq
   apply fails
@@ -1031,24 +1055,24 @@ open GraphCode
 
 /-- Read every interpreted declaration at its fitted parameters.
 The full index is compared at the end of each possible telescope. -/
-theorem layer (ok : ds.admit = true) (m : F ∈ ds) {e : Val (d+F.arity)}
-    (fit : Fits (GraphReal.vals ds) F.params e) (i w : D) :
+theorem layer (ok : ds.admit = true) (m : Declared ds F) {e : Val (d+F.arity)}
+    (fit : Fits (Mixed.Real.vals ds) F.params e) (i w : D) :
     H w (if F.index.isSome then app (den (F.head F.key) e) i else den (F.head F.key) e) ↔
       ∃ (c : F.Ctor) (j : Nat) (p : D), F.ctors[j]? = some c ∧
         Args (Members F.ctors e) c.fields e (if F.index.isSome then i else atom .refl) p ∧
         w = make c.fields j p := by
-  rw [GraphReal.head ok m fit, GraphBuild.forkRead laws]
-  exact decode (GraphReal.small ok m fit) _ _
+  rw [Mixed.Real.head ok m fit, GraphBuild.forkRead laws]
+  exact decode (Mixed.Real.smallData ok m fit) _ _
 
 /-- Constructor observations need no domain assumption on the supplied
 values. Parameters are ignored, fields retained in introduction order. -/
-theorem constructed (ok : ds.admit = true) (m : F ∈ ds) (c : F.Ctor)
+theorem constructed (ok : ds.admit = true) (m : Declared ds F) (c : F.Ctor)
     (j : Nat) (posn : F.ctors[j]? = some c) (ps xs : List D)
     (hp : F.arity = ps.length) (hx : (Dispatch.fieldGrades c.fields).length = xs.length) :
-    feed (feed (den (c.key.term (n := 0)) (GraphReal.vals ds)) ps) xs =
+    feed (feed (den (c.key.term (n := 0)) (Mixed.Real.vals ds)) ps) xs =
       make c.fields j (pack xs) := by
-  rw [Key.term,den,GraphReal.constructor (Library.loaded ok) m (List.mem_of_getElem? posn),
-      ctor,GraphReal.positions (Library.loaded ok) m c j posn]
+  rw [Key.term,den,Mixed.Real.constructor (Library.loaded ok) m (List.mem_of_getElem? posn),
+      ctor,Mixed.Real.position (Library.loaded ok) m c j posn]
   rw (occs := .pos [1]) [hp]
   rw [hx,discarded,bundled xs (makeCont _ _)]
 
@@ -1071,13 +1095,15 @@ theorem injectMake {n m : Nat} {b u : Bool} {fs : Fields d b n} {gs : Fields d u
 namespace Prelude
 open Observations.Prelude
 
-def env := GraphReal.vals table
-def value (i : Fin 51) := den (g i) env
+def env := Mixed.Real.vals table
+def value (i : Fin width) := den (g i) env
 
-theorem realized : Real table.types env := GraphReal.real admitted
+theorem realized : Real table.types env := Mixed.Real.real admitted
 
-theorem empty : emptyF ∈ table := .head _
-theorem bit : bitF ∈ table := .tail _ (.tail _ (.head _))
+theorem empty : Declared table emptyF :=
+  ⟨⟨⟨0,[]⟩,emptyF⟩, by simp [table], rfl⟩
+theorem bit : Declared table bitF :=
+  ⟨⟨⟨2,[]⟩,bitF⟩, by simp [table], rfl⟩
 
 theorem emptyVoid {x} (h : H x (value 0)) : False := by
   obtain ⟨c,j,p,posn,_⟩ := (layer admitted empty .nil (atom .refl) x).mp h
@@ -1085,7 +1111,7 @@ theorem emptyVoid {x} (h : H x (value 0)) : False := by
   simp at posn
 
 theorem noEmpty {t} (h : Typing t (g 0)) : False :=
-  emptyVoid (GraphReal.closed admitted h)
+  emptyVoid (Mixed.Real.closed admitted h)
 
 theorem zeroNeSucc (x : D) : value 14 ≠ app (value 15) x := by
   let z : natF.Ctor := ⟨key 14,.result .none⟩
@@ -1109,7 +1135,7 @@ theorem finZeroVoid {x} (h : H x (app (value 41) (value 14))) : False := by
     simp at posn
 
 theorem noFinZero {t} (h : Typing t (fin (g 14))) : False :=
-  finZeroVoid (GraphReal.closed admitted h)
+  finZeroVoid (Mixed.Real.closed admitted h)
 
 theorem offNeOn : value 9 ≠ value 10 := by
   let off : bitF.Ctor := ⟨key 9,.result .none⟩
@@ -1124,7 +1150,7 @@ theorem offNeOn : value 9 ≠ value 10 := by
 theorem bitValue {t} (h : Typing t (g 8)) :
     den t env = value 9 ∨ den t env = value 10 := by
   obtain ⟨c,j,p,posn,fields,hv⟩ :=
-    (layer admitted bit .nil (atom .refl) (den t env)).mp (GraphReal.closed admitted h)
+    (layer admitted bit .nil (atom .refl) (den t env)).mp (Mixed.Real.closed admitted h)
   rcases j with _|_|j
   · cases posn
     obtain ⟨_,rfl⟩ := fields
@@ -1138,10 +1164,10 @@ theorem bitValue {t} (h : Typing t (g 8)) :
     simp at posn
 
 theorem natural {t} (h : Typing t (g 13)) : ∃ k, den t env = den (numeral k) env := by
-  have codeEq : value 13 = code natF.ctors env (atom .refl) := GraphReal.head admitted natMem .nil
-  have hh : H (den t env) (value 13) := GraphReal.closed admitted h
+  have codeEq : value 13 = code natF.ctors env (atom .refl) := Mixed.Real.head admitted natMem .nil
+  have hh : H (den t env) (value 13) := Mixed.Real.closed admitted h
   rw [codeEq] at hh
-  refine GraphCode.inductionOn (GraphReal.small admitted natMem .nil)
+  refine GraphCode.inductionOn (Mixed.Real.smallData admitted natMem .nil)
     (fun _ w => ∃ k, w = den (numeral k) env) ?_ _ _ hh
   intro c j i p posn fields
   rcases j with _|_|j
@@ -1165,7 +1191,8 @@ theorem idEqual {A x y z : D}
   obtain ⟨eq,_⟩ := fields
   exact Eq.symm eq
 
-theorem tree : treeF ∈ table := by simp [table]
+theorem tree : Declared table treeF :=
+  ⟨⟨⟨14,[0]⟩,treeF⟩, by simp [table], rfl⟩
 
 theorem tipInject {x y} (e : den (tip x) env = den (tip y) env) : den x env = den y env := by
   let t : treeF.Ctor := ⟨key 47,.field .zero (globalAt 13) (.field .one (.var 1)
@@ -1190,44 +1217,44 @@ theorem swapped {x y t} (l : Observations.Eqv table x original) (r : Observation
     (h : Typing t (identityType treeBit x y)) : False := by
   have ty : Typing treeBit (.univ 0) := Library.check_term loaded rfl _
   have hx : H (den t env) (app (app (app (value 22) (den treeBit env)) (den x env)) (den y env)) :=
-    GraphReal.closed admitted h
-  have left : den x env = den original env := conversion loaded GraphReal.pinned l
-  have right : den y env = den mirrored env := conversion loaded GraphReal.pinned r
+    Mixed.Real.closed admitted h
+  have left : den x env = den original env := Mixed.Graph.conversion loaded Mixed.Real.pinned l
+  have right : den y env = den mirrored env := Mixed.Graph.conversion loaded Mixed.Real.pinned r
   rw [left,right] at hx
-  have e := idEqual (GraphReal.closed admitted ty) (GraphReal.closed admitted trees.1) hx
+  have e := idEqual (Mixed.Real.closed admitted ty) (Mixed.Real.closed admitted trees.1) hx
   exact offNeOn (forkInject e).1
 
 /-- The second local over b : Bit requires b to be On. -/
-def proofType : Term (51+1) :=
+def proofType : Term (width+1) :=
   .app .zero (.app .zero (.app .zero (globalAt 22) (globalAt 8)) (.var 0)) (globalAt 10)
-def locals : Locals 51 2 := .push (.push .empty (g 8)) proofType
+def locals : Locals width 2 := .push (.push .empty (g 8)) proofType
 def valuation := push (push env (value 10)) (den (reflAt (g 8) (g 10)) env)
 
 theorem openTest :
     Checker.Valid table locals ∧
-    Pinned table (n := 2) (GraphStable.codes table) valuation ∧
+    Mixed.Graph.Pinned table (n := 2) (Mixed.Real.codes table) valuation ∧
     Real (locals.context table.signature) valuation ∧
     ∀ t a, Checker.Typing table locals t a → H (den t valuation) (den a valuation) := by
   have valid : Checker.Valid table locals := by
-    have one : Locals.Valid table.signature (Literal.literal 51) (.push .empty (g 8)) :=
+    have one : Locals.Valid table.signature (Literal.literal width) (.push .empty (g 8)) :=
       ⟨trivial,0,Library.check_term loaded rfl _⟩
-    exact Locals.Valid.ofLiteral (l := locals) ⟨one,0,Literal.atLocals loaded one rfl⟩
-  have pin : Pinned table (n := 2) (GraphStable.codes table) valuation :=
-    (GraphReal.pinned.push _).push _
+    exact Mixed.ofLiteral (l := locals) ⟨one,0,Mixed.atLocals loaded one rfl⟩
+  have pin : Mixed.Graph.Pinned table (n := 2) (Mixed.Real.codes table) valuation :=
+    (Mixed.Real.pinned.push _).push _
   have on : Typing (g 10) (g 8) := Library.check_term loaded rfl _
   have refl : Typing (reflAt (g 8) (g 10)) (identityType (g 8) (g 10) (g 10)) :=
     Library.check_term loaded rfl _
   have real : Real (locals.context table.signature) valuation :=
-    (realized.push (a := g 8) (GraphReal.closed admitted on)).push
-      (a := proofType) (GraphReal.closed admitted refl)
-  exact ⟨valid,pin,real,fun _ _ h => fundamental loaded h pin real⟩
+    (realized.push (a := g 8) (Mixed.Real.closed admitted on)).push
+      (a := proofType) (Mixed.Real.closed admitted refl)
+  exact ⟨valid,pin,real,fun _ _ h => Mixed.Real.fundamental loaded h pin real⟩
 
 theorem wrongBit {w : D} :
     ¬ Real (locals.context table.signature) (push (push env (value 9)) w) := by
   intro h
   have u : Typing (g 8) (.univ 0) := Library.check_term loaded rfl _
   have x : Typing (g 9) (g 8) := Library.check_term loaded rfl _
-  exact offNeOn (idEqual (GraphReal.closed admitted u) (GraphReal.closed admitted x)
+  exact offNeOn (idEqual (Mixed.Real.closed admitted u) (Mixed.Real.closed admitted x)
     (y := value 10) (z := w) (h 0))
 
 theorem numeralInjective {k j : Nat} (e : den (numeral k) env = den (numeral j) env) : k = j := by
@@ -1263,11 +1290,13 @@ theorem samples :
     sample (Observations.spine 38 [(.zero,g 8),(.zero,g 14),(.one,g 10),
       (.one,.app .zero (g 37) (g 8))]) (Observations.spine 36 [(.zero,g 8),(.zero,numeral 1)]) ∧
     sample (.app .zero (g 42) (g 14)) (fin (numeral 1)) ∧
-    sample original treeBit := by
+    sample original treeBit ∧
+    sample (Observations.spine 52 [(.zero,g 8),(.zero,g 13),(.one,g 10),(.one,numeral 1)])
+      (Observations.spine 51 [(.zero,g 8),(.zero,g 13)]) := by
   have check (t A : T) (ht : Literal.infer table.types t = some A) : sample t A := by
     have ty : Typing t A := Library.check_term loaded ht _
-    exact ⟨ty, GraphReal.closed admitted ty⟩
-  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    exact ⟨ty, Mixed.Real.closed admitted ty⟩
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
   all_goals apply check <;> rfl
 
 end Prelude

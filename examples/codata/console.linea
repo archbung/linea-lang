@@ -1,0 +1,26 @@
+data Bit : Type where
+  Off : Bit
+  On : Bit
+
+data Step {v : Level} (%0 X : Type v) : Type v where
+  Done : %1 Bit -> Step {v} X
+  Read : %1 (%1 Bit -> X) -> Step {v} X
+
+data State : Type where
+  Waiting : State
+  Received : %1 Bit -> State
+
+codata Console : Type where
+  observe : %1 Console -> Step {0} Console
+
+step : %1 State -> Step {0} State
+step s = State.elim (\_ -> Step {0} State)
+  (Step.Read {0} {State} Received)
+  (\b -> Step.Done {0} {State} b) s
+
+reply : %1 Step {0} Console -> Step {0} Console
+reply s = Step.elim {0} Console (\_ -> Step {0} Console)
+  (\b -> Step.Done {0} {Console} b)
+  (\k -> Console.observe (k On)) s
+
+#run reply (Console.observe (Console.intro State step Waiting))

@@ -69,7 +69,7 @@ private theorem lastPrefix (D : Family d) (ps : List (Term (d+n))) (P : Term (d+
   generalize D.index.isSome = b at i
   cases i <;> rfl
 
-variable {ds : Library d} {x y : Term (d+n)}
+variable {ds : Families d} {x y : Term (d+n)}
 
 /-- The recursive operator keeps the eliminator parameters. Substitution
 in field indices uses the constructor parameters instead. -/

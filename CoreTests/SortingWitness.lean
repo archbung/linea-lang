@@ -26,21 +26,21 @@ theorem repeatedPrice : price (fun _ => single (0 : Fin 1)) [(false,0),(true,0)]
 
 open Tests.Sorting.Template
 
-def arg : Locals 51 1 := .push .empty (.univ 0)
-def indexed : Locals 51 2 := .push arg nat
-private def cells : Locals 51 4 :=
+def arg : Locals width 1 := .push .empty (.univ 0)
+def indexed : Locals width 2 := .push arg nat
+private def cells : Locals width 4 :=
   .push (.push indexed (.var 1)) (vector (.var 2) (.var 1))
 private def sorter : T 0 :=
   .pi .zero (.univ 0) (.pi .zero nat
     (.pi .one (c.vec (n := 2) (.var 1) (.var 0)) (c.vec (n := 3) (.var 2) (.var 1))))
 
-private def packOK (ds : Library 51) (b : Bool) :=
+private def packOK (ds : Library width) (b : Bool) :=
   Template.check ds (.push arg (.var 0)) (c.record (.var 1) b (.var 0))
     (c.row (.var 1)) (single 0)
 
 /-- The only finite tests used to type and charge the call. Their size
 does not depend on the number of rows or any substituted payload. -/
-def basic (ds : Library 51) : Bool :=
+def basic (ds : Library width) : Bool :=
   [c.nilKey, c.consKey, c.pack, c.off, c.onKey].all
     (fun i => (ds.signature.choice i).isNone) &&
   Template.check ds .empty c.zero nat &&
@@ -53,9 +53,9 @@ def basic (ds : Library 51) : Bool :=
     (vector (.var 3) (c.succ (.var 2))) (add (single 1) (single 0)) &&
   Template.check ds .empty c.sort c.sorter
 
-variable {c} {ds : Library 51} {l : Locals 51 n} {a x i : T n}
+variable {c} {ds : Library width} {l : Locals width n} {a x i : T n}
 
-private structure Basics (c : Code) (ds : Library 51) : Prop where
+private structure Basics (c : Code) (ds : Library width) : Prop where
   ordinary : ∀ j ∈ [c.nilKey, c.consKey, c.pack, c.off, c.onKey], ds.signature.choice j = none
   zero : Typing ds .empty c.zero nat
   succ : Typing ds (.push .empty nat) (c.succ (.var 0)) nat
@@ -152,7 +152,7 @@ theorem inputTyped (ok : c.basic ds = true) (v : Valid ds l)
     exact c.consTyped ok v row (c.numTyped ok v xs.length)
       (c.recordTyped ok v ha z.1 (typed z (.head _))) (ih fun y hy => typed y (.tail _ hy))
 
-private theorem ordinary {j : Fin 51} (h : ds.signature.choice j = none) :
+private theorem ordinary {j : Fin width} (h : ds.signature.choice j = none) :
     Usage.Demand ds.signature (key (n := n) j) empty := by
   simp only [Usage.Demand,key,Usage.scan,Slot.split_decl,Usage.start,h]
   exact Usage.Paid.decl _
@@ -185,9 +185,9 @@ theorem inputChecked (ok : c.basic ds = true) (v : Valid ds l)
   ⟨(basics ok).sort.1,v,c.inputTyped ok v ha f xs (fun z h => (pay z h).1),
     c.inputPaid ok a f u xs (fun z h => (pay z h).2)⟩
 
-theorem applyAt {s : Subst (51+m) (51+n)} {f : T n}
+theorem applyAt {s : Subst (width+m) (width+n)} {f : T n}
     {A : T m} {B : T (m+1)} {q : Grade}
-    (w : Ready ds (l.context ds.signature))
+    (w : Mixed.Ready ds (l.context ds.signature))
     (hf : Typing ds l f ((Term.pi q A B).subst s))
     (hx : Typing ds l x (A.subst s)) :
     Typing ds l (.app q f x) (B.subst (Template.extend s x)) := by
@@ -203,7 +203,7 @@ theorem runChecked {xs : T n} {b : Budget n}
     Judgment ds l (c.run a i xs) (c.vec a i) b := by
   have j := Template.closed v (basics ok).sort
   refine ⟨h.1,v,?_,linear ((j.2.2.2.erased a).erased i) h.2.2.2⟩
-  have w := Locals.Valid.ready v (Library.loaded h.1)
+  have w := Mixed.Ready.ofValid v (Library.loaded h.1)
   have e := start v
   have p := e.push (a := .univ 0) ha
   have r := indexedInst v ha hi

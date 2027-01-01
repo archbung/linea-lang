@@ -110,7 +110,7 @@ theorem fire_map (D : Family d) (s : Key d × ElimMode) (a : Fin d) (q : Grade)
       simp only [ctorGrades,ctor,grades_map]
       exact ok.2.2
 
-theorem root {ds : Library d} {t u : Term (d+n)} (h : Dispatch.step ds t = some u) :
+theorem root {ds : Families d} {t u : Term (d+n)} (h : Dispatch.step ds t = some u) :
     Dispatch.step (table f ds) (t.levels f) = some (u.levels f) := by
   cases t with
   | app q t x =>
@@ -127,7 +127,7 @@ theorem root {ds : Library d} {t u : Term (d+n)} (h : Dispatch.step ds t = some 
     exact fire_map f r.owner r.slot a q xs ys h
   | _ => simp [Dispatch.step] at h
 
-variable {ds : Library d} {a c : Term (d+n)}
+variable {ds : Families d} {a c : Term (d+n)}
 
 theorem step (h : Step ds a c) : Step (table f ds) (a.levels f) (c.levels f) := by
   induction h with

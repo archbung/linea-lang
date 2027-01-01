@@ -1,0 +1,2 @@
+codata R : Type where
+  observe : %1 R -> Step R

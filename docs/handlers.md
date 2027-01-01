@@ -77,7 +77,7 @@ is an error. Labels outside the handler pass through automatically.
 
 ```sh
 python3 -I -B scripts/handlers.py --emit examples/handlers/nested.eff > nested.linea
-.lake/build/bin/surface --universes --prelude nested.linea
+.lake/build/bin/surface --prelude nested.linea
 python3 -I -B scripts/test_handlers.py
 ```
 
@@ -182,5 +182,8 @@ separately check the order of releases and the selection of paths.
 This translation handles finite closed computations. It conservatively
 rejects branching anywhere in a closed handler stack involving an attempt
 or an effect labelled Console or IO. Those labels do not grant access to
-a device. The [live console](console.md) remains one-shot and separate.
-Its native suspension and cancellation protocol still needs integration.
+a device. The [live driver](console.md#cancel-a-live-request) keeps its one-shot
+callback inside a serial loop. Its host can cancel before an operation
+and register one release action for that run. The layout frontend
+cannot acquire that callback. A local `finally` scope consumes a Linea
+ticket in a report. A live release runs in the host.

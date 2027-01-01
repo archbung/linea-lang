@@ -1,0 +1,16 @@
+data Bit : Type where
+  Off : Bit
+  On : Bit
+
+codata Stream {u : Level} (%0 A : Type u) : Type u where
+  head : %w Stream {u} A -> A
+  tail : %w Stream {u} A -> Stream {u} A
+
+flip : %1 Bit -> Bit
+flip b = Bit.elim (\_ -> Bit) On Off b
+
+bits : Stream {0} Bit
+bits = Stream.intro {0} {0} Bit Bit (\b -> b) flip On
+
+#run Stream.head {0} Bit bits
+#run Stream.head {0} Bit (Stream.tail {0} Bit bits)

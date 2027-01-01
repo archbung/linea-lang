@@ -24,18 +24,43 @@ printf AB | .lake/build/bin/console run examples/console/copy.linea
 Expect `Ended` on stderr from the script and exactly `AB` on stdout
 from the live run. Both exit 0.
 
+For a client written using `read`, `write` and `bind`, try
+[reversing two bytes](effects.md#interpret-two-reads-and-two-writes).
+It uses native codata for the suspended state and the same provider as echo.
+
 ## Write a client
 
 Start with [echo](../examples/console/echo.linea) or its
 [sum encoding](../examples/console/sum.linea). Console files get
 [these declarations and functions](../Console.linea) automatically.
-They use ordinary [surface syntax](surface.md), with their own data
-declarations before definitions. Use a single file without `#run`,
-imports or the standard prelude. The runner looks for two closed definitions.
+They use [surface syntax](surface.md), including [universe
+parameters](universes.md), with their own data declarations before
+definitions. Use a single file without `#run`, imports or the standard
+prelude. The runner looks for two closed definitions.
 
 * `start : S` supplies the state. Its type must inhabit `Type`.
 * `advance : %1 S -> Step S` consumes one state. The host can apply
   this same function again to each successor.
+
+Step and Id are level-polymorphic in the console prefix. The runner
+requires the original Step declaration at level zero, including when
+another instance or a family with similar constructors is present.
+
+To try a higher level, replace the two `start` lines in echo with this
+excerpt and rerun the same script.
+
+```linea
+pass {u : Level} : (%0 A : Type u) -> %1 A -> A
+pass A x = x
+
+start : pass {1} Type (Bit.elim {1} (\_ -> Type) Phase Unit Off)
+start = pass Phase Need
+```
+
+The eliminator chooses a type, so it needs a result level of one.
+The first use of `pass` returns that type, which reduces to `Phase`.
+The second uses the level-zero default to return `Need`. The state
+stays in `Type` and the script still reports `Success`.
 
 Here is the transition from echo, excerpted after defining its state
 and reply functions.
@@ -121,6 +146,37 @@ changed file is just `read:41` and reports `Success`. The handler decides
 whether the client requests a write. No new operation can reach the host
 until the client interprets it as a console step.
 
+## Cancel a live request
+
+The [host interface](../Linea/Console.lean) takes a controller
+and an optional release action. At each request the controller can
+wait, then return `Command.resume n` or `Command.cancel n` for that
+request number. Both decisions use the same check. A stale number
+causes the same request to be offered with `stale` set, before any
+device action. Only the serial driver has the reply callback.
+
+```lean
+let result ← runControlled program provider (fun request => do
+  if request.number == 1 then return .cancel request.number
+  return .resume request.number) release
+```
+
+On the [two-byte example](effects.md#interpret-two-reads-and-two-writes),
+request zero reads A. Cancelling request one ends the run before
+reading B and returns `none`. Cancelling request three leaves the
+first write of B visible. Completion returns `some outcome`, including
+`some .uncertain` if a write cannot be confirmed. The host runs the
+registered release action once when leaving the loop, including
+on cancellation or an IO exception. A failing release can itself
+raise an exception. The default does nothing with borrowed streams.
+
+Numbers are local to one run. A host can start a new execution.
+The [provider tests](../CliTests.lean) interleave command rejections,
+reads, writes and release. A suspended controller or blocking device
+call can wait indefinitely. There is no asynchronous interruption,
+rollback or automatic retry. The CLI uses `runLive`, which immediately
+resumes each request.
+
 ## Limits
 
 This is an explicit library for finite local compositions. It provides
@@ -134,7 +190,6 @@ for the event list.
 
 The adapter trusts the streams to honor their contracts. Acknowledgement
 says nothing about downstream receipt, durability or system call counts.
-Signals, process termination and cancellation have no recovery protocol.
-Linear source usage does not prevent another host from replaying a pure
-state. The live driver is responsible for using just the current callback
-once. See [the evidence and assumptions](results.md#which-console-traces-are-possible).
+Signals and process termination have no recovery protocol.
+Linear source usage cannot prevent a different host from replaying a
+pure state. See [the evidence and assumptions](results.md#which-console-traces-are-possible).

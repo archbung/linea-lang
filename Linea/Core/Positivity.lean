@@ -67,7 +67,7 @@ theorem Parameters.positive (p : Parameters d k) (ok : p.before f = true)
     rw [before, Bool.and_eq_true] at ok
     exact ih ok.1 (.binder (.inl ok.2) h)
 
-theorem Library.positive {ds : Library d} (h : ds.admit = true)
+theorem Families.positive {ds : Families d} (h : ds.admit = true)
     {D : Family d} (hd : D ∈ ds) {c : D.Ctor} (hc : c ∈ D.ctors) :
     Positive D.key.level (n := 0) (D.constructorType c) := by
   have ok := (constraints h hd).1

@@ -8,16 +8,16 @@ def unit : Family 8 :=
 def eqn : Family 8 :=
   ⟨key 4,2,.snoc (.snoc .nil (.univ 0)) (.var 0),some (.var 1),0,
    [⟨key 5,.result (.atTerm (.var 0))⟩],key 6,.one,[(key 7,.zero)]⟩
-def rules : Library 8 := [unit,eqn]
+def rules : Library 8 := Library.ofFamilies [unit,eqn]
 #guard rules.admit && rules.entries.length == 8
 #guard rules.resolve 107 == some 7 && (rules.resolve 108).isNone
 #guard (List.finRange 8).all fun i => (rules.signature.choice i).isNone
 
-def repeated : Library 8 := [{unit with additional := [(key 3,.one)]},eqn]
+def repeated : Library 8 := Library.ofFamilies [{unit with additional := [(key 3,.one)]},eqn]
 #guard repeated.load && !repeated.admit
-#guard !Library.allocated [{unit with additional := [(⟨102,3⟩,.zero)]},eqn]
-#guard !Library.allocated [{unit with additional := [(⟨103,2⟩,.zero)]},eqn]
-def forward : Library 8 := [
+#guard !Library.allocated (Library.ofFamilies [{unit with additional := [(⟨102,3⟩,.zero)]},eqn])
+#guard !Library.allocated (Library.ofFamilies [{unit with additional := [(⟨103,2⟩,.zero)]},eqn])
+def forward : Library 8 := Library.ofFamilies [
   ⟨key 0,1,.snoc .nil (key 4).term,none,0,[⟨key 1,.result .none⟩],key 2,.one,[(key 3,.zero)]⟩,
   ⟨key 4,0,.nil,none,0,[⟨key 5,.result .none⟩],key 6,.one,[(key 7,.zero)]⟩]
 -- Every entry sorts in the complete table. Only the dependency order fails.
@@ -25,7 +25,7 @@ def forward : Library 8 := [
   | some (.univ _) => true
   | _ => false
 #guard forward.allocated && !forward.load
-def recursive : Library 8 := [
+def recursive : Library 8 := Library.ofFamilies [
   ⟨key 0,0,.nil,none,0,[⟨key 1,.child .one .none (.result .none)⟩],key 2,.one,[(key 3,.zero)]⟩,eqn]
 #guard recursive.load && !recursive.admit
 
@@ -40,7 +40,7 @@ def unit : Family 10 :=
 def eqn : Family 10 :=
   ⟨key 5,2,.snoc (.snoc .nil (.univ 0)) (.var 0),some (.var 1),0,
    [⟨key 6,.result (.atTerm (.var 0))⟩],key 7,.one,[(key 8,.many),(key 9,.zero)]⟩
-def rules : Library 10 := [unit,eqn]
+def rules : Library 10 := Library.ofFamilies [unit,eqn]
 def sig := rules.signature
 #guard rules.admit && rules.entries.length == 10
 #guard rules.resolve 109 == some 9 && (rules.resolve 110).isNone
@@ -108,7 +108,7 @@ def checkCase (idCase : Bool) (q bad : Grade) : Bool := Id.run do
     verdict (tryEqual rules 16 l t (.var 1) (result idCase c)) == .accepted &&
     verdict (tryEqual rules 16 l t (.app bad alt c) (result idCase c)) == .accepted &&
     verdict (tryEqual rules 16 l z (.app bad alt (.var 0)) a) == .rejected &&
-    (Replay.walk rules t (.right .iota)).isNone &&
+    (Replay.walk rules.program t (.right .iota)).isNone &&
     Dispatch.step ([eqn] ++ [unit]) t == some (.var 1) &&
     verdict (tryEqual rules 0 l t (.var 1) (result idCase c)) == .exhausted &&
     (Dispatch.step [unit] t).isSome == !idCase && (Dispatch.step [eqn] t).isSome == idCase &&
@@ -117,11 +117,11 @@ def checkCase (idCase : Bool) (q bad : Grade) : Bool := Id.run do
     (Literal.infer g wrong).isNone &&
     Usage.check sig z (allowance q) && (Usage.check sig z (allowance bad) == (bad == .many)) &&
     Usage.check sig z (allowance .many) &&
-    Dispatch.step rules t == some (.var 1) &&
-    Replay.walk rules t .iota == some (.var 1) &&
-    (Dispatch.step rules wrong).isNone && (Dispatch.step rules z).isNone &&
-    (Dispatch.step rules f).isNone &&
-    (Dispatch.step rules (.app q f other)).isNone
+    Mixed.step rules.program t == some (.var 1) &&
+    Replay.walk rules.program t .iota == some (.var 1) &&
+    (Mixed.step rules.program wrong).isNone && (Mixed.step rules.program z).isNone &&
+    (Mixed.step rules.program f).isNone &&
+    (Mixed.step rules.program (.app q f other)).isNone
 def grades := [Grade.zero,.one,.many]
 #guard [true,false].all fun b => grades.all fun q =>
   grades.all fun q' => q == q' || checkCase b q q'

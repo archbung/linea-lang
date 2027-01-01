@@ -3,7 +3,7 @@ import Linea.Core.Reduction
 /-! Inversion of generated dispatch. Each successful step has two saturated
 declaration spines. Levels, rather than external names, select the rules. -/
 namespace Linea.Core.Dispatch
-variable {d n k : Nat} {ds : Library d} {x y : Term (d+n)}
+variable {d n k : Nat} {ds : Families d} {x y : Term (d+n)}
   {D : Family d} {r : Rule d} {c : r.owner.Ctor} {j : Fin d} {xs ys : Args (d+n)}
 
 abbrev head (j : Fin d) : Term (d+n) := .var (Slot.decl j)
@@ -34,7 +34,7 @@ theorem from_view {x : Term (d+n)} {ys : Args (d+n)} (e : view x ys = some (j,xs
   | _ => simp [view,spine] at e
 termination_by sizeOf x
 
-structure Match (ds : Library d) (r : Rule d) (c : r.owner.Ctor) (xs ys : Args (d+n)) : Prop where
+structure Match (ds : Families d) (r : Rule d) (c : r.owner.Ctor) (xs ys : Args (d+n)) : Prop where
   elim : find ds r.key.level = some r
   ctor : pick r.owner c.key.level = some c
   methods : xs.map Prod.fst = elimGrades r.owner
@@ -103,8 +103,8 @@ theorem layout (B : Family d) : keys B =
 theorem nodup (ok : ds.load = true) : (ds.flatMap keys).Nodup := by
   unfold keys
   rw [← List.map_flatMap]
-  have eq := (Library.layout ok).1
-  unfold Library.entries at eq
+  have eq := (Families.layout ok).1
+  unfold Families.entries at eq
   rw [eq]
   suffices ∀ k : Nat, (List.range k).Nodup from this d
   intro k

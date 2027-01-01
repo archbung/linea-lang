@@ -44,6 +44,28 @@ private def name (t : Token) : Parser String := do
   unless identifier t.text && t.text != "_" do throw (err t "expected a name")
   return t.text
 
+private def atLevel (x : String) (u : Nat) := x ++ "{" ++ toString u ++ "}"
+
+-- Put concrete levels after the qualified name. The role supplies the
+-- seed or answer level even when the internal alias omits it. A data
+-- constructor called intro must keep just its owner's levels.
+private def explicitNames (env : Environment d) : List (String × Nat) :=
+  let roles := Mixed.roles env.library
+  env.names.flatMap fun (x,k) =>
+    let cs := x.toUTF8.data.toList.map fun b => Char.ofNat b.toNat
+    let (base,rest) := cs.span fun c => c != '{' && c != '@' && c != '.'
+    let (levels,suffix) := rest.span fun c => c != '.' && c != '@'
+    let ordinary := String.ofList (base ++ suffix ++ levels)
+    match (roles.find? fun r => r.1.name == k).map Prod.snd with
+    | some (.intro id seed) =>
+      let full := atLevel (id.levels.foldl atLevel (String.ofList base ++ ".intro")) seed
+      if id.levels.isEmpty && seed == 0 then [(x,k),(full,k)] else [(full,k)]
+    | some (.elim id q answer) =>
+      let field := match q with | .one => ".elim" | .many => ".elimW" | .zero => ".elim0"
+      let full := atLevel (id.levels.foldl atLevel (String.ofList base ++ field)) answer
+      if suffix.head? == some '@' then [(full,k)] else [(ordinary,k),(full,k)]
+    | _ => [(ordinary,k)]
+
 -- The token count bounds nesting. All compound terms have delimiters.
 private def term : Nat → {k : Nat} → Scope k → Parser (Term k)
   | 0, _, _ => throw ⟨.grammar,default,"expected a term",none⟩
@@ -81,6 +103,13 @@ private def term : Nat → {k : Nat} → Scope k → Parser (Term k)
       site := if t.site.line == suffix.site.line then
         { t.site with width := suffix.site.column + suffix.site.width - t.site.column }
       else if (ctx t.text).isSome then suffix.site else t.site
+    for _ in (← get) do
+      if (← get).head?.map Token.text != some "{" then break
+      expect "{"
+      let level ← pop
+      let some u := decimal level.text | throw (err level "expected a universe level")
+      expect "}"
+      x := atLevel x u
     let some i := ctx x | throw ⟨.scope,site,s!"unknown name '{x}'",none⟩
     return .var i
 
@@ -89,7 +118,7 @@ private def global (env : Environment d) (x : String) : Option (Fin d) := do
 
 def parse (env : Environment d) (source : ByteArray) : Except Diagnostic (Request d) := do
   let ts ← coreTokens source
-  let expr := term ts.length (global env)
+  let expr := term ts.length (global {env with names := explicitNames env})
   let request : Parser (Request d) := do
     let t ← expr
     expect ":"
@@ -107,17 +136,28 @@ private def mark : Grade → String
   | .one => "%1"
   | .many => "%w"
 
-/-- Canonical local names x0, x1, ... are disjoint from prelude globals. -/
-def render (env : Environment d) : {n : Nat} → Term (d+n) → String
-  | n, .var i => Slot.split (fun j => s!"x{n-1-j.val}") (globalName env.library env.names) i
+-- Each depth has its own sequence of candidates x0, x0_, x0__, ...
+-- At most one candidate per global can be taken.
+private def binder (env : Environment d) (depth : Nat) : String := Id.run do
+  let mut x := s!"x{depth}"
+  for _ in env.names do
+    if (env.names.lookup x).isNone then break
+    x := x ++ "_"
+  return x
+
+private def renderAt (env : Environment d) : {n : Nat} → Term (d+n) → String
+  | n, .var i => Slot.split (fun j => binder env (n-1-j.val)) (globalName env.library env.names) i
   | _, .univ i => s!"Type {i}"
-  | _, .app q f x => s!"({render env f} {mark q} {render env x})"
+  | _, .app q f x => s!"({renderAt env f} {mark q} {renderAt env x})"
   | n, .lam q a b =>
-    s!"(\\ ({mark q} x{n} : {render env a}) -> {render env (n := n+1) b})"
+    s!"(\\ ({mark q} {binder env n} : {renderAt env a}) -> {renderAt env (n := n+1) b})"
   | n, .pi q a b =>
-    s!"(forall ({mark q} x{n} : {render env a}) -> {render env (n := n+1) b})"
+    s!"(forall ({mark q} {binder env n} : {renderAt env a}) -> {renderAt env (n := n+1) b})"
 termination_by _ t => sizeOf t
 decreasing_by all_goals simp_all <;> omega
+
+def render (env : Environment d) {n : Nat} (t : Term (d+n)) : String :=
+  renderAt {env with names := explicitNames env} t
 
 def printRequest (env : Environment d) (r : Request d) :=
   render env (n := 0) r.term ++ " : " ++ render env (n := 0) r.expected
