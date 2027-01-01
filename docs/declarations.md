@@ -127,6 +127,24 @@ index from the constructor arguments. `Program.step_subst` proves successful
 steps survive substitution fixing the declarations. Substitution may expose
 a new step where none was possible before.
 
+## How does a row distinguish a child from a field?
+
+A [row](../Linea/Core/Row.lean) records the grade and role of each
+slot and the index of the result. In the direct data view a child
+specifies a recursive index. Even an erased child contributes an
+induction hypothesis. An ordinary field of the same type does not.
+
+In the response view a successor can have a different index family
+from the result. Consider a slot storing a function from a reply to
+a successor. Inside the successor index the newest variable is the
+reply. In the next field it is the whole function. Each reply extends
+only the scope inside that slot. [Scope examples](../CoreTests/RowScopes.lean)
+exercise both meanings with an open substitution.
+
+These are raw Core descriptions. The [correspondence proofs](results.md#what-does-the-direct-row-preserve)
+compare them with existing data fields. The response view supplies
+no new declaration syntax or computation rules.
+
 ## Why loading alone isn't enough
 
 In [Negative.typed and Negative.cycle](../CoreTests/Declarations.lean),

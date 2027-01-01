@@ -45,6 +45,22 @@ Those comparisons leave open whether every source program expands as intended.
 
 ## Checking
 
+### What does the direct row preserve?
+
+[Row.labels_map and DataRow.toResponse_subst](../Linea/Core/Row.lean)
+show that scope changes preserve slot roles and grades, and that
+embedding a direct row commutes with simultaneous substitution.
+ResponseRow.toData_iff characterizes successful decoding exactly.
+A single reply binder rules out a direct data interpretation.
+
+[RowReference](../CoreTests/RowReference.lean) proves both inverse laws
+for the raw data grammar. Its recursive_eq, ctor_eq and method_eq
+compare recursion detection and generated types by induction on the
+spine, for arbitrary heads and substitutions where applicable. They
+share the existing index application, term and grade operations.
+Neither loading nor admission is assumed. This does not establish
+typing or productivity for response descriptions.
+
 ### What does checking a universe scheme establish?
 
 [Scheme.Plan.instantiate](../Linea/Core/Instance.lean) takes a successful
