@@ -301,6 +301,8 @@ private def codataTests : IO Unit := do
 
 def main : IO Unit := do
   codataTests
+  let pulls ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_codata.py"] }
+  unless (← pulls.wait) = 0 do throw (IO.userError "codata clients failed")
   check #["--universes","examples/successor.linea"] 0
     ("checked scheme Pair\nchecked scheme List\nadmitted Unit\nadmitted Bit\n" ++
      "admitted Pair{0}{0}\nadmitted List{1}\nchecked Source\nchecked step\nchecked begin\n" ++

@@ -648,6 +648,31 @@ leave the host compiler, argument decoding and output outside the proof.
 
 ## Programs
 
+### Does a split pull return the same receiver?
+
+For the [alternating bit source](../CoreTests/Mixed/Pulls.lean),
+`PullTests.split_pull` covers either starting bit and every two
+natural counts. The first evaluation gives a list and a producer.
+Using that producer for the second evaluation gives the same final
+producer as pulling the sum at once. The two lists concatenate to
+the uninterrupted list. `restart_wrong` distinguishes restarting
+from resuming after one element for every positive second count.
+
+This example uses a handwritten Core instance of
+[`sourcePull`](../Coinduction.linea). `pull_checked` proves typing and
+usage for every count. `pulls` instantiates two open reduction paths
+and inducts on the count. Bounded search certifies those paths, so
+its bound places no limit on the count. `evaluated` identifies the
+normal pair returned by the total evaluator. Splitting the generated
+list and seed calculation proves the result for two calls.
+
+The [Linea client](../examples/codata/sources.linea) proves a separate
+length law for every small element type and source. The [process
+tests](../scripts/test_codata.py) exercise the surface translation,
+the `sourceResume` wrapper and two representations of a stream.
+The Core example does not certify that translation or prove equality
+of arbitrary producers. See the [library guide](coinduction.md).
+
 ### Which effect laws hold?
 
 **Linea proofs.** Fix any small operation type O, reply family

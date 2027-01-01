@@ -1,3 +1,4 @@
+import CoreTests.Mixed.Pulls
 import CoreTests.ExplicitSurface
 import CoreTests.CodataDiagnostics
 import CoreTests.Codata
