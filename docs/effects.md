@@ -13,7 +13,7 @@ Run these commands from the repository root.
 ```sh
 lake build surface
 cat Effects.linea examples/effects/ask.linea > .lake/build/ask.linea
-.lake/build/bin/surface --universes --prelude .lake/build/ask.linea
+.lake/build/bin/surface --prelude .lake/build/ask.linea
 ```
 
 After the checking messages, expect three lines.
@@ -49,12 +49,10 @@ to return the final value. `#run` evaluates an expression. The second
 
 ## Write a client
 
-Use the [quantified prelude](universes.md#use-the-library). This mode
-checks one file. Put your data declarations first, then the contents of
+Use `--prelude` for [Empty, Unit, Bit, Pair and Id](standard-library.md).
+In one file put your data declarations first, then the contents of
 `Effects.linea`, your definitions and finally any `#run` commands.
-The library supplies Empty and Unit. The prelude supplies Bit, Pair
-and Id. The examples below assemble these parts without editing the
-library or the prelude.
+The examples below assemble these parts without editing the library.
 
 Choose a type O of requests and a family R assigning a reply type
 to each request. A and B below are result types. O, each R o, A,
@@ -85,7 +83,7 @@ Unit. Lift forwards an outer request with its original reply type.
 ```sh
 cat examples/effects/signature.linea Effects.linea \
   examples/effects/client.linea examples/effects/run.linea > .lake/build/effects.linea
-.lake/build/bin/surface --universes --prelude .lake/build/effects.linea
+.lake/build/bin/surface --prelude .lake/build/effects.linea
 ```
 
 Follow [client](../examples/effects/client.linea) through six requests.
@@ -141,14 +139,45 @@ at 512 without changing the CLI default.
 Answer. Output carries a Byte and returns Ack. The
 [client](../examples/resumptions/reverse.linea) reads two bytes
 and writes them in reverse order, stopping on any unsuccessful reply.
-Run these commands from the root after building surface.
+Build with `lake build console surface`. From the checkout root,
+assemble a client using the [native carrier](../examples/resumptions/carrier.linea)
+and [entry](../examples/resumptions/native.linea).
+
+```sh
+cat examples/resumptions/operations.linea examples/resumptions/carrier.linea \
+  Effects.linea IO.linea examples/resumptions/reverse.linea \
+  examples/resumptions/native.linea > .lake/build/reverse-io.linea
+.lake/build/bin/console check .lake/build/reverse-io.linea
+printf AB | .lake/build/bin/console run .lake/build/reverse-io.linea
+.lake/build/bin/console script .lake/build/reverse-io.linea read:41 read:42 write:42:unknown
+```
+
+Checking is silent. The live run writes exactly `BA`. The script reports
+`Uncertain` on stderr without attempting A. To use your own `IO Outcome`
+computation, replace `reverseTwo` in `start`. The [console](console.md)
+supplies Step and the byte protocol. It checks the closed entry before
+giving the program access to stdin and stdout.
+
+```linea
+nativeLaw : ObserveRoll R R.roll R.observe
+nativeLaw t = Refl
+
+start : R
+start = interpretIO R R.roll reverseTwo
+
+advance : %1 R -> Step R
+advance r = R.observe r
+```
+
+To examine a pure history instead, use the same client with the
+standard prelude and a separate test carrier.
 
 ```sh
 sed -n '/^data Duo /,/^data Call /{ /^data Call /!p; }' Console.linea > .lake/build/reverse.linea
 cat examples/resumptions/operations.linea examples/resumptions/trace.linea \
   Effects.linea IO.linea examples/resumptions/reverse.linea \
   examples/resumptions/script.linea >> .lake/build/reverse.linea
-.lake/build/bin/surface --universes --prelude .lake/build/reverse.linea
+.lake/build/bin/surface --prelude .lake/build/reverse.linea
 ```
 
 The [script](../examples/resumptions/script.linea) supplies two
@@ -166,7 +195,8 @@ consumer also needs `observe : %1 R -> Step R`. The
 [conditional equations](results.md#what-does-the-io-interpreter-require)
 assume that observing a rolled step gives that step back.
 
-The test carrier maps replies to a history. It supplies no native
-observation. Live execution of arbitrary Eff entries still requires
-the native Core resumption, a checked entry and the link to the
-provider. For live bytes today use the [console protocol](console.md).
+The test carrier maps replies to a history. The live entry uses
+[codata](codata.md) to supply the open equation by computation. Try
+replacing `R.roll` in the type of `nativeLaw` with
+`(\_ -> R.roll (Step.Done Success))`. Refl fails because an arbitrary
+step may be a read or write.

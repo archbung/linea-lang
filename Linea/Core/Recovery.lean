@@ -4,7 +4,7 @@ import Linea.Core.Parameters
 field, recover the type of its index from the child's family application. -/
 namespace Linea.Core
 open Dispatch
-variable {d n k : Nat} {ds : Library d} {D : Family d} {Γ : Context (d+n)}
+variable {d n k : Nat} {ds : Families d} {D : Family d} {Γ : Context (d+n)}
   {s t : Subst (d+k) (d+n)} {q : Grade} {A F G r P f x : Term (d+n)}
 
 def resultAt (q : Grade) (F P : Term (d+n)) (s : Subst (d+k) (d+n)) :
@@ -125,7 +125,7 @@ def Index.eval {b} (s : Subst (d+k) (d+n)) : Index d b k → Index d b n
 theorem Index.eval_eq {b} (i : Index d b k) (s : Subst (d+k) (d+n)) (f : Term (d+n)) :
     indexed f (i.eval s) = i.applyTo f s := by cases i <;> rfl
 
-def RecursiveCall (D : Family d) (ds : Library d) (Γ : Context (d+n)) (r F P : Term (d+n)) :=
+def RecursiveCall (D : Family d) (ds : Families d) (Γ : Context (d+n)) (r F P : Term (d+n)) :=
   ∀ i : Index d D.index.isSome n, ∀ x, Typed ds Γ x (indexed F i) →
     Typed ds Γ (.app D.scrut (indexed r i) x) (.app .zero (indexed P i) x)
 

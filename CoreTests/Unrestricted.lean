@@ -25,7 +25,7 @@ def tree : Family 18 :=
       (.child .one (.atTerm (.var 1))
         (.result (.atTerm (.app .one (key 6).term (.var 2))))))⟩],
    key 16, .one, [(key 17,.many)]⟩
-def scope : Environment 18 := { library := [sigma,nat,vec,tree], names :=
+def scope : Environment 18 := { library := Library.ofFamilies [sigma,nat,vec,tree], names :=
   [("Sigma",0),("Pack",1),("Split",2),("SplitW",3),("Nat",4),("Zero",5),("Succ",6),
    ("Vec",8),("Nil",9),("Cons",10),("Ind",11),("IndW",12),
    ("Tree",13),("Tip",14),("Fork",15),("FoldW",17)] }
@@ -34,12 +34,12 @@ def scope : Environment 18 := { library := [sigma,nat,vec,tree], names :=
 -- Compare the exact open reduct below matching binders.
 def compares : {n : Nat} → Term (18+n) → Term (18+n) → Bool
   | n, .lam q a l, .lam r b u => q == r && a == b && compares (n := n+1) l u
-  | _, t, u => Dispatch.step scope.library t == some u
+  | _, t, u => Mixed.step scope.library.program t == some u
 
 def report (t a : String) : String :=
   match check scope t (some a) with
   | .ok _ => "accepted"
-  | .error (.exhausted _) => "exhausted"
+  | .error (.exhausted _) | .error (.levelLimit _) => "exhausted"
   | .error (.invalid d) => match d.category with
     | .typing => "type"
     | .usage => "usage"

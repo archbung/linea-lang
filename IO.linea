@@ -16,27 +16,27 @@ write b = perform ConsoleOp Reply (Output b)
 request : (%0 R : Type) -> (%1 Step R -> R) -> Clause ConsoleOp Reply R
 request R roll op =
   ConsoleOp.elim (\o -> %1 (%1 Reply o -> R) -> R)
-    (\k -> roll (Read k)) (\b k -> roll (Write b k)) op
+    (\k -> roll (Step.Read k)) (\b k -> roll (Step.Write b k)) op
 
 interpretIO : (%0 R : Type) -> (%1 Step R -> R) -> %1 IO Outcome -> R
 interpretIO R roll m =
-  run ConsoleOp Reply Outcome m R (request R roll) (\o -> roll (Done o))
+  run ConsoleOp Reply Outcome m R (request R roll) (\o -> roll (Step.Done o))
 
 -- The observations below do not assume an inverse or function eta.
 finishLaw : (%0 R : Type) -> (%0 roll : %1 Step R -> R) -> (%0 o : Outcome) ->
-  Id {0} R (interpretIO R roll (pure ConsoleOp Reply Outcome o)) (roll (Done o))
+  Id {0} R (interpretIO R roll (pure ConsoleOp Reply Outcome o)) (roll (Step.Done o))
 finishLaw R roll o = Id.Refl {0}
 
 readLaw : (%0 R : Type) -> (%0 roll : %1 Step R -> R) ->
   (%0 f : %1 Answer -> IO Outcome) ->
   Id {0} R (interpretIO R roll (bind ConsoleOp Reply Answer Outcome read f))
-    (roll (Read (\a -> interpretIO R roll (f a))))
+    (roll (Step.Read (\a -> interpretIO R roll (f a))))
 readLaw R roll f = Id.Refl {0}
 
 writeLaw : (%0 R : Type) -> (%0 roll : %1 Step R -> R) ->
   (%0 b : Byte) -> (%0 f : %1 Ack -> IO Outcome) ->
   Id {0} R (interpretIO R roll (bind ConsoleOp Reply Ack Outcome (write b) f))
-    (roll (Write b (\a -> interpretIO R roll (f a))))
+    (roll (Step.Write b (\a -> interpretIO R roll (f a))))
 writeLaw R roll b f = Id.Refl {0}
 
 -- The remaining obligation belongs to the native carrier. No unfolding
@@ -48,19 +48,19 @@ ObserveRoll R roll observe = (%0 t : Step R) -> Id {0} (Step R) (observe (roll t
 observeReturn : (%0 R : Type) -> (%0 roll : %1 Step R -> R) ->
   (%0 observe : %1 R -> Step R) -> %1 ObserveRoll R roll observe ->
   (%0 o : Outcome) ->
-  Id {0} (Step R) (observe (interpretIO R roll (pure ConsoleOp Reply Outcome o))) (Done o)
-observeReturn R roll observe law o = law (Done o)
+  Id {0} (Step R) (observe (interpretIO R roll (pure ConsoleOp Reply Outcome o))) (Step.Done o)
+observeReturn R roll observe law o = law (Step.Done o)
 
 observeRead : (%0 R : Type) -> (%0 roll : %1 Step R -> R) ->
   (%0 observe : %1 R -> Step R) -> %1 ObserveRoll R roll observe ->
   (%0 f : %1 Answer -> IO Outcome) ->
   Id {0} (Step R) (observe (interpretIO R roll (bind ConsoleOp Reply Answer Outcome read f)))
-    (Read (\a -> interpretIO R roll (f a)))
-observeRead R roll observe law f = law (Read (\a -> interpretIO R roll (f a)))
+    (Step.Read (\a -> interpretIO R roll (f a)))
+observeRead R roll observe law f = law (Step.Read (\a -> interpretIO R roll (f a)))
 
 observeWrite : (%0 R : Type) -> (%0 roll : %1 Step R -> R) ->
   (%0 observe : %1 R -> Step R) -> %1 ObserveRoll R roll observe ->
   (%0 b : Byte) -> (%0 f : %1 Ack -> IO Outcome) ->
   Id {0} (Step R) (observe (interpretIO R roll (bind ConsoleOp Reply Ack Outcome (write b) f)))
-    (Write b (\r -> interpretIO R roll (f r)))
-observeWrite R roll observe law b f = law (Write b (\r -> interpretIO R roll (f r)))
+    (Step.Write b (\r -> interpretIO R roll (f r)))
+observeWrite R roll observe law b f = law (Step.Write b (\r -> interpretIO R roll (f r)))

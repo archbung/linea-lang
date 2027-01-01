@@ -6,7 +6,7 @@ Recover prefix computation in two stages. First restrict the rules in
 the large allocation, then invert insertion of the fresh slots. -/
 namespace Linea.Core
 open Dispatch
-variable {d e n : Nat} {ds : Library d} {es : Library e} {x y : Term (d+n)}
+variable {d e n : Nat} {ds : Families d} {es : Families e} {x y : Term (d+n)}
   {t : Term (e+n)} (h : d ≤ e)
 
 theorem Step.grow (r : Step ds x y) : Step (ds.grow h) (x.grow h) (y.grow h) := by
@@ -68,12 +68,12 @@ theorem Steps.shrink (r : Steps (ds.grow h) (x.grow h) t) :
     obtain ⟨_,g,rfl⟩ := s.shrink h
     exact ⟨_,p.snoc g,rfl⟩
 
-namespace Library
-theorem grow_keys (ds : Library d) : (ds.grow h).flatMap keys = ds.flatMap keys := by
+namespace Families
+theorem grow_keys (ds : Families d) : (ds.grow h).flatMap keys = ds.flatMap keys := by
   induction ds with
   | nil => rfl
   | cons D ds ih =>
-    change ((D.grow h) :: Library.grow h ds).flatMap keys = _
+    change ((D.grow h) :: Families.grow h ds).flatMap keys = _
     rw [List.flatMap_cons,List.flatMap_cons,ih,Dispatch.layout,Dispatch.layout,Family.grow_rules]
     cases D with
     | mk key k p i u cs r l more =>
@@ -81,7 +81,7 @@ theorem grow_keys (ds : Library d) : (ds.grow h).flatMap keys = ds.flatMap keys 
 
 theorem grow_uses (ok : ds.load = true) (x : Term (d+n)) :
     Uses (fun i => i.val ∈ (ds.grow h).flatMap keys) (x.grow h) := by
-  have all := Within.scope (p := fun _ => true) (Library.full_scope x _ (fun _ => rfl))
+  have all := Within.scope (p := fun _ => true) (Families.full_scope x _ (fun _ => rfl))
   unfold Uses Term.grow
   apply all.rename
   intro i _
@@ -92,14 +92,14 @@ theorem grow_uses (ok : ds.load = true) (x : Term (d+n)) :
     change j.val ∈ ds.flatMap keys
     unfold keys
     rw [← List.map_flatMap,show ds.flatMap Family.entries = ds.entries from rfl,
-      (Library.layout ok).1]
+      (Families.layout ok).1]
     exact List.mem_range.mpr j.isLt
 
-end Library
+end Families
 
 variable {h}
 
-structure Extension (h : d ≤ e) (ds : Library d) (es : Library e) : Prop where
+structure Extension (h : d ≤ e) (ds : Families d) (es : Families e) : Prop where
   loaded : ds.load = true
   admitted : (ds.grow h ++ es).admit = true
 
@@ -109,15 +109,15 @@ include ext
 
 theorem old_path (p : Steps (ds.grow h ++ es) (x.grow h) t) :
     ∃ y, Steps ds x y ∧ t = y.grow h :=
-  ((Support.separated (Library.loaded ext.admitted)).path ext.admitted
-    (Library.grow_uses h ext.loaded x) p).1.shrink h
+  ((Support.separated (Families.loaded ext.admitted)).path ext.admitted
+    (Families.grow_uses h ext.loaded x) p).1.shrink h
 
 /-- Both endpoints are images of arbitrary open prefix terms. A joining
 term is recovered from the two forward paths, then compared by injectivity. -/
 theorem conservative : Conv (ds.grow h ++ es) (x.grow h) (y.grow h) ↔ Conv ds x y := by
   refine ⟨?_,fun r => (r.grow h).append es⟩
   intro eq
-  obtain ⟨_,a,b⟩ := eq.join (Library.loaded ext.admitted)
+  obtain ⟨_,a,b⟩ := eq.join (Families.loaded ext.admitted)
   obtain ⟨_,l,u⟩ := ext.old_path a
   obtain ⟨_,r,v⟩ := ext.old_path b
   cases Term.grow_injective h (u.symm.trans v)
@@ -126,14 +126,14 @@ theorem conservative : Conv (ds.grow h ++ es) (x.grow h) (y.grow h) ↔ Conv ds 
 theorem normal_iff : Normal (ds.grow h ++ es) (x.grow h) ↔ Normal ds x := by
   refine ⟨fun nf _ r => nf ((r.grow h).append es),?_⟩
   intro nf y r
-  have g := (Support.separated (Library.loaded ext.admitted)).restrict ext.admitted
-    (Library.grow_uses h ext.loaded x) r
+  have g := (Support.separated (Families.loaded ext.admitted)).restrict ext.admitted
+    (Families.grow_uses h ext.loaded x) r
   obtain ⟨_,s,_⟩ := g.1.shrink h
   exact nf s
 
 theorem sn_iff : StronglyNormalizing (ds.grow h ++ es) (x.grow h) ↔ StronglyNormalizing ds x := by
-  rw [(Support.separated (Library.loaded ext.admitted)).sn_iff ext.admitted
-    (Library.grow_uses h ext.loaded x)]
+  rw [(Support.separated (Families.loaded ext.admitted)).sn_iff ext.admitted
+    (Families.grow_uses h ext.loaded x)]
   unfold StronglyNormalizing
   constructor
   · intro sn

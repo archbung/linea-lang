@@ -1,0 +1,9 @@
+data Bit : Type where
+  Off : Bit
+  On : Bit
+
+codata Box : Type where
+  get : %1 Box -> Bit
+
+#run Box.get (Box.roll On)
+#run Box.get (Box.intro Bit (\b -> b) Off)

@@ -32,7 +32,7 @@ def family (l : Nat) : Family 8 where
             (.result (.atTerm (.app .one (.var (Slot.decl (n := 4) 2)) (.var 3)))))))⟩]
   elim := ⟨7, 7⟩
 
-def table (l : Nat) : Library 8 := [nat, family l]
+def table (l : Nat) : Families 8 := [nat, family l]
 
 theorem admitted : (table 1).admit = true := by decide +kernel
 

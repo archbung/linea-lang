@@ -7,7 +7,7 @@ namespace Linea.Core.Family
 variable {d : Nat} (D : Family d)
 
 /-- Reserve adjacent slots after the linear key. No erased slot or name
-is consumed for an ineligible block. Library allocation still checks the
+is consumed for an ineligible block. Families allocation still checks the
 whole table for distinct names and the exact order of levels. -/
 def generate (manyName erasedName : Nat) : Option (Family d) :=
   let i := D.elim.level.val

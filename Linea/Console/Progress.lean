@@ -20,20 +20,22 @@ private theorem instRead (i : Fin d) (a x : Term d) :
 
 private theorem specialize {i : Fin d} {b : Term (d+1)}
     (ok : ds.admit = true) (t : tag ds i (.pi .zero (.univ 0) b) = true)
-    (h : Has ds (n := 0) ds.types (applied i u)) :
+    (h : Mixed.Has ds (n := 0) ds.types (applied i u)) :
     Ty ds (applied i u) (b.instantiate u) := by
   have f := (tagOk ok t).checks.typed
-  have g : Principal ds (n := 0) ds.types (slot i) (.pi .zero (.univ 0) b) :=
-    ⟨f,fun h' => unique_type (Library.loaded ok) f h'⟩
+  have g : Mixed.Principal ds (n := 0) ds.types (slot i) (.pi .zero (.univ 0) b) :=
+    ⟨f,fun h' => Mixed.Typed.unique (ready ok) f h'⟩
   exact (g.advance (ready ok) h).2.ty
 
 private theorem parameter (p : Protocol ds)
-    (e : Conv ds (n := 0) (applied p.family u) (applied p.family s)) : Conv ds (n := 0) u s := by
-  obtain ⟨D,m,h⟩ := List.any_eq_true.mp p.shape
-  have r := disjoint (Library.loaded p.admitted) m (.head _)
-  rw [(of_decide_eq_true h).1] at r
-  have rel := (Conv.apps_inj (d := d) (n := 0) (xs := [(.zero,u)]) (ys := [(.zero,s)])
-    (Library.loaded p.admitted) r r e).2
+    (e : Mixed.Conv ds.program (n := 0) (applied p.family u) (applied p.family s)) :
+    Mixed.Conv ds.program (n := 0) u s := by
+  obtain ⟨_,m,h,_⟩ := matchesTable_iff.mp p.shape
+  have loaded := Library.loaded p.admitted
+  have r := Mixed.family_rigid loaded m
+  rw [h] at r
+  have rel := (Mixed.Conv.apps_inj (d := d) (n := 0) (xs := [(.zero,u)]) (ys := [(.zero,s)])
+    (Mixed.disjoint loaded) r r e).2
   cases rel with | cons h => exact h
 
 /-- The reply must be consumed by the *actual* callback, at the original state type. -/
@@ -44,7 +46,7 @@ def Resumes (p : Protocol ds) (s : Term d) : Stop d → Prop
 
 private theorem resume {a : Term d} (p : Protocol ds) (hs : Ty ds s (.univ 0))
     (hk : Ty ds k (arrow a u)) (paid : Usage.Demand (n := 0) ds.signature k Budget.empty)
-    (eq : Conv ds (n := 0) (applied p.family u) (applied p.family s))
+    (eq : Mixed.Conv ds.program (n := 0) (applied p.family u) (applied p.family s))
     (hx : Ok ds x a) : Ok ds (call k x) s := by
   have v := applyOk (ds := ds) ⟨p.admitted,trivial,hk,paid⟩ hx
   exact ⟨p.admitted,trivial,.conv v.checks.typed hs (parameter p eq),v.checks.usage⟩
@@ -61,7 +63,7 @@ theorem coverage (p : Protocol ds) (hs : Ty ds s (.univ 0))
   · rcases xs with _ | ⟨⟨q,u⟩,_|⟨⟨r,o⟩,_|_⟩⟩ <;> simp at g
     obtain ⟨rfl,rfl⟩ := g
     change Ok ds (call (applied p.stop u) o) _ at h
-    have ht := specialize (u := u) ok p.doneTy (Has.fn ⟨_,h.checks.typed⟩)
+    have ht := specialize (u := u) ok p.doneTy (Mixed.Has.fn ⟨_,h.checks.typed⟩)
     rw [doneBody,instArrow,Term.instantiate_weaken,instResult] at ht
     have ho := (peel ok ht h.checks.typed).1
     obtain ⟨v,rfl⟩ := p.outcome.covers ho (fun _ z => nf (.appR z))
@@ -69,7 +71,7 @@ theorem coverage (p : Protocol ds) (hs : Ty ds s (.univ 0))
   · rcases xs with _ | ⟨⟨q,u⟩,_|⟨⟨r,f⟩,_|_⟩⟩ <;> simp at g
     obtain ⟨rfl,rfl⟩ := g
     change Ok ds (call (applied p.read u) f) _ at h
-    have ht := specialize (u := u) ok p.readTy (Has.fn ⟨_,h.checks.typed⟩)
+    have ht := specialize (u := u) ok p.readTy (Mixed.Has.fn ⟨_,h.checks.typed⟩)
     rw [instRead] at ht
     obtain ⟨hf,eq⟩ := peel ok ht h.checks.typed
     have run := (tagOk ok p.readTy).checks.usage.running.app .zero u
@@ -77,7 +79,7 @@ theorem coverage (p : Protocol ds) (hs : Ty ds s (.univ 0))
   · rcases xs with _ | ⟨⟨q,u⟩,_|⟨⟨r,b⟩,_|⟨⟨z,f⟩,_|_⟩⟩⟩ <;> simp at g
     obtain ⟨rfl,rfl,rfl⟩ := g
     change Ok ds (call (call (applied p.write u) b) f) _ at h
-    have ht := specialize (u := u) ok p.writeTy (Has.fn (Has.fn ⟨_,h.checks.typed⟩))
+    have ht := specialize (u := u) ok p.writeTy (Mixed.Has.fn (Mixed.Has.fn ⟨_,h.checks.typed⟩))
     rw [writeBody,instArrow,Term.instantiate_weaken,instRead] at ht
     obtain ⟨hb,hf,eq⟩ := twoFields ok ht h.checks.typed
     obtain ⟨v,rfl⟩ := p.byte.covers hb (fun _ t => nf (.appL (.appR t)))

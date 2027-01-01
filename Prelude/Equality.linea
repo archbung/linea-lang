@@ -1,4 +1,4 @@
 module Prelude.Equality where
 
-  data Id (%0 A : Type) (%0 x : A) : %0 A -> Type where
-    Refl : Id A x x
+  data Id {u : Level} (%0 A : Type u) (%0 x : A) : %0 A -> Type u where
+    Refl : Id {u} A x x

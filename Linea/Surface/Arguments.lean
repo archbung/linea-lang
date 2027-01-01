@@ -112,8 +112,11 @@ private def inspect (env : Environment d) (site : Span) (pat : Term (d+k))
     some j
   if let some j := slot pat then return ([j], fun actual => pure [(j,.ok ⟨actual,input⟩)])
   let (f,ps) ← Dispatch.view (d := d) pat []
-  guard (env.library.any (fun family => family.key.level.val == f.val &&
-      ps.length == family.arity + family.index.isSome.toNat))
+  let matchesHead := fun (key : Key d) (arity : Nat) (indexed : Bool) =>
+    key.level.val == f.val && ps.length == arity + indexed.toNat
+  guard (env.library.any fun
+    | .data a => matchesHead a.family.key a.family.arity a.family.index.isSome
+    | .codata r => matchesHead r.key r.arity r.index.isSome)
   let keys := ps.map (fun p => slot p.2)
   guard (keys.any Option.isSome)
   return (keys.filterMap id, fun ty => do
@@ -149,7 +152,7 @@ private def collect {k : Nat} (env : Environment d) (site : Span) (depth : Nat) 
       if problem.category = .typing then
         return (slots.map (·,.error problem) ++ laterHints,arg :: laterItems)
       throw (.invalid problem)
-    | .error (.exhausted s) => throw (.exhausted s)
+    | .error other => throw other
     | .ok inferred =>
       let hints ← extract inferred.type
       -- Reuse independently synthesized inputs during expansion.

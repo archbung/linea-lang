@@ -22,7 +22,7 @@ def tree : Family 12 :=
      ⟨key 10,.field .zero (g 4) (.child .one (.atTerm (.var 0))
        (.child .one (.atTerm (.var 1)) (.result (.atTerm (.app .one (g 6) (.var 2))))))⟩],
     key 11,.one,[]⟩
-def ds : Library 12 := [bits,nat,tree]
+def ds : Library 12 := Library.ofFamilies [bits,nat,tree]
 def ctx : Locals 12 2 := .push (.push .empty (g 0)) (g 0)
 def both : Budget 2 := fun _ => .one
 def pos (v : Bool) : Fin 12 := if v then 2 else 1
@@ -104,7 +104,7 @@ def measure (s : Strategy) (t : T 2) (p v : Bool) :=
 #guard [erased,seed (g 5),seed (g 6 •₁ g 5)].all fun t => checked t (Budget.single 1) == .accepted
 #guard checked alias (Budget.single 1) == .rejected
 #guard checked alias (fun i => if i.val == 1 then .many else .zero) == .accepted
-#guard [Strategy.strict,.name].all fun s =>
+#guard [Mixed.Runtime.Strategy.strict,.name].all fun s =>
   measure s forced false true == some (g 2,[0,1])
 
 private def closedTerm (t : T 2) (p v : Bool) := t.subst (close (store p v))
@@ -121,8 +121,8 @@ abbrev Sample (t : T 2) (u : Budget 2) (p v out : Bool) (strict name : List (Fin
 
 theorem Sample.sound {t u p v out l r} (h : Sample t u p v out l r) :
     Judgment ds ctx t (g 0) u ∧
-    Steps ds (n := 0) (closedTerm t p v) (g (pos out)) ∧
-    Normal ds (n := 0) (g (pos out)) ∧
+    Mixed.Steps ds.program (n := 0) (closedTerm t p v) (g (pos out)) ∧
+    Mixed.Marked.Normal ds.program (n := 0) (g (pos out)) ∧
     Judgment ds .empty (g (pos out)) (g 0) Budget.empty ∧
     Moves ds (n := 0) (project (store p v) t) (g (pos out)) := by
   obtain ⟨op,cl,nf,strict,_,_,_⟩ := h
@@ -176,7 +176,7 @@ theorem closure (p v : Bool) :
   cases p <;> cases v <;> decide +kernel
 
 def events (s : Strategy) (t : T 2) (p v : Bool) :=
-  (Runtime.run ds s (store p v) (erase t) 128).map Trace.events
+  (Runtime.run ds s (store p v) (erase t) 128).map Mixed.Runtime.Trace.events
 
 theorem armEntries (p v : Bool) :
     Sample cached both p v (if p then !v else v) [1,0] [0,1] ∧

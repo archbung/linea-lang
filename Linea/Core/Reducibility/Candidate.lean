@@ -5,7 +5,7 @@ same fixed library. Renaming may identify locals but cannot make a local
 into a declaration and hence expose a new dispatch. -/
 namespace Linea.Core.Reducibility
 open Dispatch
-variable {d n m : Nat} {ds : Library d} {x y : Term (d+n)}
+variable {d n m : Nat} {ds : Families d} {x y : Term (d+n)}
   {r : Ren (d+n) (d+m)}
 
 /-- The renamings used in the function interpretation. -/
@@ -149,7 +149,7 @@ theorem LocalRen.sn (p : LocalRen r) (h : StronglyNormalizing ds x) :
 /-- Safe heads for expansion. A partial eliminator can compute on receiving
 another argument. A saturated one can only compute inside the function
 position of a larger application. -/
-inductive Safe (ds : Library d) : Term (d+n) → Prop where
+inductive Safe (ds : Families d) : Term (d+n) → Prop where
   | loc (i : Fin n) : Safe ds (.var (Slot.loc i))
   | beta : Safe ds (.app q (.lam q a b) u)
   | full {j : Fin d} {D : Rule d} {xs : Args (d+n)} :
@@ -204,7 +204,7 @@ abbrev Pred (k : Nat) := Term k → Prop
 
 /-- Immediate reducts in every position must be computable, including
 annotations, erased arguments and branches that a root step discards. -/
-structure Candidate (ds : Library d) (P : Pred (d+n)) : Prop where
+structure Candidate (ds : Families d) (P : Pred (d+n)) : Prop where
   sn : ∀ {x}, P x → StronglyNormalizing ds x
   down : ∀ {x y}, P x → Steps ds x y → P y
   expand : ∀ {x}, Safe ds x → (∀ y, Step ds x y → P y) → P x
@@ -225,7 +225,7 @@ abbrev Codomain (d n : Nat) := ∀ {m : Nat}, Ren (d+n) (d+m) → Term (d+m) →
 
 /-- A function must act on computable arguments even when it has no
 lambda reduct. This includes generated constants and partial applications. -/
-def FunctionAt (ds : Library d) (q : Grade) (D : Domain d n) (R : Codomain d n)
+def FunctionAt (ds : Families d) (q : Grade) (D : Domain d n) (R : Codomain d n)
     (f : Term (d+n)) : Prop :=
   StronglyNormalizing ds f ∧ ∀ {m} (r : Ren (d+n) (d+m)), LocalRen r →
     ∀ x, D r x → R r x (.app q (f.rename r) x)

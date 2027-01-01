@@ -1,4 +1,4 @@
-import Linea.Core.TotalEvaluation
+import Linea.Core.Mixed.TotalEvaluation
 import CoreTests.Checker
 import CoreTests.Normalization
 import CoreTests.PartialEliminator
@@ -55,10 +55,11 @@ open PartialEliminatorTests in
 -- Every family and constructor head in the prelude at its generated type.
 #guard
   let ds := Prelude.families
-  let head := fun (key : Key 51) =>
+  let head := fun (key : Key Prelude.width) =>
     let i := key.level.rev
     returns ds .empty (.var i) (ds.types i) Budget.empty (.var i)
-  ds.length == 11 && ds.all fun f => head f.key && f.ctors.all fun c => head c.key
+  ds.length == 12 && ds.families.length == 12 &&
+    ds.families.all fun f => head f.key && f.ctors.all fun c => head c.key
 
 section
 open NormalizationTests NormalizationTests.Indexed

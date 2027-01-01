@@ -38,12 +38,12 @@ After `:= by`, each instruction, or **tactic**, moves the proof forward.
 
 ## Unpack a guarantee about evaluation
 
-Find [Checks.preserve](../Linea/Core/Preservation.lean). Here is its
+Find [`Checked.preserve`](../Linea/Core/Mixed/Resources.lean). Here is its
 statement without the proof.
 
 ```lean
-theorem Checks.preserve (ok : ds.load = true) (h : Checks ds.signature (Conv ds) l x A u)
-    (e : Steps ds x y) : Checks ds.signature (Conv ds) l y A u
+theorem Checked.preserve (ok : load ds = true) (h : Checked ds l x A u)
+    (e : Steps (program ds) x y) : Checked ds l y A u
 ```
 
 Look above it for `variable` declarations. Braces such as
@@ -57,15 +57,21 @@ named hypotheses, meaning facts the caller must supply.
 | `h` | In local context `l`, term `x` checks at type `A` with allowance `u`. Type comparison uses computation in this table. |
 | `e` | A finite sequence of steps, possibly empty, leads from `x` to `y`. |
 
+The library `ds` can contain both data and codata declarations.
+`program ds` compiles their computation rules, so `e` can include
+both elimination and observation steps.
+
 Compare the conclusion with `h`. Only the term changes. The result
-keeps its type and allowance. The proof has three jobs because
-[Checks](../Linea/Core/Usage.lean) is a conjunction. Keep the valid
-context, carry typing along the steps in a context ready for reduction,
-then carry usage along the same steps using loading.
+keeps its type and allowance. Find `abbrev Checked` above the theorem.
+It specializes [`Checks`](../Linea/Core/Usage.lean) to the library’s
+signature and conversion relation. The proof has three jobs because
+`Checks` is a conjunction. Keep the valid context, carry typing along
+the steps in that context, then carry usage along the same steps.
+Loading suffices for all three.
 
 A dot can select a field or apply a theorem to a fact. For example,
 `ds.signature` calls the signature function on the library.
-[Joint](../Linea/Core/Joint.lean) is a structure with named fields.
+[`Joint`](../Linea/Core/Mixed/Joint.lean) is a structure with named fields.
 For evidence `j` of that structure, `j.terminates` selects the
 termination proof. In a conjunction, `h.1` selects the first fact,
 and `h.2.1` selects the first fact in the remaining pair.
@@ -77,10 +83,11 @@ about the same conjunction.
 
 ## Follow an import or check a small example
 
-An import like `Linea.Core.UsagePreservation` at the top of Preservation
-maps to [Linea/Core/UsagePreservation.lean](../Linea/Core/UsagePreservation.lean).
-Search for `Demand.steps` there. If the name is split across namespaces,
-search for the final component and look at the enclosing namespace.
+The import `Linea.Core.Mixed.Charge` at the top of Resources
+maps to [Linea/Core/Mixed/Charge.lean](../Linea/Core/Mixed/Charge.lean).
+Search for `demand_steps` there. It proves the last part of
+`Checked.preserve`. A name can be split across namespaces, so search
+for the final component and look at the enclosing namespace.
 
 Optionally save this complete example as `Read.lean` after
 [setup](getting-started.md). Run `lake build` and
@@ -97,5 +104,5 @@ example (a b : Grade) :
   rw [Grade.join_le_iff]
   cases a <;> cases b <;> decide
 
-#check @Checks.preserve
+#check @Mixed.Checked.preserve
 ```

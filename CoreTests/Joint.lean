@@ -2,26 +2,28 @@ import CoreTests.Reify
 import CoreTests.Semantics
 import CoreTests.Mirror
 import CoreTests.Choice
-import Linea.Core.Joint
+import Linea.Core.Mixed.Joint
+import CoreTests.Mixed.Runtime
 
 /-! Recheck the elaborated programs as literal Core syntax. The guards
 test source correspondence. The kernel checks the judgments independently
 of the frontend, including the budgets of the open bodies. -/
 namespace Tests.Clients
-open Linea.Core Checker Tests.Prelude
+open Linea.Core Linea.Core.Mixed.Checker Tests.Prelude
 open SemanticTests.Observations.Prelude (table admitted globalAt)
 local instance : BEq String := ⟨fun a b => decide (a = b)⟩
 
 -- Existing clients can still unpack a judgment as the original conjunction.
 example {d n : Nat} {ds : Library d} {l : Locals d n} {t a : Term (d+n)} {u : Budget n} :
     Judgment ds l t a u ↔
-      ds.admit = true ∧ l.Valid ds.signature (Conv ds) ∧
-      HasType d (Conv ds) (l.context ds.signature) t a ∧ Usage.Demand ds.signature t u :=
+      Mixed.admit ds = true ∧ l.Valid (Mixed.signature ds) (Mixed.Conv (Mixed.program ds)) ∧
+      HasType d (Mixed.Conv (Mixed.program ds)) (l.context (Mixed.signature ds)) t a ∧
+      Usage.Demand (Mixed.signature ds) t u :=
   Iff.rfl
 
-def entry (s : Linea.Surface.Source) (name : String) : Option (Term 51 × Term 51) := do
+def entry (s : Linea.Surface.Source) (name : String) : Option (Term width × Term width) := do
   let e ← s.definitions.lookup name
-  if h : s.size = 51 then return (h ▸ e.term, h ▸ e.type)
+  if h : s.size = width then return (h ▸ e.term, h ▸ e.type)
   none
 
 -- Import terms and signatures only. No proof or checker result is quoted.
@@ -54,15 +56,15 @@ def matchesSource : Bool := Id.run do
 set_option maxRecDepth 20000
 set_option maxHeartbeats 10000000
 
-private theorem replay {n} {l : Locals 51 n} {t a : T n} {u : Budget n}
+private theorem replay {n} {l : Locals width n} {t a : T n} {u : Budget n}
     (ok : verdict (tryCheck table 128 l t a u) = .accepted) : Joint table l t a u :=
-  Joint.checked (accepted ok)
+  Mixed.Joint.checked (accepted ok)
 
 namespace Seed
 def stepType : T 2 :=
   .pi .zero (globalAt 13) (.pi .one (.var 2) (.var 3))
 
-def locals : Locals 51 4 :=
+def locals : Locals width 4 :=
   .push (.push (.push (.push .empty (.univ 0)) (.var 0)) stepType) (globalAt 13)
 
 def budget (seed : Grade) : Budget 4 :=
@@ -92,7 +94,7 @@ end Seed
 
 namespace OpenChoice
 
-def close (body : T 4) : Term 51 :=
+def close (body : T 4) : Term width :=
   .lam .one (Choice.bit (n := 0)) (.lam .one (Choice.endo (n := 1))
     (.lam .one (Choice.endo (n := 2)) (.lam .one (Choice.bit (n := 3)) body)))
 
@@ -108,11 +110,11 @@ def claim : T 4 :=
 in the case split proving their equality beyond conversion. -/
 theorem joint :
     direct = close Choice.direct ∧ late = close Choice.late ∧
-    ¬ Conv table Choice.direct Choice.late ∧
+    ¬ Mixed.Conv (Mixed.program table) Choice.direct Choice.late ∧
     Joint table Choice.locals Choice.direct Choice.bit (fun _ => .one) ∧
     Joint table Choice.locals Choice.late Choice.bit (fun _ => .one) ∧
     Joint table Choice.locals witness claim (Budget.single 0) :=
-  ⟨by decide +kernel,by decide +kernel,Choice.beyondConversion (Library.loaded admitted),
+  ⟨by decide +kernel,by decide +kernel,Choice.beyondConversion (Mixed.loaded admitted),
     replay (by decide +kernel),replay (by decide +kernel),replay (by decide +kernel)⟩
 
 end OpenChoice
@@ -127,15 +129,15 @@ theorem mirror :
 namespace OpenMirror
 def tree : T 2 := .app .zero (.app .zero (globalAt 46) (.var 1)) (.var 0)
 
-def locals : Locals 51 3 :=
+def locals : Locals width 3 :=
   .push (.push (.push .empty (.univ 0)) (globalAt 13)) tree
 
-def body (t : Term 51) : T 3 :=
+def body (t : Term width) : T 3 :=
   match t with
   | .lam .zero _ (.lam .zero _ (.lam _ _ b)) => b
   | _ => .univ 0
 
-def result (a : Term 51) : T 3 :=
+def result (a : Term width) : T 3 :=
   match a with
   | .pi .zero _ (.pi .zero _ (.pi _ _ b)) => b
   | _ => .univ 0
@@ -147,12 +149,12 @@ private theorem openLam {d n} {ds : Library d} {l : Locals d n}
     (h : Joint ds l (.lam q a t) (.pi q a b) u) :
     Joint ds (.push l a) t b (Budget.extend q u) := by
   obtain ⟨ok,v,ty,pay⟩ := h.original
-  have load := Library.loaded ok
-  obtain ⟨_,_,ha,ht,eq⟩ := ty.lam_inv
-  obtain ⟨_,valid⟩ := ty.regular (v.formed load)
-  obtain ⟨_,_,_,hb⟩ := valid.pi_inv
+  have load := Mixed.loaded ok
+  obtain ⟨_,_,ha,ht,eq⟩ := Mixed.Typed.lam_inv ty
+  obtain ⟨_,valid⟩ := Mixed.Typed.regular ty (Mixed.Ready.ofValid v load).valid
+  obtain ⟨_,_,_,hb⟩ := Mixed.Typed.pi_inv valid
   rw [Usage.Demand,Usage.scan] at pay
-  exact Joint.checked ⟨ok,⟨v,_,ha⟩,.conv ht hb (eq.pi_inj load).2.2,
+  exact Mixed.Joint.checked ⟨ok,⟨v,_,ha⟩,.conv ht hb (eq.pi_inj (Mixed.disjoint load)).2.2,
     Usage.Paid.unbind pay⟩
 
 private theorem openTree {q} {t a : T 3}
@@ -178,3 +180,30 @@ theorem joint :
 end OpenMirror
 
 end Tests.Clients
+
+namespace Linea.Core.Mixed.RuntimeTests
+open Mixed.Checker Mixed.Runtime
+open PairTests (U)
+
+-- The chosen method returns a callback capturing the one live slot.
+-- Keep the exact open function across the step, then close the slot.
+example :
+    Joint ds one (callback U (.var 0)) (pending U) live ∧
+    Joint ds .empty (callback U star) (pending U) Budget.empty := by
+  have callOk : Judgment ds one (call 12 U (.var 0)) (pending U) live := by
+    apply accepted (r := tryCheck ds 4 one (call 12 U (.var 0)) (pending U) live)
+    decide +kernel
+  have step : Step (program ds) (n := 1) (call 12 U (.var 0)) (callback U (.var 0)) :=
+    .root (by decide +kernel)
+  have selected := (Mixed.Joint.checked callOk).preserve (.snoc .nil step)
+  have closeOk : Closing ds one live store := by
+    apply Closing.ofLocals
+    · intro i
+      cases i using Fin.cases with
+      | zero => exact .var
+      | succ j => exact Fin.elim0 j
+    · exact fun _ _ => rfl
+  exact ⟨selected, selected.subst (r := .empty) (M := closingMatrix 1) trivial
+    (Subst.preserves_ofLocals _ _) closeOk.typed closeOk.paid⟩
+
+end Linea.Core.Mixed.RuntimeTests

@@ -23,7 +23,8 @@ def first : m.Cursor := ⟨m.start,m.initial⟩
 
 /-- Independent specification by compatible Core reduction and constructor introduction. -/
 def Shows (s : Term d) (r : Stop d) :=
-  ∃ u, Steps ds (n := 0) (call m.advance s) (encoded m.port u r) ∧ NF ds (encoded m.port u r)
+  ∃ u, Mixed.Steps ds.program (n := 0) (call m.advance s) (encoded m.port u r) ∧
+    NF ds (encoded m.port u r)
 
 def observe (s : m.Cursor) : Option (Stop d) :=
   decode m.port (evaluateTotal (applyOk m.transition s.property)).value
@@ -61,7 +62,7 @@ theorem next_total {t : Term d} (ok : Ok ds t m.state) :
     m.next t = some ⟨(evaluateTotal ok).value,(evaluateTotal ok).checked⟩ := by
   rw [next,runTotal_eq_some ok]; rfl
 
-def Returns (t v : Term d) := Steps ds (n := 0) t v ∧ NF ds v
+def Returns (t v : Term d) := Mixed.Steps ds.program (n := 0) t v ∧ NF ds v
 
 theorem next_iff {t : Term d} (ok : Ok ds t m.state) (v : m.Cursor) :
     m.next t = some v ↔ Returns (ds := ds) t v.val := by
@@ -157,7 +158,8 @@ theorem script_iff (s : m.Cursor) (es : List Event) (out : Endpoint) :
       | more p a n g =>
         have obs := (m.observed s _).mpr p
         have ok := m.legal s obs a
-        let v : m.Cursor := ⟨_,ok.admitted,ok.checks.preserve (Library.loaded ok.admitted) n.1⟩
+        let v : m.Cursor :=
+          ⟨_,ok.admitted,Mixed.Checked.preserve (Library.loaded ok.admitted) ok.checks n.1⟩
         exact ⟨_,obs,_,(supplies_iff _).mpr a,v,(m.next_iff ok v).mpr n,(ih v).mpr g⟩
 
 end Program
