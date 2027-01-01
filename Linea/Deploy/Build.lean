@@ -1,3 +1,4 @@
+import Linea.Core.DeclarationEquality
 import Linea.Library
 import Linea.Explicit
 import Linea.Deploy.Emit
@@ -93,10 +94,6 @@ def report (msg : ByteArray) : IO UInt32 := do
   stderr.write msg
   stderr.flush
   return 1
-
--- Compare the complete structure, including binder and declaration levels,
--- grades, annotation terms, elimination modes and ordered constructors.
-deriving instance DecidableEq for Key, Parameters, Index, Fields, Constructor, ElimMode, Family
 
 def matchesImage (s : Selection d) (v : Image d) : Bool :=
   decide (s.env.library = v.table) && decide (s.entry = v.entry) &&

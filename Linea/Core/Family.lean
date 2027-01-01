@@ -18,10 +18,7 @@ inductive Parameters (d : Nat) : Nat → Type where
 
 /-- Children always use the original uniform parameters. Only the index
 can vary. An ordinary field can depend on all parameters and prior fields. -/
-inductive Fields (d : Nat) (indexed : Bool) : Nat → Type where
-  | result : Index d indexed k → Fields d indexed k
-  | field : Grade → Term (d+k) → Fields d indexed (k+1) → Fields d indexed k
-  | child : Grade → Index d indexed k → Fields d indexed (k+1) → Fields d indexed k
+abbrev Fields (d : Nat) (indexed : Bool) := DataRow d indexed
 
 structure Constructor (d : Nat) (indexed : Bool) (k : Nat) where
   key : Key d
@@ -71,13 +68,13 @@ def Index.applyTo (x : Term (d+n)) (s : Subst (d+k) (d+n)) : Index d b k → Ter
 
 def Fields.recursive {k : Nat} : Fields d b k → Bool
   | .result _ => false
-  | .field _ _ rest => rest.recursive
+  | .field _ _ rest => Fields.recursive rest
   | .child .. => true
 
 def Fields.ctor {k : Nat} (f : Term (d+k)) : Fields d b k → Term (d+k)
   | .result i => i.applyTo f Term.var
-  | .field q a rest => .pi q a (rest.ctor f.weaken)
-  | .child q i rest => .pi q (i.applyTo f Term.var) (rest.ctor f.weaken)
+  | .field q a rest => .pi q a (Fields.ctor f.weaken rest)
+  | .child q i rest => .pi q (i.applyTo f Term.var) (Fields.ctor f.weaken rest)
 
 namespace Family
 

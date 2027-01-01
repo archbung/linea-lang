@@ -129,7 +129,8 @@ a new step where none was possible before.
 
 ## How does a row distinguish a child from a field?
 
-A [row](../Linea/Core/Row.lean) records the grade and role of each
+Each constructor's [Fields](../Linea/Core/Family.lean) is a direct
+data [row](../Linea/Core/Row.lean). It records the grade and role of each
 slot and the index of the result. In the direct data view a child
 specifies a recursive index. Even an erased child contributes an
 induction hypothesis. An ordinary field of the same type does not.
@@ -141,9 +142,10 @@ reply. In the next field it is the whole function. Each reply extends
 only the scope inside that slot. [Scope examples](../CoreTests/RowScopes.lean)
 exercise both meanings with an open substitution.
 
-These are raw Core descriptions. The [correspondence proofs](results.md#what-does-the-direct-row-preserve)
-compare them with existing data fields. The response view supplies
-no new declaration syntax or computation rules.
+The [correspondence proofs](results.md#what-does-the-direct-row-preserve)
+compare the data path with the original grammar, including failed
+checks. The response view remains a raw description with no new
+declaration syntax or computation rules.
 
 ## Why loading alone isn't enough
 

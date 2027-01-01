@@ -54,12 +54,36 @@ ResponseRow.toData_iff characterizes successful decoding exactly.
 A single reply binder rules out a direct data interpretation.
 
 [RowReference](../CoreTests/RowReference.lean) proves both inverse laws
-for the raw data grammar. Its recursive_eq, ctor_eq and method_eq
+for the raw data grammar. Its recursive_direct, ctor_direct and method_direct
 compare recursion detection and generated types by induction on the
 spine, for arbitrary heads and substitutions where applicable. They
 share the existing index application, term and grade operations.
-Neither loading nor admission is assumed. This does not establish
-typing or productivity for response descriptions.
+[RowLibrary](../CoreTests/RowLibrary.lean) lifts both inverse laws to
+whole ordered tables. [RowTraversal](../CoreTests/RowTraversal.lean)
+identifies specialization and context growth with the common row map.
+
+For any raw table, including one that fails to load, the following
+Lean comparisons use the data equations from
+[the original revision](https://github.com/archbung/linea-lang/tree/d28dfcdd4e6e2e70615a4a3aa118fa754089351bfbcb846dd9585b35280eec19/Linea/Core).
+
+* [RowTable](../CoreTests/RowTable.lean) compares entries, allocation,
+  names, signatures including choice groups, loading and admission.
+  It shares the parameter, index, motive, result, mode and literal operations.
+* [RowDispatch](../CoreTests/RowDispatch.lean) compares the first matching
+  rule and constructor, supplied arguments, open steps and erased roots,
+  including failure. It shares spine operations, substitution and erasure.
+* [RowDecision](../CoreTests/RowDecision.lean) lifts step agreement through
+  compatible reduction and conversion. Its checking and equality theorems
+  characterize acceptance by the total checker with the reference
+  signature, admission and conversion. The typing and usage rules are
+  unchanged. These results say nothing about how much fuel a bounded
+  checker needs.
+
+[Mutation tests](../CoreTests/RowMutations.lean) replace an erased child
+by an ordinary field. The constructor type stays equal, but the method
+loses its induction hypothesis and the table fails admission. Neither
+the comparisons nor the tests establish typing or productivity for
+response descriptions.
 
 ### What does checking a universe scheme establish?
 
