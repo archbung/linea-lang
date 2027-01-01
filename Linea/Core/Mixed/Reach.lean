@@ -41,7 +41,7 @@ private theorem compiled_keys (h : compile cat ds = some rs) :
     rw [roles, List.flatMap_cons, List.map_append, List.map_append]
     exact List.Sublist.append (block_keys hb) (ih ht)
 
-private theorem compiled_block (h : compile cat ds = some rs) {b : Block d} (hb : b ∈ ds) :
+theorem compiled_block (h : compile cat ds = some rs) {b : Block d} (hb : b ∈ ds) :
     ∃ xs, compileBlock cat b = some xs ∧ ∀ r ∈ xs, r ∈ rs := by
   induction ds generalizing rs with
   | nil => contradiction
@@ -78,7 +78,7 @@ private theorem find_unique {α : Type} (f : α → Nat) {xs : List α}
       rw [Bool.eq_false_iff.mpr ne]
       exact ih nd.2 tail
 
-private theorem program_nodup (ok : load ds = true) :
+theorem program_nodup (ok : load ds = true) :
     ((program ds).map (fun r => r.key.val)).Nodup := by
   apply List.Nodup.sublist (compiled_keys (generated ok))
   rw [role_levels (ordered ok)]
