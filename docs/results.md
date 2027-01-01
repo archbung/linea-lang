@@ -732,8 +732,10 @@ runs against a pure history, a checked script and real streams.
 A well-typed mutation writes in input order and still returns Success.
 [Process tests](../scripts/test_console.py) distinguish the output,
 including binary input. [Provider tests](../CliTests.lean) pause after
-one read, refuse stale reads and writes and stop on an unknown first
-write. These test the serialized host implementation. The equations
+one read, refuse stale reads, writes and cancellations, and stop on an
+unknown first write. At each pending request they check that
+[cancellation](console.md#cancel-a-live-request) skips that operation,
+preserves earlier attempts and runs the host release action once. These test the serialized host implementation. The equations
 alone cannot prevent replay by a different host.
 
 ### Which console traces are possible?

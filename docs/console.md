@@ -146,6 +146,37 @@ changed file is just `read:41` and reports `Success`. The handler decides
 whether the client requests a write. No new operation can reach the host
 until the client interprets it as a console step.
 
+## Cancel a live request
+
+The [host interface](../Linea/Console.lean) takes a controller
+and an optional release action. At each request the controller can
+wait, then return `Command.resume n` or `Command.cancel n` for that
+request number. Both decisions use the same check. A stale number
+causes the same request to be offered with `stale` set, before any
+device action. Only the serial driver has the reply callback.
+
+```lean
+let result ← runControlled program provider (fun request => do
+  if request.number == 1 then return .cancel request.number
+  return .resume request.number) release
+```
+
+On the [two-byte example](effects.md#interpret-two-reads-and-two-writes),
+request zero reads A. Cancelling request one ends the run before
+reading B and returns `none`. Cancelling request three leaves the
+first write of B visible. Completion returns `some outcome`, including
+`some .uncertain` if a write cannot be confirmed. The host runs the
+registered release action once when leaving the loop, including
+on cancellation or an IO exception. A failing release can itself
+raise an exception. The default does nothing with borrowed streams.
+
+Numbers are local to one run. A host can start a new execution.
+The [provider tests](../CliTests.lean) interleave command rejections,
+reads, writes and release. A suspended controller or blocking device
+call can wait indefinitely. There is no asynchronous interruption,
+rollback or automatic retry. The CLI uses `runLive`, which immediately
+resumes each request.
+
 ## Limits
 
 This is an explicit library for finite local compositions. It provides
@@ -159,12 +190,6 @@ for the event list.
 
 The adapter trusts the streams to honor their contracts. Acknowledgement
 says nothing about downstream receipt, durability or system call counts.
-Signals, process termination and cancellation have no recovery protocol.
-Linear source usage does not prevent another host from replaying a pure
-state. In the serialized driver, `runControlled` offers a numbered
-request to a host controller. The controller can wait before returning
-the number to authorize one operation. A stale number leaves the same
-request pending with `stale` set and performs no device action. Only the
-driver holds the callback. Numbers start at zero in each run. They are
-local to that run and cannot prevent a host from starting a new run.
-`runLive` answers each request immediately. See [the evidence and assumptions](results.md#which-console-traces-are-possible).
+Signals and process termination have no recovery protocol.
+Linear source usage cannot prevent a different host from replaying a
+pure state. See [the evidence and assumptions](results.md#which-console-traces-are-possible).

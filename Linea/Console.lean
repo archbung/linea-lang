@@ -66,32 +66,48 @@ structure Request where
   operation : Endpoint
   stale : Bool
 
-/-- Wait at the same request until its number is returned. A rejected
-command cannot invoke the device or advance the cursor. -/
-private partial def awaitReply (control : Request → IO Nat) (req : Request) : IO Unit := do
-  let n ← control req
-  unless n == req.number do awaitReply control {req with stale := true}
+/-- The host can decline a pending request. Neither command exposes the
+callback, and both must name the request in the current run. -/
+inductive Command where
+  | resume (number : Nat)
+  | cancel (number : Nat)
 
-/-- The host can wait indefinitely. Only this serial loop holds the callback.
-Each matching command permits exactly one provider call. -/
-private partial def loop (m : Program ds) (io : Provider) (control : Request → IO Nat)
-    (s : m.Cursor) (number : Nat) : IO Outcome := do
+private partial def authorize (control : Request → IO Command) (req : Request) : IO Bool := do
+  match ← control req with
+  | .resume n => if n == req.number then return true
+  | .cancel n => if n == req.number then return false
+  authorize control {req with stale := true}
+
+/-- Wait at a request boundary. Cancellation ends this run before device
+access. The approved action and its reply stay together, even for Unknown. -/
+private partial def loop (m : Program ds) (io : Provider) (control : Request → IO Command)
+    (s : m.Cursor) (number : Nat) : IO (Option Outcome) := do
   let some r := m.observe s | throw (IO.userError "invalid checked stop")
-  if let .done o := r then return o
-  awaitReply control ⟨number, endpoint r, false⟩
   let e ← match r with
-    | .done _ => throw (IO.userError "terminal request")
-    | .read _ => pure (Event.read (← io.read))
-    | .write b _ => pure (Event.write b (← io.write b))
+    | .done o => return some o
+    | .read _ =>
+      unless ← authorize control ⟨number, .reading, false⟩ do return none
+      pure (Event.read (← io.read))
+    | .write b _ =>
+      unless ← authorize control ⟨number, .writing b, false⟩ do return none
+      pure (Event.write b (← io.write b))
   let some t := supplyReply m.port r e | throw (IO.userError "mismatched provider reply")
   let some next := m.next t | throw (IO.userError "invalid successor")
   loop m io control next (number + 1)
 
-def runControlled (m : Program ds) (io : Provider) (control : Request → IO Nat) : IO Outcome :=
-  loop m io control m.first 0
+/-- A host can register cleanup for the duration of this run. The default
+borrows streams. It never closes a caller's stdin or stdout. -/
+def runControlled (m : Program ds) (io : Provider) (control : Request → IO Command)
+    (release : IO Unit := pure ()) : IO (Option Outcome) := do
+  try
+    loop m io control m.first 0
+  finally
+    release
 
-def runLive (m : Program ds) (io : Provider) : IO Outcome :=
-  runControlled m io fun req => pure req.number
+def runLive (m : Program ds) (io : Provider) : IO Outcome := do
+  let some outcome ← runControlled m io fun req => pure (.resume req.number)
+    | throw (IO.userError "unexpected cancellation")
+  return outcome
 
 private def ascii (s : String) := s.toUTF8.data.toList.map fun b => Char.ofNat b.toNat
 

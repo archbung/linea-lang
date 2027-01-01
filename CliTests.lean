@@ -234,7 +234,18 @@ private def nativeConsoleTests : IO Unit := do
     src := src ++ (← IO.FS.readBinFile name)
   let .ok loaded := load "reverse" src | throw (IO.userError "native console rejected")
   let m := loaded.program
-  for fault in [false,true] do
+  -- Each row supplies a cancellation boundary, first-write fault, expected
+  -- outcome and the interleaved requests and device bytes. A final 255
+  -- records exactly one host release.
+  let afterA : List UInt8 := [0,65,1,17]
+  let afterB := afterA ++ [66,2,18]
+  let afterWrite := afterB ++ [66,3,19]
+  let cases : List (Option Nat × Bool × Option Outcome × List UInt8) := [
+    (none, false, some .success, afterWrite ++ [65]),
+    (none, true, some .uncertain, afterB ++ [66]),
+    (some 0, false, none, [0]), (some 1, false, none, afterA),
+    (some 2, false, none, afterB), (some 3, false, none, afterWrite)]
+  for (stop, fault, outcome, trace) in cases do
     IO.FS.withTempFile fun log path => do
       let mark := fun b => do
         log.write (ByteArray.empty.push b)
@@ -248,26 +259,22 @@ private def nativeConsoleTests : IO Unit := do
         write := fun b => do
           mark b
           return if fault then .unknown else .ok }
-      let control := fun (req : Request) => do
-        -- Interleave request numbers with device bytes. A rejected command
-        -- repeats the number with bit 4 set before any provider call.
+      let control : Request → IO Command := fun req => do
+        -- Mark every request, setting bit 4 on a stale command.
         mark (UInt8.ofNat req.number + if req.stale then 16 else 0)
         match req.number, req.operation, req.stale with
-        | 0, .reading, false => pure 0
-        -- Paused after A. Submit the old read number before allowing B.
-        | 1, .reading, false => pure 0
-        | 1, .reading, true => pure 1
-        | 2, .writing 66, false => pure 2
-        -- Repeat the number of the write of B. No second B may be sent.
-        | 3, .writing 65, false => pure 2
-        | 3, .writing 65, true => pure 3
+        | 0, .reading, false => pure ()
+        -- Submit the old read, a stale cancellation, then the old write.
+        | 1, .reading, false => return .resume 0
+        | 2, .writing 66, false => return .cancel 1
+        | 3, .writing 65, false => return .resume 2
+        | 1, .reading, true | 2, .writing 66, true | 3, .writing 65, true => pure ()
         | _, _, _ => throw (IO.userError "unexpected request or stale command")
-      let result ← runControlled m provider control
-      let outcome := if fault then Outcome.uncertain else .success
-      let prefixLog : Array UInt8 := #[0,65,1,17,66,2,66]
-      let trace := if fault then prefixLog else prefixLog ++ #[3,19,65]
-      unless result = outcome ∧ (← seen).data = trace do
-        throw (IO.userError "wrong order, replay or retry")
+        if stop == some req.number then return .cancel req.number
+        return .resume req.number
+      let result ← runControlled m provider control (mark 255)
+      unless result = outcome ∧ (← seen).data.toList = trace ++ [255] do
+        throw (IO.userError "wrong order, replay, retry or missing cleanup")
 
 private def consoleTests : IO Unit := do
   nativeConsoleTests
