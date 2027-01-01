@@ -64,13 +64,39 @@ def admit (L : Labels p) (xs : Apart p) (ds : Library d) (es : Equalities p := [
   ds.allocated && decide (∀ i, rowsOK L ds.types i = true) &&
   ds.all fun D => D.annotations && D.erasedOK && smallOK L ds.types D es && modes L xs D
 
-private theorem inferred {L : Labels p} (ρ : Val p) {Γ : Context n} {t : Term n} {u : Level p}
+theorem inferred {L : Labels p} (ρ : Val p) {Γ : Context n} {t : Term n} {u : Level p}
     (e : Expr.infer (fun i => Expr.read L (Γ i)) (Expr.read L t) = some (.univ u)) :
     Literal.infer (fun i => (Γ i).levels (assign L ρ)) (t.levels (assign L ρ)) =
       some (.univ (u.eval ρ)) := by
   have ctx : Expr.context ρ (fun i => Expr.read L (Γ i)) =
       fun i => (Γ i).levels (assign L ρ) := funext fun _ => Expr.at_read _ _ _
   simpa only [ctx,Expr.at_read,Expr.atLevels] using Expr.infer_sound ρ e
+
+/-- Sorting depends only on the generated types, so the same check
+works for tables that also contain receiver operations. -/
+theorem rowsOK_sound {L : Labels p} (ρ : Val p) {Γ : Context d} {i : Fin d}
+    (ok : rowsOK L Γ i = true) :
+    Library.sorted (fun j => (Γ j).levels (assign L ρ)) i = true := by
+  rw [rowsOK,Bool.and_eq_true] at ok
+  rw [Library.sorted,Bool.and_eq_true,scope]
+  refine ⟨ok.1,?_⟩
+  have e := ok.2
+  split at e <;> try contradiction
+  rename_i u hu
+  rw [inferred ρ hu]
+
+theorem smallOK_sound {L : Labels p} {es : Equalities p} {ρ : Val p}
+    (facts : es.Hold ρ) {Γ : Context d} {D : Family d}
+    (ok : smallOK L Γ D es = true) :
+    (family (assign L ρ) D).small (fun i => (Γ i).levels (assign L ρ)) = true := by
+  rw [small]
+  apply List.all_eq_true.mpr
+  intro c hc
+  have e := List.all_eq_true.mp ok c hc
+  split at e <;> try contradiction
+  rename_i u hu
+  rw [inferred ρ hu,Equalities.equal_sound facts e]
+  exact decide_eq_true rfl
 
 theorem admitUnder {L : Labels p} {xs : Apart p} {es : Equalities p} {ρ : Val p}
     (facts : es.Hold ρ) (h : Valid xs ρ)
@@ -79,27 +105,12 @@ theorem admitUnder {L : Labels p} {xs : Apart p} {es : Equalities p} {ρ : Val p
   obtain ⟨⟨alloc,sorted⟩,good⟩ := ok
   rw [Library.admit,Library.load,allocated,types _ alloc]
   simp only [Bool.and_eq_true,decide_eq_true_iff,List.all_eq_true]
-  refine ⟨⟨alloc,fun i => ?_⟩,?_⟩
-  · have sort := sorted i
-    rw [rowsOK,Bool.and_eq_true] at sort
-    rw [Library.sorted,Bool.and_eq_true,scope]
-    refine ⟨sort.1,?_⟩
-    have e := sort.2
-    split at e <;> try contradiction
-    rename_i u hu
-    rw [inferred ρ hu]
+  refine ⟨⟨alloc,fun i => rowsOK_sound ρ (sorted i)⟩,?_⟩
   · intro E he
     obtain ⟨D,mem,rfl⟩ := List.mem_map.mp he
     obtain ⟨⟨⟨ann,era⟩,sm⟩,m⟩ := good D mem
-    rw [annotations,erased,small]
-    refine ⟨⟨⟨ann,era⟩,?_⟩,modes_sound h m⟩
-    apply List.all_eq_true.mpr
-    intro c hc
-    have e := List.all_eq_true.mp sm c hc
-    split at e <;> try contradiction
-    rename_i u hu
-    rw [inferred ρ hu,Equalities.equal_sound facts e]
-    exact decide_eq_true rfl
+    rw [annotations,erased]
+    exact ⟨⟨⟨ann,era⟩,smallOK_sound facts sm⟩,modes_sound h m⟩
 
 theorem admit_sound {L : Labels p} {xs : Apart p} {ρ : Val p} (h : Valid xs ρ)
     {ds : Library d} (ok : admit L xs ds = true) : (table (assign L ρ) ds).admit = true :=

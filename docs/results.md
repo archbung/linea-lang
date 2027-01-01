@@ -370,6 +370,38 @@ stored answer from a generated callback, reject a malformed erased
 argument even when its raw reduction succeeds, and separate budget
 failure from exhausted search. Installed entry points remain unchanged.
 
+### Do mixed schemes preserve the selected operation?
+
+[Spec.Plan.instantiate](../Linea/Core/Mixed/SpecPlan.lean) takes a
+successful symbolic check and **any** assignment of natural levels.
+It proves admission and checks every emitted definition, including
+unused ones. `Plan.certify` also relates the specialized operation
+table to the successful compilation of the selected template.
+
+Resolve equalities before allocating slots. Each branch has its own
+layout. [Validation](../Linea/Core/Mixed/SpecValidation.lean) reserves
+numeric label zero for the constant zero in generated terms. It checks
+separation of the remaining instances and seed levels, sorting and
+smallness. Symbolic comparisons can be incomplete. Failure to prove
+a separation can reject a layout.
+
+For [bindings supplied by the layout](../Linea/Core/Mixed/SpecAlias.lean),
+two slots coincide exactly when the evaluated owner and operation
+agree. This includes the constructor or method ordinal, eliminator
+mode or introduction level. [Reading through an alias](../Linea/Core/Mixed/SpecDispatch.lean)
+preserves the type, choice group, dispatch rule and selected arm.
+[Open reduction](../Linea/Core/Mixed/SpecReduction.lean) transports
+the actual generated body, conversion and successful roots. A live
+match retains the selected arm after erasure. [Scanning](../Linea/Core/Mixed/SpecSigLayout.lean)
+keeps its original demand.
+
+[Two seed requests](../CoreTests/Mixed/Schemes.lean) exercise both
+layouts and a wrong owner. [The Console map](../CoreTests/Mixed/SchemeMap.lean)
+uses an eliminator at the destination level even when the source is
+smaller. The guarantee starts at the resolved plan. Completeness of
+the frontend's request list and translation of source names remain
+outside it. The installed scheme checker is unchanged.
+
 ### What does checking a universe scheme establish?
 
 [Scheme.Plan.instantiate](../Linea/Core/Instance.lean) takes a successful
