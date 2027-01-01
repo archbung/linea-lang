@@ -15,6 +15,10 @@ import CoreTests.Mixed.Schemes
 import CoreTests.Mixed.SchemeMap
 import Linea.Core.Mixed.ErasedJoin
 import CoreTests.Mixed.Erased
+import CoreTests.Mixed.RuntimeScripts
+import Linea.Core.Mixed.RuntimeSpine
+import Linea.Core.Mixed.RuntimeJoin
+import Linea.Core.Mixed.Resumption
 import CoreTests.Mixed.MarkedDirect
 import CoreTests.Mixed.MarkedLayers
 import CoreTests.Mixed.MarkedAction
