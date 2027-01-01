@@ -313,6 +313,38 @@ table without requiring payment.
 even at identical raw inputs, follow a live reply and reject cross-owner
 matches. Execution strategies and read bounds remain separate.
 
+### What survives a pause between observations?
+
+A read can be deferred. Forcing two alternatives that capture the same
+linear input could read it twice. [Selective execution](../Linea/Core/Mixed/Observe.lean)
+waits for a choice. On a loaded table with a paid store and initial demand,
+[observe_budget](../Linea/Core/Mixed/RuntimeCost.lean) bounds reads plus
+the demand of the actual stop for both name and strict evaluation.
+Exact reads require an empty residual payment. Simultaneous fields add.
+
+Given a checked term and typed closing store,
+[observeTotal_sound](../Linea/Core/Mixed/RuntimeExecution.lean) returns
+[one outcome](../Linea/Core/Mixed/RuntimeSoundness.lean) including a checked
+source reduct whose erasure is the projected stop. [Receiver agreement](../Linea/Core/Mixed/RuntimeAnswers.lean)
+identifies the producer without requiring normal payloads.
+
+A [script](../Linea/Core/Mixed/Scripts.lean) starts at a closed checked term.
+The protocol reads a label from its type and normal form. For each event
+it supplies a checked function using the current term at a live grade or
+rejects the event. Two [identical erased callbacks](../CoreTests/Mixed/RuntimeScripts.lean)
+can require different replies. The saved type distinguishes them.
+
+`Cursor.play_append` splits at any finite prefix.
+[Execution and resumption](../Linea/Core/Mixed/Resumption.lean) use the typed
+representative at each pause. `execute_iff` relates successful play to
+a weak run at each step. `Executes.resume` even permits switching
+between the two selective strategies. `Bisimulation.agree` gives matching rejection
+or equal label sequences with related residuals for every finite script
+when the relation holds on the initial normal forms and preserves labels
+and steps. This does not establish equality in Core or host custody.
+[Machine tests](../CoreTests/Mixed/Runtime.lean) compare the two strategies
+with eager selection and exercise a saved continuation.
+
 ### Do typed mixed terms normalize?
 
 [Mixed.normalizeBoth](../Linea/Core/Mixed/Normalization.lean) proves
