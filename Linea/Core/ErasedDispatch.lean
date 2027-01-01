@@ -5,10 +5,10 @@ reconstruct the only possible constructor from the selected head. No
 runtime inspection of the missing argument or index is needed. -/
 namespace Linea.Core.Runtime
 open Dispatch
-variable {d n k : Nat} {b : Bool} {ds : Library d} {r : Rule d}
+variable {d n k : Nat} {b : Bool} {ds : Families d} {r : Rule d}
   {c : r.owner.Ctor} {xs ys : Args (d+n)} {x y : Term (d+n)}
 
-def patch (ds : Library d) : Term (d+n) → Term (d+n)
+def patch (ds : Families d) : Term (d+n) → Term (d+n)
   | .app .zero f _ =>
     let tag := do
       let (j,_) ← view (d := d) f []
@@ -18,29 +18,30 @@ def patch (ds : Library d) : Term (d+n) → Term (d+n)
     .app .zero f (tag.getD dummy)
   | t => t
 
-theorem patch_same (ds : Library d) (x : Term (d+n)) :
+theorem patch_same (ds : Families d) (x : Term (d+n)) :
     erase (patch ds x) = erase x := by
   cases x with
   | app q => cases q <;> rfl
   | _ => rfl
 
-def root (ds : Library d) (x : Term (d+n)) : Option (Term (d+n)) :=
+def root (ds : Families d) (x : Term (d+n)) : Option (Term (d+n)) :=
   (Dispatch.step ds (patch ds x)).map erase
 
-private def strip (p : Grade × Term k) := (p.1,mask p.1 (erase p.2))
+/-- Preserve each slot and its grade, masking only the erased arguments. -/
+def eraseArg (p : Grade × Term k) := (p.1,mask p.1 (erase p.2))
 
-private theorem args (f : Term k) (xs : Args k) :
-    erase (applyArgs f xs) = applyArgs (erase f) (xs.map strip) := by
+theorem eraseApplyArgs (f : Term k) (xs : Args k) :
+    erase (applyArgs f xs) = applyArgs (erase f) (xs.map eraseArg) := by
   induction xs generalizing f with
   | nil => rfl
   | cons p ps ih => exact ih (.app p.1 f p.2)
 
-private theorem grades (xs : Args k) : (xs.map strip).map Prod.fst = xs.map Prod.fst := by
+theorem eraseArg_grades (xs : Args k) : (xs.map eraseArg).map Prod.fst = xs.map Prod.fst := by
   rw [List.map_map]; rfl
 
 private theorem selectedMethod {D : Family d} {i : Nat}
     (h : xs.map Prod.fst = elimGrades D) (hi : i < D.ctors.length) :
-    arg (xs.map strip) (D.arity+1+i) = erase (arg xs (D.arity+1+i)) := by
+    arg (xs.map eraseArg) (D.arity+1+i) = erase (arg xs (D.arity+1+i)) := by
   have e : (xs.map Prod.fst)[D.arity+1+i]? = some D.methodGrade := by
     rw [h,elimGrades,List.append_assoc,List.getElem?_append_right (by simp),
       List.length_replicate,Nat.add_sub_cancel_left,List.getElem?_append_left (by simpa),
@@ -53,13 +54,13 @@ private theorem selectedMethod {D : Family d} {i : Nat}
     obtain ⟨q,t⟩ := p
     simp [h] at e
     subst q
-    simp only [strip,Option.map_some,Option.getD_some,mask,Family.methodGrade]
+    simp only [eraseArg,Option.map_some,Option.getD_some,mask,Family.methodGrade]
     split <;> rfl
 
 private theorem fields (D : Family d) (recursor f : Term (d+n))
     (s t : Subst (d+k) (d+n)) (fs : Fields d b k) (us : Args (d+n))
     (h : us.map Prod.fst = fieldGrades fs) :
-    ∀ g, erase g = erase f → erase (supply D (erase recursor) g t fs (us.map strip)) =
+    ∀ g, erase g = erase f → erase (supply D (erase recursor) g t fs (us.map eraseArg)) =
       erase (supply D recursor f s fs us) := by
   intro g hg
   induction fs generalizing f g us with
@@ -71,9 +72,9 @@ private theorem fields (D : Family d) (recursor f : Term (d+n))
       obtain ⟨w,x⟩ := p
       obtain ⟨rfl,tail⟩ := List.cons.inj h
       rw [List.map_cons,supply,supply]
-      have eq : erase (.app (D.fieldGrade w) g (strip (w,x)).2) =
+      have eq : erase (.app (D.fieldGrade w) g (eraseArg (w,x)).2) =
           erase (.app (D.fieldGrade w) f x) := by
-        cases e : D.scrut <;> cases w <;> simp [Family.fieldGrade,e,Grade.times,strip,mask,erase,hg]
+        cases e : D.scrut <;> cases w <;> simp [Family.fieldGrade,e,Grade.times,eraseArg,mask,erase,hg]
       apply ih <;> assumption
   | child q i fs ih =>
     cases us with
@@ -84,18 +85,19 @@ private theorem fields (D : Family d) (recursor f : Term (d+n))
       rw [List.map_cons,supply,supply]
       let m := Term.app (D.fieldGrade w) (.app (D.childGrade w) f x)
         (.app D.scrut (i.applyTo recursor s) x)
-      generalize ht : (strip (w,x)).2 = z
+      generalize ht : (eraseArg (w,x)).2 = z
       have eq : erase (.app (D.fieldGrade w) (.app (D.childGrade w) g z)
           (.app D.scrut (i.applyTo (erase recursor) t) z)) = erase m := by
         subst z
         cases i <;> cases e : D.scrut <;> cases w <;>
-          simp [m,Family.childGrade,Family.fieldGrade,e,Grade.times,strip,mask,erase,Index.applyTo,hg]
+          simp [m,Family.childGrade,Family.fieldGrade,e,Grade.times,eraseArg,mask,erase,Index.applyTo,hg]
       apply ih
       · exact tail
       · exact eq
 
-private theorem compute (h : Match ds r c xs ys) :
-    erase (contract r c (xs.map strip) (ys.map strip)) = erase (contract r c xs ys) := by
+/-- A matched data rule computes the same erased answer on masked spines. -/
+theorem eraseContract (h : Match ds r c xs ys) :
+    erase (contract r c (xs.map eraseArg) (ys.map eraseArg)) = erase (contract r c xs ys) := by
   have hit := List.find?_some h.ctor
   have bound : r.owner.ctors.findIdx (fun a => a.key.level.val == c.key.level.val)
       < r.owner.ctors.length :=
@@ -105,8 +107,8 @@ private theorem compute (h : Match ds r c xs ys) :
   dsimp only [contract]
   rw [← List.map_take,← List.map_drop,selectedMethod h.methods bound]
   have recEq (us : Args (d+n)) :
-      applyArgs r.key.term (us.map strip) = erase (applyArgs r.key.term us) := by
-    rw [args]; rfl
+      applyArgs r.key.term (us.map eraseArg) = erase (applyArgs r.key.term us) := by
+    rw [eraseApplyArgs]; rfl
   rw [recEq]
   apply fields _ _ _ _ _ _ _ rest
   exact again _
@@ -117,11 +119,11 @@ theorem singleton (ok : ds.admit = true) {j : Fin d} (e : find ds j = some r)
     (z : r.scrut = .zero) : ∃ key ix, r.owner.ctors = [⟨key,.result ix⟩] := by
   obtain ⟨D,hd,hr⟩ := List.mem_flatMap.mp (List.mem_of_find?_eq_some e)
   rw [D.owns hr]
-  exact Library.erased ok hd hr z
+  exact Families.erased ok hd hr z
 
-private theorem parametersOnly (us : Args k) (l : Nat)
+theorem eraseArg_parameters (us : Args k) (l : Nat)
     (h : us.map Prod.fst = List.replicate l Grade.zero) :
-    us.map strip = List.replicate l (.zero,dummy) := by
+    us.map eraseArg = List.replicate l (.zero,dummy) := by
   induction l generalizing us with
   | zero => simp at h; simp [h]
   | succ l ih =>
@@ -132,11 +134,11 @@ private theorem parametersOnly (us : Args k) (l : Nat)
       obtain ⟨q,x⟩ := p
       simp only [List.map_cons,List.cons.injEq] at h
       rw [List.map_cons,ih _ h.2]
-      simp [strip,mask,h.1]
+      simp [eraseArg,mask,h.1]
 
 private theorem restore (ok : ds.admit = true) (h : Match ds r c xs ys) :
-    patch ds (erase (call r c xs ys)) = call r c (xs.map strip) (ys.map strip) := by
-  rw [call,erase,args,args,call]
+    patch ds (erase (call r c xs ys)) = call r c (xs.map eraseArg) (ys.map eraseArg) := by
+  rw [call,erase,eraseApplyArgs,eraseApplyArgs,call]
   have hd (i : Fin d) : erase (head (n := n) i) = head (n := n) i := rfl
   rw [hd,hd]
   cases e : r.scrut with
@@ -149,14 +151,14 @@ private theorem restore (ok : ds.admit = true) (h : Match ds r c xs ys) :
     subst c
     have params := h.fields
     simp only [ctorGrades,fieldGrades,List.append_nil] at params
-    simp [patch,view_args,h.elim,unique,parametersOnly _ _ params]
+    simp [patch,view_args,h.elim,unique,eraseArg_parameters _ _ params]
 
 /-- A successful generated step computes on the erased arguments. -/
 theorem forwardRoot (ok : ds.admit = true) (h : Dispatch.step ds x = some y) :
     root ds (erase x) = some (erase y) := by
   obtain ⟨r,c,xs,ys,p,rfl,rfl⟩ := parts h
-  have q : Match ds r c (xs.map strip) (ys.map strip) :=
-    ⟨p.elim,p.ctor,(grades xs).trans p.methods,(grades ys).trans p.fields⟩
-  rw [root,restore ok p,q.step,Option.map_some,compute p]
+  have q : Match ds r c (xs.map eraseArg) (ys.map eraseArg) :=
+    ⟨p.elim,p.ctor,(eraseArg_grades xs).trans p.methods,(eraseArg_grades ys).trans p.fields⟩
+  rw [root,restore ok p,q.step,Option.map_some,eraseContract p]
 
 end Linea.Core.Runtime

@@ -14,7 +14,7 @@ private def signature : T 0 :=
   .pi .zero (.univ 0) (.pi .one (.var 0)
     (.pi .many stepType (.pi .one (g (n := 3) "Nat") (.var 3))))
 
-private def locals : Locals 51 4 :=
+private def locals : Locals width 4 :=
   .push (.push (.push (.push .empty (.univ 0)) (.var 0)) stepType) (g "Nat")
 
 private def trial (body : T 4) (seed : Grade) (step := Grade.many) (input := Grade.one) :=
@@ -26,9 +26,9 @@ private def trial (body : T 4) (seed : Grade) (step := Grade.many) (input := Gra
 private def pays : Bool := Id.run do
   let .ok src := Linea.Library.preludeFile | return false
   let some fold := src.definitions.lookup "foldNat" | return false
-  if h : src.size = 51 then
-    let ty : Term 51 := h ▸ fold.type
-    let term : Term 51 := h ▸ fold.term
+  if h : src.size = width then
+    let ty : Term width := h ▸ fold.type
+    let term : Term width := h ▸ fold.term
     let .lam .zero _ (.lam .one _ (.lam .many _ (.lam .one _ body))) := term | return false
     return ty == signature && trial body .one == .accepted &&
       trial body .zero == .rejected && trial body .one .one == .rejected &&
@@ -58,7 +58,7 @@ private def change (before after : List UInt8) : List UInt8 → List UInt8
 -- Change just the method or base in the checked file. Require a type
 -- error at the selected equation, so an earlier failure cannot pass.
 private def failsEquation (before after : String) (index : Nat) : Bool := Id.run do
-  let some fold := Linea.Library.sources.getLast? | return false
+  let some fold := Linea.Prelude.sources.getLast? | return false
   let bytes := change before.toUTF8.data.toList after.toUTF8.data.toList fold.bytes.data.toList
   let source := ByteArray.mk bytes.toArray
   let .ok (_,rows) := ModuleSyntax.rows source | return false
@@ -66,7 +66,7 @@ private def failsEquation (before after : String) (index : Nat) : Bool := Id.run
   let some sigLine := pairs[index*2]? | return false
   let some eqLine := pairs[index*2+1]? | return false
   let .ok eqn := ModuleSyntax.equation sigLine eqLine | return false
-  let inputs := Linea.Library.sources.dropLast ++ [{fold with bytes := source}]
+  let inputs := Linea.Prelude.sources.dropLast ++ [{fold with bytes := source}]
   let .error ⟨i,.invalid d⟩ := Linea.Modules.bootstrap inputs | return false
   return i.path == fold.path && eqn.name.binding.isNone && decide (d.category = .typing ∧
     d.note.map Prod.fst = some eqn.signature.site ∧ d.site.line = eqn.body.site.line)

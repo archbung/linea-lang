@@ -303,12 +303,8 @@ flipBit b = Bit.elim (\_ -> Bit) On Off b
 
 ignoreBit : %1 Bit -> Unit
 ignoreBit b = Bit.elim (\_ -> Unit) Star Star b"""
-        # All generated data must follow Unit and precede the first equation.
-        declarations, marker, functions = library.partition("Clause :")
-        if not marker:
-            raise ValueError("expected Clause declaration in Effects.linea")
         runs = [f"#run prog{name} {self.defs[name].ty.result} (\\x -> x)" for name in self.runs]
-        return "\n\n".join([declarations] + data + [marker + functions, helpers] + families +
+        return "\n\n".join(data + [library, helpers] + families +
                             [self.emit(d) for d in self.defs.values()] + runs) + "\n"
 
 
@@ -325,7 +321,7 @@ def main():
         with TemporaryDirectory() as temp:
             path = Path(temp) / "generated.linea"
             path.write_text(source)
-            result = subprocess.run([ROOT / ".lake/build/bin/surface", "--universes", "--prelude", path],
+            result = subprocess.run([ROOT / ".lake/build/bin/surface", "--prelude", path],
                                     stdout=subprocess.PIPE, text=True)
         if result.returncode:
             return result.returncode

@@ -2,7 +2,7 @@ import Linea.Core.Simulation
 
 namespace Linea.Core
 open Budget Usage
-variable {d n m : Nat} {ds : Library d} {S : Signature d}
+variable {d n m : Nat} {ds : Families d} {S : Signature d}
   {l : Locals d n} {r : Locals d m} {a b x y : Term (d+n)} {u : Budget n}
 
 /-- The two derivations use the same substitution. The target context must

@@ -1,9 +1,9 @@
-import Linea.Core.Semantics.Soundness
+import Linea.Core.Mixed.RealDataSound
 import Linea.Core.Semantics.Extension
 
-/-! The generated graph valuation realizes every admitted table.
-GraphReal.typing and GraphReal.images validate typing and substitution.
-GraphReal.raw also covers untyped conversion intermediates. No termination
-hypothesis is needed for GraphReal.noBottom or GraphReal.observe.
-GraphReal.canonicity uses accessibility of the closed datum.
-Start in Soundness for open terms and Declarations for GraphReal.real. -/
+/-! The generated graph valuation realizes every admitted library.
+`Mixed.Real.sound` and `Mixed.Real.images` validate typing and substitution.
+`Mixed.Real.raw` also covers untyped conversion intermediates. Neither
+`Mixed.Real.noBottom` nor `Mixed.Real.observe` needs a termination hypothesis.
+See Mixed/Real for the valuation and Mixed/RealDataSound for the comparison
+of semantic observations with normalization. -/

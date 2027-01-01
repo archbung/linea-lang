@@ -23,7 +23,7 @@ theorem Ren.fixed_succ : Ren.Fixed (d := d) (n := n) (m := n+1) Fin.succ :=
   fun c => (Slot.decl_succ c).symm
 
 /-- Grade-matched β and successful generated ι in every term position. -/
-inductive Step (ds : Library d) : {n : Nat} → Term (d+n) → Term (d+n) → Prop where
+inductive Step (ds : Families d) : {n : Nat} → Term (d+n) → Term (d+n) → Prop where
   | root : Dispatch.step ds t = some u → Step ds t u
   | beta : Step ds (.app q (.lam q a b) x) (b.instantiate x)
   | piL : Step ds a c → Step ds (.pi q a b) (.pi q c b)
@@ -52,15 +52,15 @@ theorem Path.map {α β} {R : α → α → Prop} {S : β → β → Prop} {a b}
   | nil => exact .nil
   | snoc _ e ih => exact .snoc ih (p e)
 
-abbrev Steps (ds : Library d) {n : Nat} := Path (@Step d ds n)
+abbrev Steps (ds : Families d) {n : Nat} := Path (@Step d ds n)
 
-inductive Conv (ds : Library d) : {n : Nat} → Term (d+n) → Term (d+n) → Prop where
+inductive Conv (ds : Families d) : {n : Nat} → Term (d+n) → Term (d+n) → Prop where
   | red : Step ds a b → Conv ds a b
   | refl (a) : Conv ds a a
   | symm : Conv ds a b → Conv ds b a
   | trans : Conv ds a b → Conv ds b c → Conv ds a c
 
-variable {ds : Library d} {a c f g x y : Term (d+n)} {b e : Term (d+(n+1))}
+variable {ds : Families d} {a c f g x y : Term (d+n)} {b e : Term (d+(n+1))}
 
 theorem Step.subst (h : Step ds a c) {s : Subst (d+n) (d+m)} (p : Fixed s) :
     Step ds (a.subst s) (c.subst s) := by

@@ -6,15 +6,18 @@ namespace Tests.Prelude
 open Linea.Core Linea.Surface
 local instance : BEq String := ⟨fun a b => decide (a = b)⟩
 
-def env : Environment 51 := Id.run do
+/-- Independent slot count of the zero-level interface below. -/
+abbrev width := 55
+
+def env : Environment width := Id.run do
   let .ok s := Linea.Library.preludeFile | return {library := []}
-  if h : s.size = 51 then return h ▸ s.env
+  if h : s.size = width then return h ▸ s.env
   return {library := []}
 
 def families := env.library
-abbrev T (n : Nat) := Term (51+n)
+abbrev T (n : Nat) := Term (width+n)
 
-def level (x : String) : Option (Fin 51) := do
+def level (x : String) : Option (Fin width) := do
   families.resolve (← env.names.lookup x)
 
 def g (x : String) : T n :=
@@ -113,7 +116,15 @@ private def signatures : List (String × String) := [
   ("Tree.elimW",
     "(%0 A : Type) -> (%0 P : (%0 n : Nat) -> %0 Tree A n -> Type) -> %w ((%0 n : Nat) -> (%w x : " ++
     "A) -> P n (Tip {A} n x)) -> %w ((%0 n : Nat) -> (%w l : Tree A n) -> %w P n l -> (%w r : Tree " ++
-    "A n) -> %w P n r -> P (Succ n) (Fork {A} n l r)) -> (%0 m : Nat) -> (%w t : Tree A m) -> P m t")]
+    "A n) -> %w P n r -> P (Succ n) (Fork {A} n l r)) -> (%0 m : Nat) -> (%w t : Tree A m) -> P m t"),
+  ("Pair", "(%0 A : Type) -> (%0 B : Type) -> Type"),
+  ("Pair.Mk", "(%0 A : Type) -> (%0 B : Type) -> %1 A -> %1 B -> Pair A B"),
+  ("Pair.elim",
+    "(%0 A : Type) -> (%0 B : Type) -> (%0 P : %0 Pair A B -> Type) -> %1 ((%1 x : A) -> " ++
+    "(%1 y : B) -> P (Pair.Mk {A} {B} x y)) -> (%1 p : Pair A B) -> P p"),
+  ("Pair.elimW",
+    "(%0 A : Type) -> (%0 B : Type) -> (%0 P : %0 Pair A B -> Type) -> %1 ((%w x : A) -> " ++
+    "(%w y : B) -> P (Pair.Mk {A} {B} x y)) -> (%w p : Pair A B) -> P p")]
 
 private def differences : List String :=
   signatures.zipIdx.filterMap fun ((name,ty),i) => Id.run do
@@ -122,12 +133,19 @@ private def differences : List String :=
     if slot.val == i && ch.term == families.types slot.rev then return none
     return some name
 
-#guard families.admit && signatures.length == 51
+#guard families.admit && signatures.length == width
 #guard differences == []
-#guard (level "Pair").isNone
+#guard (level "Pair") == some 51
 #guard (level "Cons").isNone
 #guard (level "Ur.elim0").isNone
 #guard (Linea.Library.check "p : Pair Nat Nat\np = mkPair Nat Nat Zero Zero").toOption.isSome
+#guard (Linea.Library.check "p : Pair Nat Nat\np = pair Nat Nat Zero Zero").toOption.isSome
+
+-- A constant dependent pair still has a different head from a native pair.
+#guard match Linea.Library.check "p : Pair Nat Nat\np = Pack {Nat} {\\_ -> Nat} Zero Zero" with
+  | .error (.invalid d) => decide (d.category = .typing)
+  | _ => false
+#guard (Linea.Library.check "p : Sigma Nat (\\_ -> Nat)\np = Pack {Nat} {\\_ -> Nat} Zero Zero").isOk
 #guard (Linea.Library.check "p : Pair Nat Nat\np = dup Nat (MkUr {Nat} Zero)").toOption.isSome
 #guard match Linea.Library.check "bad : %1 Nat -> Ur Nat\nbad x = MkUr {Nat} x" with
   | .error (.invalid _) => true

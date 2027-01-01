@@ -8,3 +8,6 @@ module Prelude.Foundation where
   data Bit : Type where
     Off : Bit
     On  : Bit
+
+  identity {u : Level} : (%0 A : Type u) -> %1 A -> A
+  identity A x = x

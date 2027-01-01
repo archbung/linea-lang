@@ -1,4 +1,5 @@
 import Linea.Modules.Link
+import Linea.Modules.Levels
 
 /-! Static modules over one jointly admitted declaration table. See `assemble` for the two checks.
 All generated binders and definition names contain '@', outside the lexer. -/
@@ -27,6 +28,7 @@ private structure File where
   fields : List (Token × Expr)
   defs : List Equation
   runs : List Expr
+  levels : Levels.Notes
 
 private def validName (t : Token) : Except Error Unit := do
   unless surfaceName t.text && t.binding.isSome && !["import","as"].contains t.text do
@@ -92,6 +94,7 @@ private def parseFile (input : Input) (offset : Nat) : Except Error File := do
     | _ => throw (failure .grammar name.site "expected a header ending in 'where'")
   let (imports,body) := items.span fun row => row.head?.any fun x => x.text == "import"
   let imports ← imports.mapM parseImport
+  let (body,levels) ← Levels.rows body
   let (blocks,body) := body.span fun row => row.head?.any fun x => x.text == "data"
   if !blocks.isEmpty && (interface || !params.isEmpty) then
     throw (problem name "data declarations require a parameterless module")
@@ -103,6 +106,8 @@ private def parseFile (input : Input) (offset : Nat) : Except Error File := do
   for _ in body do
     let row :: rows := todo | break
     let x :: more := row | throw (problem name "empty item")
+    if x.text == "codata" && more.head?.any (fun t => identifier t.text) then
+      throw (failure .grammar x.site "codata declarations require a standalone file")
     if x.text == "#run" then
       if interface || !params.isEmpty || ascribed.isSome || name.text != "Main" then
         throw (problem x "only an unsealed, closed Main may run expressions")
@@ -114,21 +119,28 @@ private def parseFile (input : Input) (offset : Nat) : Except Error File := do
     if interface then validName x
     if interface && !(rows.head?.any fun next => next.head?.any fun y => y.text == x.text &&
         !(next[1]?.any (·.text == ":"))) then
+      if (levels.binders.lookup x.site).isSome then
+        throw (problem x "signature fields require concrete levels")
       fields := (x,← (ModuleSyntax.term ty).mapError Error.invalid) :: fields
       todo := rows
     else
       let eqn :: tail := rows | throw (failure .grammar x.site s!"missing equation for '{x.text}'")
       defs := (← (ModuleSyntax.equation row eqn).mapError Error.invalid) :: defs
       todo := tail
-  return ⟨input,offset,name,interface,params.reverse,ascribed,imports,decls,fields.reverse,defs.reverse,runs.reverse⟩
+  let names := decls.flatMap Universes.scopedDataNames ++
+    fields.flatMap (fun (_,ty) => Universes.scopedNames [] ty) ++
+    defs.flatMap (fun e => Universes.scopedNames [] e.signature ++ Universes.scopedNames [] e.body) ++
+    runs.flatMap (fun e => Universes.scopedNames [] e)
+  levels.check names
+  return ⟨input,offset,name,interface,params.reverse,ascribed,imports,decls,fields.reverse,defs.reverse,runs.reverse,levels⟩
 
 private abbrev Names := List (String × Expr)
 
--- Point the generated application spine at the use, even if the import
--- or the original definition came from a different line.
+-- Point only the head at the use. Level arguments on that head must
+-- never migrate onto generated witness arguments.
 private def atUse (site : Span) : Expr → Expr
   | .name t => .name {t with site}
-  | .app f a => .app (atUse site f) (atUse site a)
+  | .app f a => .app (atUse site f) a
   | e => e
 
 -- Substitutions insert only generated names. Respect all local shadowing.
@@ -187,7 +199,7 @@ private def renameData (owner : String) (scope : Names) (d : DataDecl) : DataDec
   let body := (d.name.text,ref family d.name.site) :: ctx
   let ctors := d.ctors.map fun (x,ty) =>
     ({x with text := ctorKey owner d.name.text x.text},resolve body ty)
-  return ⟨{d.name with text := family},params.reverse,index,ctors⟩
+  return {d with name := {d.name with text := family}, params := params.reverse, index, ctors}
 
 
 private structure Binder where
@@ -335,7 +347,7 @@ private def bitEquation (site : Span) (value : Expr) : Equation :=
 -- Applying that same function checks every witness at its dependent type.
 private def checkKey (spec : File) := memberKey spec.name.text ++ "@accept"
 
-private def checkSpec (s : Source) (file : File) : Except Error Source := do
+private def specEquations (s : Source) (file : File) : Except Error (List Equation) := do
   let mut seen := []
   for imp in file.imports do ensureFresh s [] imp.alias
   for (x,ty) in file.fields do
@@ -350,7 +362,7 @@ private def checkSpec (s : Source) (file : File) : Except Error Source := do
   let names := (file.fields.map (·.1.text)).zip (vars ps)
   let (defs,_) ← definitions s file ps names seen
   let e := bitEquation file.name.site (ref "On" file.name.site)
-  s.checkBlock (close ps {e with name := ⟨checkKey file,file.name.site⟩} :: defs) []
+  return close ps {e with name := ⟨checkKey file,file.name.site⟩} :: defs
 
 -- A run can observe public data. Reject an opaque result even if its
 -- witness will turn out to be Bit. Inspect the abstract result type.
@@ -362,8 +374,15 @@ private def observable {d n : Nat} (env : Environment d) (count : Nat)
       (fun j => ["Bit","Nat"].contains (globalName env.library env.names j)) i
   | _,_ => false
 
-private def checkModule (s : Source) (ctx : Context) (file : File) :
-    Except Error (Source × Template × List Expr × List String) := do
+private structure ModulePlan where
+  equations : List Equation
+  template : Template
+  abstracts : List Expr
+  witnesses : List Expr
+  depth : Nat
+  trace : List String
+
+private def planModule (s : Source) (ctx : Context) (file : File) : Except Error ModulePlan := do
   let scope ← connect s ctx file
   let mut names := dataNames file ++ scope.names
   let mut aliases := scope.aliases
@@ -394,20 +413,9 @@ private def checkModule (s : Source) (ctx : Context) (file : File) :
   -- Abstract equations must pass before concrete witnesses can reduce.
   let openRuns := file.runs.map fun e =>
     ps.foldr (fun p t => Expr.lam p.name (some p.grade) (some p.type) t) (resolve locals e)
-  let s ← s.checkBlock checks openRuns
-  let mut requests := []
-  let mut bindings := []
-  for ((e,c),i) in (file.runs.zip s.runs).zipIdx do
-    let ty ← normal (n := 0) e.site s.env c.type
-    unless observable (n := 0) s.env ps.length ty do
-      throw (failure .typing e.site "module #run expects a public Bit or Nat")
-    let name := "@run" ++ toString i
-    bindings := (name,c) :: bindings
-    requests := call name e.site (scope.deps.flatMap (·.actual)) :: requests
   let trace := scope.trace.reverse ++ ps.zipIdx.map fun (p,i) =>
     s!"{file.name.text} parameter {i} = {p.name.text}"
-  return ({s with definitions := s.definitions ++ bindings, runs := []},
-    ⟨file,scope.deps,result⟩,requests.reverse,trace)
+  return ⟨checks,⟨file,scope.deps,result⟩,openRuns,scope.deps.flatMap (·.actual),ps.length,trace⟩
 
 structure Issue where
   input : Input
@@ -459,6 +467,7 @@ private def located (input : Input) (offset : Nat) (e : Error) : Issue :=
           if offset < s.line && s.line ≤ offset + input.bytes.size + 1 then
             some (localSite s,msg) else none}
     | .exhausted s => .exhausted (localSite s)
+    | .levelLimit s => .levelLimit (localSite s)
   ⟨input,err⟩
 
 -- The file list is a set of inputs. Order independent units by their
@@ -489,18 +498,16 @@ private def atUnit (f : File) (action : Except Error α) : Except Issue α :=
 structure Bundle where
   data : List DataDecl
   defs : List Equation
-  nextOffset : Nat
+  concrete : List String
 
-private def loadTable (base : Bundle) (files : List File) (data : List DataDecl) :
-    Except Issue Source := do
-  (loadProgram (base.data ++ data) base.defs []).mapError fun e =>
-    let site := match e with | .invalid d => d.site | .exhausted s => s
-    match files.find? (fun f => f.offset < site.line && site.line ≤ f.offset + f.input.bytes.size + 1) with
-    | some f => located f.input f.offset e
-    | none => ⟨⟨"Prelude",ByteArray.empty⟩,e⟩
+private def issueAt (files : List File) (e : Error) : Issue :=
+  let site := match e with | .invalid d => d.site | .exhausted s | .levelLimit s => s
+  match files.find? (fun f => f.offset < site.line && site.line ≤ f.offset + f.input.bytes.size + 1) with
+  | some f => located f.input f.offset e
+  | none => ⟨⟨"Prelude",ByteArray.empty⟩,e⟩
 
-private def parseUnits (inputs : List Input) (start : Nat) : Except Issue (List File) := do
-  let mut offset := start
+private def parseUnits (inputs : List Input) : Except Issue (List File) := do
+  let mut offset := 0
   let mut todo := []
   let mut seen := []
   for input in inputs do
@@ -511,36 +518,6 @@ private def parseUnits (inputs : List Input) (start : Nat) : Except Issue (List 
     todo := f :: todo
     offset := offset + input.bytes.size + 1
   return todo.reverse
-
-private def assemble (base : Bundle) (units : List File) : Except Issue (Source × List String) := do
-  let mut files := []
-  let mut blocks := []
-  for f in units do
-    let (ready,ds) ← atUnit f (prepare files f)
-    files := ready :: files
-    blocks := ds :: blocks
-  files := files.reverse
-  let mut s ← loadTable base files blocks.reverse.flatten
-  let mut ctx : Context := {}
-  let mut entry := none
-  let mut trace := []
-  for f in files do
-    if f.interface then
-      s ← atUnit f (checkSpec s f)
-      ctx := {ctx with specs := f :: ctx.specs}
-  for f in files do
-    unless f.interface do
-      let (next,m,requests,steps) ← atUnit f (checkModule s ctx f)
-      if !requests.isEmpty then entry := some (f,requests)
-      trace := trace ++ steps
-      s := next
-      ctx := {ctx with templates := m :: ctx.templates}
-  let some (f,runs) := entry | return (s,trace)
-  return (← atUnit f (s.checkBlock [] runs),trace)
-
-/-- User input order is immaterial. -/
-def linkWith (base : Bundle) (inputs : List Input) : Except Issue (Source × List String) := do
-  assemble base (← ordered (← parseUnits inputs base.nextOffset))
 
 -- Remove import qualifiers on the public view of a closed library.
 -- Only actual exports can lose a qualifier. The private module check
@@ -568,7 +545,7 @@ private def project (prior : List File) (f : File) : Except Error (List DataDecl
 
 -- Reject accidental capture while opening imports. Names may change,
 -- but slots, types and the checked definitions must agree exactly.
-private def sameProgram (a b : Source) : Bool := Id.run do
+def sameProgram (a b : Source) : Bool := Id.run do
   unless a.env.visibility == b.env.visibility do return false
   if h : a.size = b.size then
     for i in List.finRange b.size do
@@ -582,15 +559,11 @@ private def sameProgram (a b : Source) : Bool := Id.run do
     return true
   return false
 
-/-- Bootstrap the standard library without a prelude. Manifest order is
-part of its public interface. Require dependencies before their users.
-Recheck the flat view and compare the resulting Core terms by position. -/
-def bootstrap (inputs : List Input) : Except Issue (Bundle × Source) := do
-  let files ← parseUnits inputs 0
+private def flatBundle (files : List File) : Except Issue Bundle := do
   let mut prior := []
   let mut data := []
   let mut defs := []
-  let mut size := 0
+  let mut concrete := []
   for f in files do
     if f.interface || f.ascribed.isSome || !f.params.isEmpty || !f.runs.isEmpty then
       throw (located f.input f.offset (problem f.name "expected a closed, transparent library module"))
@@ -598,13 +571,97 @@ def bootstrap (inputs : List Input) : Except Issue (Bundle × Source) := do
     prior := f :: prior
     data := data ++ ds
     defs := defs ++ es
-    size := size + f.input.bytes.size + 1
-  let empty : Bundle := ⟨[],[],0⟩
-  let (linked,_) ← assemble empty files
-  let bundle := Bundle.mk data defs size
-  let exposed ← loadTable bundle files []
-  unless sameProgram linked exposed do
-    throw ⟨⟨"Prelude",ByteArray.empty⟩,failure .typing ⟨1,1,1⟩ "opening the prelude changed a Core term"⟩
-  return (bundle,exposed)
+    for e in es do
+      if (f.levels.binders.lookup e.name.site).isNone then
+        if let some name := e.name.binding then concrete := name :: concrete
+  return ⟨data,defs,concrete.reverse⟩
+
+private def standardMembers (d : Universes.Decl) : Levels.Members :=
+  if d.kind != .family then [] else
+    let owner := d.name.text
+    let ctor := (d.rows.drop 1).filterMap fun row => row.head?.map (·.text)
+    (["elim","elimW","elim0"] ++ ctor).map fun x => (owner ++ "." ++ x,owner,x)
+
+private def specialize (prior : Universes.Prefix) (files : List File) (data : List DataDecl)
+    (defs : List Equation) (runs : List Expr) (library : Bool) : Except Error Source := do
+  let notes := files.foldl (fun n f => Levels.Notes.append n f.levels) {}
+  if data.isEmpty && notes.binders.isEmpty && notes.uses.isEmpty then
+    return ← prior.file.source.checkBlock defs runs
+  let members := data.flatMap Levels.members ++ prior.decls.flatMap standardMembers
+  let start := prior.decls.length
+  let mut ds := []
+  for d in data do
+    let x ← Levels.declare notes members (start + ds.length) d.name (.inl d)
+    ds := {x with prelude := library} :: ds
+  for e in defs do
+    let x ← Levels.declare notes members (start + ds.length) e.name (.inr (.inl e))
+    ds := {x with prelude := library} :: ds
+  for e in runs do
+    let x ← Levels.declare notes members (start + ds.length) ⟨"#run",e.site⟩ (.inr (.inr e))
+    ds := x :: ds
+  return (← prior.extend ds.reverse).source
+
+-- Resolve aliases and seals before selecting any instances. Both abstract
+-- and instantiated runs use the same table and the same binder telescope.
+private def assemble (prior : Universes.Prefix) (units : List File) (library : Bool) :
+    Except Issue (Source × List String) := do
+  let mut files := []
+  let mut blocks := []
+  for f in units do
+    let (ready,ds) ← atUnit f (prepare files f)
+    files := ready :: files
+    blocks := ds :: blocks
+  files := files.reverse
+  let base := prior.file.source
+  let mut ctx : Context := {}
+  let mut entry := none
+  let mut trace := []
+  let mut defs := []
+  for f in files do
+    if f.interface then
+      defs := defs ++ (← atUnit f (specEquations base f))
+      ctx := {ctx with specs := f :: ctx.specs}
+  let mut runs := []
+  for f in files do
+    unless f.interface do
+      let m ← atUnit f (planModule base ctx f)
+      defs := defs ++ m.equations
+      trace := trace ++ m.trace
+      ctx := {ctx with templates := m.template :: ctx.templates}
+      if !m.abstracts.isEmpty then
+        entry := some (f,m.depth)
+        runs := m.abstracts ++ m.abstracts.map (fun e => m.witnesses.foldl Expr.app e)
+  let s ← (specialize prior files blocks.reverse.flatten defs runs library).mapError (issueAt files)
+  let some (f,depth) := entry | return (s,trace)
+  for (e,c) in f.runs.zip s.runs do
+    let ty ← atUnit f (normal (n := 0) e.site s.env c.type)
+    unless observable (n := 0) s.env depth ty do
+      throw (located f.input f.offset (failure .typing e.site "module #run expects a public Bit or Nat"))
+  return ({s with runs := s.runs.drop f.runs.length},trace)
+
+def linkWith (prior : Universes.Prefix) (inputs : List Input) :
+    Except Issue (Source × List String) := do
+  assemble prior (← ordered (← parseUnits inputs)) false
+
+private def closed (files : List File) (empty : Universes.Prefix) : Except Issue (Bundle × Source) := do
+  let bundle ← flatBundle files
+  let (linked,_) ← assemble empty files true
+  return (bundle,linked)
+
+/-- Check an ordered manifest with explicit imports. A caller opening the
+library must compare its checked projection using `sameProgram`. -/
+def linked (inputs : List Input) : Except Issue (Bundle × Source) := do
+  let files ← parseUnits inputs
+  closed files (← (Universes.checkedPrefix []).mapError (issueAt files))
+
+/-- Check a closed worker and compare its public projection. -/
+def bootstrap (inputs : List Input) : Except Issue (Bundle × Source) := do
+  let files ← parseUnits inputs
+  let empty ← (Universes.checkedPrefix []).mapError (issueAt files)
+  let (bundle,linked) ← closed files empty
+  let opened ← (specialize empty files bundle.data bundle.defs [] true).mapError (issueAt files)
+  unless sameProgram linked opened do
+    throw ⟨⟨"Prelude",ByteArray.empty⟩,failure .typing ⟨1,1,1⟩ "opening the library changed a Core term"⟩
+  return (bundle,opened)
 
 end Linea.Modules

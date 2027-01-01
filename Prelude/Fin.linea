@@ -2,5 +2,5 @@ module Prelude.Fin where
   import Prelude.Nat as N
 
   data Fin : %0 N.Nat -> Type where
-    FZero : (%0 n : N.Nat) -> Fin (N.Succ n)
-    FSucc : (%0 n : N.Nat) -> %1 Fin n -> Fin (N.Succ n)
+    FZero : (%0 n : N.Nat) -> Fin (N.Nat.Succ n)
+    FSucc : (%0 n : N.Nat) -> %1 Fin n -> Fin (N.Nat.Succ n)

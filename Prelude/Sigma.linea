@@ -1,0 +1,4 @@
+module Prelude.Sigma where
+
+  data Sigma {u v : Level} (%0 A : Type u) (%0 B : %0 A -> Type v) : Type (max u v) where
+    Pack : (%1 x : A) -> %1 B x -> Sigma {u} {v} A B

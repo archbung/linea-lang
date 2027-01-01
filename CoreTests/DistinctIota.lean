@@ -5,7 +5,7 @@ open Linea.Core Dispatch Usage
 
 -- The first constructor takes three fields with the same grades as the
 -- eliminator's erased motive and two alternative methods.
-def table (ctor : Key 4) : Library 4 :=
+def table (ctor : Key 4) : Families 4 :=
   [⟨⟨0,0⟩, 0, .nil, none, 1,
     [⟨ctor, .field .zero (.univ 0) (.field .one (.univ 0)
       (.field .one (.univ 0) (.result .none)))⟩, ⟨⟨2,2⟩, .result .none⟩],

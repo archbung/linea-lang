@@ -92,7 +92,7 @@ def extra (text : String) : Except Error Source := do
   let c ← code (← library.toOption)
   return c.inert families && c.laws families) == some true
 
-def locals : (n : Nat) → Locals 51 (n+1)
+def locals : (n : Nat) → Locals width (n+1)
   | 0 => .push .empty (.univ 0)
   | n+1 => .push (locals n) (.var (Slot.loc (Fin.last n)))
 
@@ -105,9 +105,9 @@ private def strip {m : Nat} (n : Nat) : List Grade → T m → T m → Option (T
 def opened (s : Source) (n : Nat) (name : String) (q : Grade) :
     Option (T (n+1) × T (n+1)) := do
   let e ← s.definitions.lookup name
-  if h : s.size = 51 then
-    let t : Term 51 := h ▸ e.term
-    let a : Term 51 := h ▸ e.type
+  if h : s.size = width then
+    let t : Term width := h ▸ e.term
+    let a : Term width := h ▸ e.type
     strip (m := 0) (n+1) (.zero :: List.replicate n q) t a
   else none
 

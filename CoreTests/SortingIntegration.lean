@@ -4,7 +4,6 @@ import CoreTests.SortingWitness
 import CoreTests.SortingPermutation
 import CoreTests.SortingScan
 import CoreTests.SortingBins
-import Linea.Core.Joint
 
 /-! Assemble the judgments for the actual sort call and all three
 internal witnesses. The finite checks concern open laws of the library.
@@ -13,7 +12,7 @@ open Linea.Core Checker Tests.Prelude
 
 namespace Tests.Sorting.Code
 
-variable {n m : Nat} (c : Code) {s : Subst (51+n) (51+m)}
+variable {n m : Nat} (c : Code) {s : Subst (width+n) (width+m)}
 
 private theorem fixedNum (h : Fixed s) (k : Nat) :
     (c.num k).subst s = c.num k := by
@@ -27,7 +26,7 @@ private theorem fixedNum (h : Fixed s) (k : Nat) :
 private theorem fixedEncoding (h : Fixed s) (a : T n) (f : Nat → T n)
     (g : Nat → T m) (xs : Rows) (same : ∀ x ∈ xs, (f x.2).subst s = g x.2) :
     (c.encode a f xs).subst s = c.encode (a.subst s) g xs := by
-  have decl (i : Fin 51) : s (Slot.decl i) = .var (Slot.decl i) := h i
+  have decl (i : Fin width) : s (Slot.decl i) = .var (Slot.decl i) := h i
   have family : (c.row a).subst s = c.row (a.subst s) := by
     simp only [row,Code.family,key,Term.subst,Term.subst_weaken,decl]
   induction xs with
@@ -51,15 +50,16 @@ private theorem bound (xs : Rows) : ∃ k, ∀ x ∈ xs, x.2 < k := by
 
 /-- Placeholders for just the finitely many indices in the word allow
 arbitrary open payloads, even when several positions share a term. -/
-theorem reducesPayloads {ds : Library 51} (ok : c.laws ds = true) (load : ds.load = true)
+theorem reducesPayloads {ds : Library width} (ok : c.laws ds = true) (load : ds.load = true)
     (inert : c.inert ds = true) (a : T n) (f : Nat → T n) (xs : Rows) :
-    Steps ds (c.run a (c.num xs.length) (c.encode a f xs)) (c.encode a f (ordered xs)) := by
+    Mixed.Steps ds.program (c.run a (c.num xs.length) (c.encode a f xs))
+      (c.encode a f (ordered xs)) := by
   obtain ⟨k,h⟩ := bound xs
-  let i : Fin (51+(k+1)) := Slot.loc (0 : Fin (k+1))
-  let j (r : Nat) : Fin (51+(k+1)) :=
+  let i : Fin (width+(k+1)) := Slot.loc (0 : Fin (k+1))
+  let j (r : Nat) : Fin (width+(k+1)) :=
     if hr : r < k then Slot.loc (Fin.succ (⟨r,hr⟩ : Fin k)) else i
   let p := fun r => Term.var (j r)
-  let s := Subst.ofLocals (Nat.le_refl 51) (Fin.cases a (fun b : Fin k => f b.val))
+  let s := Subst.ofLocals (Nat.le_refl width) (Fin.cases a (fun b : Fin k => f b.val))
   have fixed : Fixed s := Subst.preserves_ofLocals _ _
   have ty : s i = a := by
     unfold i s
@@ -69,7 +69,8 @@ theorem reducesPayloads {ds : Library 51} (ok : c.laws ds = true) (load : ds.loa
     unfold p j s
     rw [dite_eq_left (h x hx),Term.subst,Subst.ofLocals_loc,Fin.cases_succ]
   have go := c.reduces ok load inert i j xs (.refl _) fixed
-  change Steps ds ((c.run (.var i) (c.num xs.length) (c.encode (.var i) p xs)).subst s)
+  change Mixed.Steps ds.program
+    ((c.run (.var i) (c.num xs.length) (c.encode (.var i) p xs)).subst s)
     ((c.encode (.var i) p (ordered xs)).subst s) at go
   have out := c.fixedEncoding fixed (.var i) p f (ordered xs)
     (fun x hx => same x ((correct xs).2.1.mem_iff.mpr hx))
@@ -151,7 +152,7 @@ structure Algorithm where
 
 namespace Algorithm
 
-def test (alg : Algorithm) (ds : Library 51) : Bool :=
+def test (alg : Algorithm) (ds : Library width) : Bool :=
   let c := alg.sorter
   c.basic ds && c.laws ds && c.inert ds &&
     alg.scan.laws c ds && c.binsLaws alg.bins ds && c.permLaws ds
@@ -159,7 +160,7 @@ def test (alg : Algorithm) (ds : Library 51) : Bool :=
 /-- All observations and witnesses refer to the same input and call.
 The two live observations may each be checked at the original allowance.
 They do not represent two simultaneous uses of one linear result. -/
-structure Result (alg : Algorithm) (ds : Library 51) (l : Locals 51 n)
+structure Result (alg : Algorithm) (ds : Library width) (l : Locals width n)
     (a k src call dst : T n) (u : Budget n) : Prop where
   input : Joint ds l src (alg.sorter.vec a k) u
   program : Joint ds l call (alg.sorter.vec a k) u
@@ -171,11 +172,12 @@ structure Result (alg : Algorithm) (ds : Library 51) (l : Locals 51 n)
     (alg.sorter.stableTy alg.bins a k src call) Budget.empty
   before : Joint ds l (Code.observeBins alg.bins a k src) (alg.sorter.binsTy a) u
   after : Joint ds l (Code.observeBins alg.bins a k call) (alg.sorter.binsTy a) u
-  run : Steps ds call dst
-  paths : ∀ {t}, Steps ds call t → Joint ds l t (alg.sorter.vec a k) u ∧
-    ∃ w, Steps ds t w ∧ Steps ds dst w ∧ Joint ds l w (alg.sorter.vec a k) u
+  run : Mixed.Steps ds.program call dst
+  paths : ∀ {t}, Mixed.Steps ds.program call t → Joint ds l t (alg.sorter.vec a k) u ∧
+    ∃ w, Mixed.Steps ds.program t w ∧ Mixed.Steps ds.program dst w ∧
+      Joint ds l w (alg.sorter.vec a k) u
 
-variable {ds : Library 51} {l : Locals 51 n} {a : T n}
+variable {ds : Library width} {l : Locals width n} {a : T n}
   (alg : Algorithm) (ok : alg.test ds = true)
   (v : Valid ds l) (ha : Typing ds l a (.univ 0))
 
@@ -206,12 +208,12 @@ theorem indexed (f : Nat → T n) (u : Nat → Budget n) (xs : Rows)
   refine ⟨Joint.checked input,program,Joint.checked order,⟨p,Joint.checked hp,Joint.checked dst⟩,
     Joint.checked stable,Joint.checked before,Joint.checked after,go,?_⟩
   intro t path
-  obtain ⟨w,left,right⟩ := Conv.join load (path.conv.symm.trans go.conv)
+  obtain ⟨w,left,right⟩ := Mixed.join_loaded load (path.conv.symm.trans go.conv)
   exact ⟨program.preserve path,w,left,right,program.preserve (path.trans left)⟩
 
 /-- The stable output is fixed by the input, including the order of
 all equal keys. The original call occurs in each internal statement. -/
-def Specification (ds : Library 51) (l : Locals 51 n) (a : T n)
+def Specification (ds : Library width) (l : Locals width n) (a : T n)
     (f : α → T n) (u : α → Budget n) (xs : List (Bool × α)) : Prop :=
   let c := alg.sorter
   let k := c.num xs.length
@@ -261,7 +263,7 @@ open SemanticTests.Observations.Prelude (table)
 namespace Ties
 
 def bit : T 3 := Code.key 8
-def ctx : Locals 51 3 := .push (.push (.push .empty (Code.key 8)) (Code.key 8)) (Code.key 8)
+def ctx : Locals width 3 := .push (.push (.push .empty (Code.key 8)) (Code.key 8)) (Code.key 8)
 def payload (i : Fin 3) : T 3 := .var (Slot.loc i)
 def xs : List (Bool × Fin 3) := [(true,2),(false,1),(false,0)]
 def ys : List (Bool × Fin 3) := [(false,1),(false,0),(true,2)]
@@ -303,7 +305,7 @@ theorem checked : algorithm.test table = true := by
 permutes and preserves ties. In a valid context, the payload type must
 live in universe zero. Only payloads present need typing and payment.
 Their terms may mention locals. See Algorithm.Specification and Result. -/
-theorem complete {l : Locals 51 n} {a : T n}
+theorem complete {l : Locals width n} {a : T n}
     (v : Valid table l) (ha : Typing table l a (.univ 0))
     (f : α → T n) (u : α → Budget n) (xs : List (Bool × α))
     (pay : ∀ z ∈ xs, Typing table l (f z.2) a ∧ Usage.Demand table.signature (f z.2) (u z.2)) :
@@ -313,7 +315,7 @@ theorem complete {l : Locals 51 n} {a : T n}
 /-! ## Applications and negative controls -/
 
 /-- Empty inputs require no inhabitant of the host payload type. -/
-theorem empty {l : Locals 51 n} {a : T n} (v : Valid table l) (ha : Typing table l a (.univ 0)) :
+theorem empty {l : Locals width n} {a : T n} (v : Valid table l) (ha : Typing table l a (.univ 0)) :
     algorithm.Specification (α := Empty) table l a Empty.elim Empty.elim [] :=
   complete v ha _ _ [] (by simp)
 
@@ -382,7 +384,7 @@ theorem unpaid :
     Typing table .empty drop fn ∧ ¬ Usage.Demand table.signature drop Budget.empty ∧
     Typing table .empty call (program.vec fn (program.num 1)) ∧
     ¬ Usage.Demand table.signature call Budget.empty ∧
-    Steps table (.app .one drop (Code.key 10)) (Code.key 9) := by
+    Mixed.Steps table.program (.app .one drop (Code.key 10)) (Code.key 9) := by
   refine ⟨Types.typed loaded trivial ?_,?_,Types.typed loaded trivial ?_,?_,?_⟩
   · decide +kernel
   · rw [← Usage.check_iff]

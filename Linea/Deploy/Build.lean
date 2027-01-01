@@ -1,4 +1,6 @@
+import Linea.Core.DeclarationEquality
 import Linea.Library
+import Linea.Surface.Universes
 import Linea.Explicit
 import Linea.Deploy.Emit
 
@@ -41,19 +43,34 @@ def Selection.image (s : Selection d) : Image d :=
 
 private def message (text : String) := (text ++ "\n").toUTF8
 
-def fromFile (lib : Source) (args : List String) (bytes : ByteArray) :
-    Except ByteArray (Selection lib.size) := do
-  let checked ← match args with
-    | ["surface",_,name] => do
-      let defs ← (lib.checkBytes bytes).mapError fun e => e.render "input" bytes
-      let some c := defs.lookup name | throw (message s!"no definition named {name}")
-      pure c
-    | ["core",_] => do
-      let req ← (Explicit.parse lib.env bytes).mapError fun diag =>
-        (Surface.Error.invalid diag).render "input" bytes
-      (check lib.env req).mapError message
-    | _ => throw (message "expected surface FILE NAME or core FILE")
-  return ⟨lib.env,← (classify lib.env checked.type).mapError message,checked⟩
+private def select (s : Source) (c : Checked s.env.library) :
+    Except ByteArray ((d : Nat) × Selection d) := do
+  let entry ← (classify s.env c.type).mapError message
+  return ⟨s.size,s.env,entry,c⟩
+
+/-- Higher-level applications may allocate extra prelude slots. Carry
+the checked file's entire table through emission and validation. The
+launcher still accepts only a concrete entry defined by the client. -/
+def fromFile (args : List String) (bytes : ByteArray) :
+    Except ByteArray ((d : Nat) × Selection d) := do
+  match args with
+  | ["surface",_,name] =>
+    let report := fun (e : Surface.Error) => e.render "input" bytes
+    let ds ← (Universes.declarations bytes).mapError report
+    for decl in ds do
+      unless decl.kind == .equation do
+        throw (report (failure .declaration decl.name.site "expected signed definitions only"))
+    let s ← (Linea.Library.checkBytes bytes).mapError report
+    unless ds.any fun d => d.vars.isEmpty && d.name.text == name do
+      throw (message s!"no definition named {name}")
+    let some c := s.definitions.lookup name | throw (message s!"no definition named {name}")
+    select s c
+  | ["core",_] =>
+    let .ok lib := Linea.Library.preludeFile | throw (message "failed to check the prelude")
+    let req ← (Explicit.parse lib.env bytes).mapError fun diag =>
+      (Surface.Error.invalid diag).render "input" bytes
+    select lib (← (check lib.env req).mapError message)
+  | _ => throw (message "expected surface FILE NAME or core FILE")
 
 private def lookupEntry (env : Environment d) (type : Term d) : Except String (Entry d) := do
   let scope := Term.var (← slot env "Scope")
@@ -70,11 +87,13 @@ private def lookupEntry (env : Environment d) (type : Term d) : Except String (E
 prelude and launcher independent of the worker's data declarations. -/
 private def worker (lib : Source) (schema input : ByteArray) :
     Except ByteArray ((d : Nat) × Selection d) := do
-  let inputs := Linea.Library.sources ++ [⟨"Scope.linea",schema⟩,⟨"input",input⟩]
-  let (_,s) ← (Modules.bootstrap inputs).mapError fun e =>
+  let inputs := Linea.Prelude.sources ++ [⟨"Scope.linea",schema⟩,⟨"input",input⟩]
+  let (bundle,s) ← (Modules.bootstrap inputs).mapError fun e =>
     e.error.render e.input.path e.input.bytes
-  unless s.families == lib.families ++ ["Scope","Result"] do
+  -- A helper can request a new prelude instance without declaring a new family.
+  unless bundle.data.map (·.name.text) == lib.families ++ ["Scope","Result"] do
     throw (message "unexpected lookup declarations")
+  unless bundle.concrete.contains "lookup" do throw (message "missing lookup definition")
   let some c := s.definitions.lookup "lookup" | throw (message "missing lookup definition")
   let entry ← (lookupEntry s.env c.type).mapError message
   return ⟨s.size,s.env,entry,c⟩
@@ -82,21 +101,17 @@ private def worker (lib : Source) (schema input : ByteArray) :
 def load (args : List String) : IO (Except ByteArray ((d : Nat) × Selection d)) := do
   let some path := (args[1]? : Option String)
     | return .error (message "expected surface FILE NAME or core FILE")
-  let .ok lib := Linea.Library.preludeFile | return .error (message "failed to check the prelude")
   let bytes ← IO.FS.readBinFile path
   if let ["lookup",_] := args then
+    let .ok lib := Linea.Library.preludeFile | return .error (message "failed to check the prelude")
     return worker lib (← IO.FS.readBinFile "Scope.linea") bytes
-  return (fromFile lib args bytes).map fun s => ⟨lib.size,s⟩
+  return fromFile args bytes
 
 def report (msg : ByteArray) : IO UInt32 := do
   let stderr ← IO.getStderr
   stderr.write msg
   stderr.flush
   return 1
-
--- Compare the complete structure, including binder and declaration levels,
--- grades, annotation terms, elimination modes and ordered constructors.
-deriving instance DecidableEq for Key, Parameters, Index, Fields, Constructor, ElimMode, Family
 
 def matchesImage (s : Selection d) (v : Image d) : Bool :=
   decide (s.env.library = v.table) && decide (s.entry = v.entry) &&

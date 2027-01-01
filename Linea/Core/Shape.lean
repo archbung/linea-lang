@@ -9,9 +9,9 @@ open Dispatch
 variable {d n k m : Nat} {D : Family d} {b : Bool}
 
 /-- No compatible step anywhere, including annotations and binder bodies. -/
-def Normal (ds : Library d) (x : Term (d+n)) := ∀ ⦃y⦄, Step ds x y → False
+def Normal (ds : Families d) (x : Term (d+n)) := ∀ ⦃y⦄, Step ds x y → False
 
-theorem Normal.stop {ds : Library d} {x y : Term (d+n)} (h : Normal ds x) (e : Steps ds x y) :
+theorem Normal.stop {ds : Families d} {x y : Term (d+n)} (h : Normal ds x) (e : Steps ds x y) :
     x = y := by
   induction e with
   | nil => rfl

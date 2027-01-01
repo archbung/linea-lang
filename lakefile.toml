@@ -7,7 +7,7 @@ warningAsError = true
 
 [[lean_lib]]
 name = "Linea"
-roots = ["Linea.Core", "Linea.Surface", "Linea.Surface.Universes", "Linea.Explicit", "Linea.Deploy.Runtime", "Linea.Deploy.Emit"]
+roots = ["Linea.Core", "Linea.Core.DeclarationEquality", "Linea.Surface", "Linea.Explicit", "Linea.Deploy.Runtime", "Linea.Deploy.Emit"]
 
 # include_str embeds exact bytes, so trace line-ending changes too.
 [[input_file]]
@@ -61,13 +61,13 @@ path = "Prelude/Fold.linea"
 text = false
 
 [[input_file]]
-name = "universePrelude"
-path = "UniversePrelude.linea"
+name = "preludeSigma"
+path = "Prelude/Sigma.linea"
 text = false
 
 [[lean_lib]]
 name = "Standard"
-roots = ["Linea.Library", "Linea.Modules", "Linea.UniverseLibrary", "Linea.Deploy.Build"]
+roots = ["Linea.Library", "Linea.Modules", "Linea.Prelude", "Linea.Deploy.Build"]
 needs = [
   "preludeFoundation",
   "preludeNat",
@@ -79,7 +79,7 @@ needs = [
   "preludeFin",
   "preludeTree",
   "preludeFold",
-  "universePrelude"
+  "preludeSigma"
 ]
 
 [[input_file]]

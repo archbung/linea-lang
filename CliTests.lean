@@ -1,7 +1,6 @@
 import Linea.Console
 import Linea.Explicit
 import Linea.Library
-import Linea.UniverseLibrary
 
 /-! Run from the package root. Read one more line than expected to detect trailing output. -/
 local instance : BEq String := ⟨fun a b => decide (a = b)⟩
@@ -30,7 +29,7 @@ private def sameResult (ds : Library d) (r : Linea.Explicit.Request d) : Bool :=
   | .isFalse _ => false
   | .isTrue ok =>
     let c : Runtime.Closing ds (.empty : Locals d 0) Budget.empty Fin.elim0 :=
-      Runtime.Closing.ofLocals (fun i => Fin.elim0 i) (fun i => Fin.elim0 i)
+      .ofLocals (fun i => Fin.elim0 i) (fun i => Fin.elim0 i)
     let strict := Runtime.observeTotal .strict ok c
     let weak := Runtime.observeTotal .name ok c
     let answer := Runtime.erase (Checker.evaluateTotal ok).value
@@ -61,9 +60,9 @@ private def replay (client : String) (cases : List (String × String)) (calls : 
 
 private def clients : IO Unit := do
   IO.FS.createDirAll ".lake/build/explicit"
-  replay "fold-nat" [("fold", "3")] "
-fold : Nat
-fold = add (Succ Zero) (Succ (Succ Zero))
+  replay "fold-nat" [("foldThree", "3")] "
+foldThree : Nat
+foldThree = add (Succ Zero) (Succ (Succ Zero))
 "
   -- Negation after clearing yields On. The reverse order yields Off.
   replay "choice" [("choice","On"), ("other","Off"), ("passedChoice","On"), ("lateChoice","Off")] "
@@ -171,6 +170,10 @@ private def diagnosticPair (bad good : String) (error : String → String) : IO 
   check #["--prelude",path] 0 "checked f\n" "" "surface"
 
 private def surfaceFailures : IO Unit := do
+  let big := ".lake/build/large-level.linea"
+  IO.FS.writeFile big "big : Type 1025\nbig = Type 1024\n"
+  check #[big] 2 "" (s!"{big}:1:12: inconclusive: universe checking budget exhausted\n" ++
+    "  | big : Type 1025\n  |            ^^^^\n") "surface"
   -- A regular file cannot have a child, even on a developer's machine.
   let missing := "examples/exhausted.linea/missing.linea"
   check #["--prelude",missing] 2 "" s!"cannot read {missing}\n" "surface"
@@ -222,7 +225,51 @@ private def modules : IO Unit := do
     (bad ++ ":3:8: error[scope] unknown name 'X.flip'\n  |   #run X.flip On\n  |        ^^^^^^\n")
     "surface"
 
+open Linea.Console in
+private def nativeConsoleTests : IO Unit := do
+  let mut src := ByteArray.empty
+  for name in ["examples/resumptions/operations.linea", "examples/resumptions/carrier.linea",
+      "Effects.linea", "IO.linea", "examples/resumptions/reverse.linea",
+      "examples/resumptions/native.linea"] do
+    src := src ++ (← IO.FS.readBinFile name)
+  let .ok loaded := load "reverse" src | throw (IO.userError "native console rejected")
+  let m := loaded.program
+  for fault in [false,true] do
+    IO.FS.withTempFile fun log path => do
+      let mark := fun b => do
+        log.write (ByteArray.empty.push b)
+        log.flush
+      let seen := IO.FS.readBinFile path
+      let provider : Provider := {
+        read := do
+          let b := if (← seen).size == 0 then 65 else 66
+          mark b
+          return .got b
+        write := fun b => do
+          mark b
+          return if fault then .unknown else .ok }
+      let control := fun (req : Request) => do
+        let expected : Array UInt8 := #[65,66,66,65]
+        unless (← seen).data = expected.extract 0 req.number do
+          throw (IO.userError "device ran early or repeated an event")
+        match req.number, req.operation, req.stale with
+        | 0, .reading, false => pure 0
+        -- Paused after A. Submit the old read number before allowing B.
+        | 1, .reading, false => pure 0
+        | 1, .reading, true => pure 1
+        | 2, .writing 66, false => pure 2
+        -- Repeat the number of the write of B. No second B may be sent.
+        | 3, .writing 65, false => pure 2
+        | 3, .writing 65, true => pure 3
+        | _, _, _ => throw (IO.userError "unexpected request or stale command")
+      let result ← runControlled m provider control
+      let outcome := if fault then Outcome.uncertain else .success
+      let trace : Array UInt8 := if fault then #[65,66,66] else #[65,66,66,65]
+      unless result = outcome ∧ (← seen).data = trace do
+        throw (IO.userError "wrong order, replay or retry")
+
 private def consoleTests : IO Unit := do
+  nativeConsoleTests
   let src ← IO.FS.readBinFile "examples/console/copy.linea"
   let .ok p := Linea.Console.load "copy" src | throw (IO.userError "copy rejected")
   let m := p.program
@@ -274,19 +321,38 @@ private def effectTests : IO Unit := do
   for file in ["examples/effects/signature.linea", "Effects.linea",
       "examples/effects/client.linea", "examples/effects/laws.linea"] do
     input := input ++ (← IO.FS.readBinFile file)
-  let .ok prior := Universes.declarations Linea.UniverseLibrary.source.toUTF8
+  let .ok prior := Linea.Library.declarations
     | throw (IO.userError "invalid universe prelude")
   match Universes.load input (prior := prior) (fuel := 512) with
   | .error err =>
-    (← IO.getStderr).write (err.render "effects" input "universe checking budget")
+    (← IO.getStderr).write (err.render "effects" input)
     throw (IO.userError "failed to check effect equations")
   | .ok checked =>
     let names := checked.source.definitions.map Prod.fst
     unless names.contains "exchange" && names.contains "quiet" do
       throw (IO.userError "missing effect equations")
 
+private def codataTests : IO Unit := do
+  check #["examples/codata/box.linea"] 0 "checked scheme Box\nadmitted Bit\nadmitted Box\nOn\nOff\n" "" "surface"
+  check #["examples/codata/bits.linea"] 0
+    ("checked scheme Stream\nadmitted Bit\nadmitted Stream{0}\n" ++
+     "checked flip\nchecked bits\nOn\nOff\n") "" "surface"
+  check #["examples/codata/console.linea"] 0
+    ("checked scheme Step\nchecked scheme Console\nadmitted Bit\nadmitted Step{0}\n" ++
+     "admitted State\nadmitted Console\nchecked step\nchecked reply\nStep{0}.Done Console On\n") "" "surface"
+  let path := ".lake/build/missing-grade.linea"
+  IO.FS.writeFile path "codata Bad : Type where\n  here : Bad -> Bad\n"
+  check #[path] 1 ""
+    (s!"{path}:2:10: error[syntax] write the receiver as an anonymous domain with %1 or %w\n" ++
+     "  |   here : Bad -> Bad\n  |          ^^^\n") "surface"
+  IO.FS.writeFile path "codata Bad : Type where\n  here : %1 Bad -> Bad\n"
+  check #[path] 0 "checked scheme Bad\nadmitted Bad\n" "" "surface"
+
 def main : IO Unit := do
-  check #["--universes","examples/successor.linea"] 0
+  codataTests
+  let pulls ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_codata.py"] }
+  unless (← pulls.wait) = 0 do throw (IO.userError "codata clients failed")
+  check #["examples/successor.linea"] 0
     ("checked scheme Pair\nchecked scheme List\nadmitted Unit\nadmitted Bit\n" ++
      "admitted Pair{0}{0}\nadmitted List{1}\nchecked Source\nchecked step\nchecked begin\n" ++
      "checked advance\nchecked finish\nchecked xor\nchecked drain\nchecked observe\n" ++
@@ -384,8 +450,9 @@ def main : IO Unit := do
   check #["--prelude"] 2 "" "usage: surface [--prelude] FILE\n" "surface"
   check #["--check-prelude"] 0
     ("admitted Empty\nadmitted Unit\nadmitted Bit\nadmitted Nat\nadmitted Sigma\nadmitted Id\n" ++
-     "admitted Ur\nadmitted List\nadmitted Vec\nadmitted Fin\nadmitted Tree\n" ++
-     "checked Pair\nchecked mkPair\nchecked dup\nchecked singleton\nchecked one\n" ++
+     "admitted Ur\nadmitted List\nadmitted Vec\nadmitted Fin\nadmitted Tree\nadmitted Pair\n" ++
+     "checked identity\nchecked fold\nchecked singleton\nchecked one\n" ++
+     "checked pair\nchecked mkPair\nchecked dup\n" ++
      "checked foldNat\n") "" "surface"
   check #["--prelude","examples/fold-nat.linea"] 0 "checked add\n" "" "surface"
   -- The exercise promises the location and rejection, independently

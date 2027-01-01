@@ -24,18 +24,43 @@ printf AB | .lake/build/bin/console run examples/console/copy.linea
 Expect `Ended` on stderr from the script and exactly `AB` on stdout
 from the live run. Both exit 0.
 
+For a client written using `read`, `write` and `bind`, try
+[reversing two bytes](effects.md#interpret-two-reads-and-two-writes).
+It uses native codata for the suspended state and the same provider as echo.
+
 ## Write a client
 
 Start with [echo](../examples/console/echo.linea) or its
 [sum encoding](../examples/console/sum.linea). Console files get
 [these declarations and functions](../Console.linea) automatically.
-They use ordinary [surface syntax](surface.md), with their own data
-declarations before definitions. Use a single file without `#run`,
-imports or the standard prelude. The runner looks for two closed definitions.
+They use [surface syntax](surface.md), including [universe
+parameters](universes.md), with their own data declarations before
+definitions. Use a single file without `#run`, imports or the standard
+prelude. The runner looks for two closed definitions.
 
 * `start : S` supplies the state. Its type must inhabit `Type`.
 * `advance : %1 S -> Step S` consumes one state. The host can apply
   this same function again to each successor.
+
+Step and Id are level-polymorphic in the console prefix. The runner
+requires the original Step declaration at level zero, including when
+another instance or a family with similar constructors is present.
+
+To try a higher level, replace the two `start` lines in echo with this
+excerpt and rerun the same script.
+
+```linea
+pass {u : Level} : (%0 A : Type u) -> %1 A -> A
+pass A x = x
+
+start : pass {1} Type (Bit.elim {1} (\_ -> Type) Phase Unit Off)
+start = pass Phase Need
+```
+
+The eliminator chooses a type, so it needs a result level of one.
+The first use of `pass` returns that type, which reduces to `Phase`.
+The second uses the level-zero default to return `Need`. The state
+stays in `Type` and the script still reports `Success`.
 
 Here is the transition from echo, excerpted after defining its state
 and reply functions.
@@ -136,5 +161,10 @@ The adapter trusts the streams to honor their contracts. Acknowledgement
 says nothing about downstream receipt, durability or system call counts.
 Signals, process termination and cancellation have no recovery protocol.
 Linear source usage does not prevent another host from replaying a pure
-state. The live driver is responsible for using just the current callback
-once. See [the evidence and assumptions](results.md#which-console-traces-are-possible).
+state. In the serialized driver, `runControlled` offers a numbered
+request to a host controller. The controller can wait before returning
+the number to authorize one operation. A stale number leaves the same
+request pending with `stale` set and performs no device action. Only the
+driver holds the callback. Numbers start at zero in each run. They are
+local to that run and cannot prevent a host from starting a new run.
+`runLive` answers each request immediately. See [the evidence and assumptions](results.md#which-console-traces-are-possible).

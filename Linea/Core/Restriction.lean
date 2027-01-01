@@ -5,12 +5,12 @@ import Linea.Core.Confluence
 interpreted before the remaining slots acquire their computation rules. -/
 namespace Linea.Core
 open Dispatch
-variable {d n : Nat} {ds es : Library d} {x y : Term (d+n)} {p : Fin d → Prop}
+variable {d n : Nat} {ds es : Families d} {x y : Term (d+n)} {p : Fin d → Prop}
 
-def StronglyNormalizing (ds : Library d) (x : Term (d+n)) :=
+def StronglyNormalizing (ds : Families d) (x : Term (d+n)) :=
   Acc (fun y x => Step ds x y) x
 
-theorem Step.append (es : Library d) (h : Step ds x y) : Step (ds ++ es) x y := by
+theorem Step.append (es : Families d) (h : Step ds x y) : Step (ds ++ es) x y := by
   induction h with
   | root e =>
     obtain ⟨D,c,xs,ys,m,rfl,rfl⟩ := parts e
@@ -25,7 +25,7 @@ theorem Step.append (es : Library d) (h : Step ds x y) : Step (ds ++ es) x y := 
   | appL _ ih => exact .appL ih
   | appR _ ih => exact .appR ih
 
-theorem Conv.append (es : Library d) (h : Conv ds x y) : Conv (ds ++ es) x y := by
+theorem Conv.append (es : Families d) (h : Conv ds x y) : Conv (ds ++ es) x y := by
   induction h with
   | red e => exact .red (e.append es)
   | refl => exact .refl _
@@ -34,7 +34,7 @@ theorem Conv.append (es : Library d) (h : Conv ds x y) : Conv (ds ++ es) x y := 
 
 /-- Include all prefix levels. Other levels may occur if no new
 eliminator acts on them. -/
-structure Support (ds es : Library d) (p : Fin d → Prop) : Prop where
+structure Support (ds es : Families d) (p : Fin d → Prop) : Prop where
   covers : ∀ j : Fin d, j.val ∈ ds.flatMap keys → p j
   skips : ∀ j, p j → find es j = none
 
@@ -56,8 +56,8 @@ theorem earlier_mem (ok : (ds ++ es).load = true) {D} (hd : D ∈ ds)
     {i : Fin d} (lt : i.val < D.key.level.val) : i.val ∈ ds.flatMap keys := by
   have sub : ds.flatMap keys <+: List.range d := by
     refine ⟨es.flatMap keys,?_⟩
-    rw [← List.flatMap_append,← (Library.layout ok).1]
-    unfold Library.entries keys
+    rw [← List.flatMap_append,← (Families.layout ok).1]
+    unfold Families.entries keys
     rw [List.map_flatMap]
   have h := List.prefix_iff_eq_take.mp sub
   rw [List.take_range] at h
@@ -77,7 +77,7 @@ theorem root (K : Support ds es p) (ok : (ds ++ es).admit = true)
     rw [find_append] at eq
     rwa [K.skips _ (Uses.decl.mp he),Option.or_none] at eq
   have hd : D.owner ∈ ds := (selected old).1
-  have ha := (Library.constraints ok (List.mem_append_left es hd)).1
+  have ha := (Families.constraints ok (List.mem_append_left es hd)).1
   have h := List.all_eq_true.mp (Bool.and_eq_true_iff.mp ha).2 c (List.mem_of_find?_eq_some m.ctor)
   refine ⟨Match.step {m with elim := old},?_⟩
   dsimp only [contract]
@@ -91,7 +91,7 @@ theorem root (K : Support ds es p) (ok : (ds ++ es).admit = true)
   | g i =>
     rw [earlier,Slot.split_decl] at hi
     rw [parameters,Subst.ofLocals,Slot.split_decl]
-    exact Uses.decl.mpr (K.covers i (earlier_mem (Library.loaded ok) hd (of_decide_eq_true hi)))
+    exact Uses.decl.mpr (K.covers i (earlier_mem (Families.loaded ok) hd (of_decide_eq_true hi)))
 
 theorem restrict (K : Support ds es p) (ok : (ds ++ es).admit = true)
     (u : Uses p x) (e : Step (ds ++ es) x y) : Step ds x y ∧ Uses p y := by
@@ -132,13 +132,13 @@ theorem conservative (K : Support ds es p) (ok : (ds ++ es).admit = true)
     (a : Uses p x) (b : Uses p y) : Conv (ds ++ es) x y ↔ Conv ds x y := by
   refine ⟨?_,Conv.append es⟩
   intro e
-  obtain ⟨_,l,r⟩ := e.join (Library.loaded ok)
+  obtain ⟨_,l,r⟩ := e.join (Families.loaded ok)
   exact (K.path ok a l).1.conv.trans (K.path ok b r).1.conv.symm
 
 theorem no_new_elim (ok : (ds ++ es).admit = true)
     (a : Uses (fun i => find es i = none) x) (b : Uses (fun i => find es i = none) y) :
     Conv (ds ++ es) x y ↔ Conv ds x y :=
-  conservative ⟨(separated (Library.loaded ok)).skips,fun _ h => h⟩ ok a b
+  conservative ⟨(separated (Families.loaded ok)).skips,fun _ h => h⟩ ok a b
 
 theorem sn_iff (K : Support ds es p) (ok : (ds ++ es).admit = true) (a : Uses p x) :
     StronglyNormalizing (ds ++ es) x ↔ StronglyNormalizing ds x := by

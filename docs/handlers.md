@@ -76,7 +76,7 @@ is an error. Labels outside the handler pass through automatically.
 
 ```sh
 python3 -I -B scripts/handlers.py --emit examples/handlers/nested.eff > nested.linea
-.lake/build/bin/surface --universes --prelude nested.linea
+.lake/build/bin/surface --prelude nested.linea
 python3 -I -B scripts/test_handlers.py
 ```
 

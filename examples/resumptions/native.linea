@@ -1,0 +1,8 @@
+nativeLaw : ObserveRoll R R.roll R.observe
+nativeLaw t = Refl
+
+start : R
+start = interpretIO R R.roll reverseTwo
+
+advance : %1 R -> Step R
+advance r = R.observe r

@@ -1,4 +1,5 @@
 import Linea.Core.LiteralSoundness
+import Linea.Core.Mixed.Static
 
 namespace CoreTests.LiteralSoundness
 open Linea.Core
@@ -43,10 +44,11 @@ theorem betaLocal :
   · exact Literal.infer_sound (fun e _ => Beta.subst e _) (fun i => Fin.elim0 i) valid rfl
 
 -- Every loaded library discharges the stability and signature premises.
-theorem generated {d n} {ds : Library d} (ok : ds.load = true) {l : Locals d n}
-    (v : l.Valid ds.signature (Conv ds)) {t a : Term (d+n)}
-    (h : Literal.infer (l.context ds.signature) t = some a) :
-    HasType d (Conv ds) (l.context ds.signature) t a :=
-  (Literal.infer_sound (C := Conv ds) (fun e p => Conv.subst e p) (Library.formed ok _) v h).1
+theorem generated {d n} {ds : Library d} (ok : Mixed.load ds = true) {l : Locals d n}
+    (v : l.Valid (Mixed.signature ds) (Mixed.Conv (Mixed.program ds))) {t a : Term (d+n)}
+    (h : Literal.infer (l.context (Mixed.signature ds)) t = some a) :
+    HasType d (Mixed.Conv (Mixed.program ds)) (l.context (Mixed.signature ds)) t a :=
+  (Literal.infer_sound (C := Mixed.Conv (Mixed.program ds)) (S := Mixed.signature ds)
+    (fun e p => Mixed.Conv.subst e p) (Mixed.formedTypes ok) v h).1
 
 end CoreTests.LiteralSoundness

@@ -67,7 +67,7 @@ def fire (r : Rule d) (a : Fin d) (q : Grade) (xs ys : Args (d+n)) :=
     then some (contract r c xs ys)
     else none
 
-def step (ds : Library d) : Term (d+n) → Option (Term (d+n))
+def step (ds : Families d) : Term (d+n) → Option (Term (d+n))
   | .app q f x =>
     match view (d := d) f [], view (d := d) x [] with
     | some (e, xs), some (a, ys) =>
@@ -153,7 +153,7 @@ theorem contract_subst (p : Subst.Preserves (Nat.le_refl d) s) (r : Rule d)
 
 /-- A successful root step survives any substitution that fixes the
 declaration prefix. A substitution can also expose a new redex. -/
-theorem step_subst {ds : Library d} {t u : Term (d+n)}
+theorem step_subst {ds : Families d} {t u : Term (d+n)}
     (p : Subst.Preserves (Nat.le_refl d) s) (h : step ds t = some u) :
     step ds (t.subst s) = some (u.subst s) := by
   cases t with
@@ -182,14 +182,3 @@ theorem step_subst {ds : Library d} {t u : Term (d+n)}
   | _ => simp [step] at h
 
 end Linea.Core.Dispatch
-
-namespace Linea.Core.Program
-variable {d n m : Nat}
-
-def step (p : Program d) (t : Term (d+n)) := Dispatch.step p.families t
-
-theorem step_subst (p : Program d) {s : Subst (d+n) (d+m)} {t u : Term (d+n)}
-    (hs : Subst.Preserves (Nat.le_refl d) s) (h : p.step t = some u) :
-    p.step (t.subst s) = some (u.subst s) := Dispatch.step_subst hs h
-
-end Linea.Core.Program

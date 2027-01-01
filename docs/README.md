@@ -14,7 +14,9 @@ Start at the [installation steps](getting-started.md) if you need the tools.
 | --- | --- |
 | [Getting started](getting-started.md) | Install the tools, check a function and fix a usage error. |
 | [Language basics](language-basics.md) | Read grades, dependent types, indexed data and a proof. |
-| [Universes](universes.md) | Define a pair at two levels, return a type from a case and fold a large list to a bit. |
+| [Universes](universes.md) | Omit zero levels, define a pair at two levels and fold a large list to a bit. |
+| [Coinduction library](coinduction.md) | Pull a prefix, save the receiver and resume. |
+| [Codata](codata.md) | Build an alternating stream and reply to a one-use request. |
 | [Writing proofs](proofs.md) | Try computation, cases, replacement and induction. |
 | [Surface syntax](surface.md) | Look up binders, [hidden arguments](surface.md#hidden-arguments), declarations, [experimental cases](surface.md#experimental-constructor-notation) and [diagnostics](surface.md#read-a-diagnostic). |
 | [Static modules](modules.md) | Check clients against a signature, supply a provider and [share data across files](modules.md#declare-data-across-files). |
@@ -55,7 +57,7 @@ with five forms. Follow a term from its binders to evaluation, or start
 with the guarantee you want to inspect.
 
 - [Checking and certificates](checking.md) covers substitution, usage, typed conversion, finite certificates and automatic checking.
-- [Declarations](declarations.md) explains how a data declaration generates constructors, eliminators and computation rules.
+- [Declarations](declarations.md) explains how Core generates operations and computation rules for data and codata.
 - [Metatheory](metatheory.md) covers preservation, normalization, conservative extension, canonical forms and the interpretation of declarations.
 - [Erasure and execution](runtime.md) relates source terms to erased runs and accounts for variable reads.
 

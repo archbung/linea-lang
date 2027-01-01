@@ -2,12 +2,13 @@
 
 [All guides](README.md)
 
-For a library with explicit levels, see [the quantified prelude](universes.md#use-the-library).
+The prelude supports both [small and large types](universes.md#use-the-library).
 Use it with [the effects library](effects.md) to compose requests
-and interpret the same program with different handlers.
+or [the coinduction library](coinduction.md) to pull a finite prefix
+from a stream.
 
 The [prelude modules](../Prelude) declare Empty, Unit, Bit, Nat, Sigma,
-Id, Ur, List, Vec, Fin and Tree. Check the whole library with
+Id, Ur, List, Vec, Fin, Tree and Pair. Check the whole library with
 `lake exe surface --check-prelude`. To use it, write signed definitions in
 a separate file and run `lake exe surface --prelude examples/prelude.linea`.
 
@@ -19,35 +20,62 @@ oneBit : Vec Bit (Succ Zero)
 oneBit = singleton Bit Off
 ```
 
-`Pair A B` specializes Sigma to the constant family returning B.
-`mkPair` uses Pack. Neither needs its own declaration slot. `dup` consumes
-the Ur wrapper once and uses its unrestricted field twice. Forming
-`MkUr {A} x` requires permission to reuse x. A linear x alone will fail.
-Qualify `List.Cons` and `Vec.Cons` even when the expected type is known.
+`dup` consumes the Ur wrapper once and uses its unrestricted field
+twice. Forming `MkUr {A} x` requires permission to reuse `x`. A linear
+`x` alone will fail. Qualify `List.Cons` and `Vec.Cons` even when the
+expected type is known.
+
+## Choose a pair type
+
+[Pair](../Prelude/Pair.linea) stores two independent fields. Build one
+with `Pair.Mk`, `mkPair` or `pair`. Open it with `Pair.elim`.
+For example, `Pair Bit Bit` means `Pair {0} {0} Bit Bit`.
+`Pair {0} {1} Bit Type` can hold a bit and a type.
+
+Use [Sigma](../Prelude/Sigma.linea) with `Pack` and `Sigma.elim`
+when the second field's type depends on the first. Even for a constant
+family, `Sigma A (\_ -> B)` and `Pair A B` are distinct types. To
+move between them, unpack the fields once and rebuild the result.
+For example, append this definition to the file above.
+
+```linea
+asSigma : (%0 A : Type) -> (%0 B : Type) -> %1 Pair A B -> Sigma A (\_ -> B)
+asSigma A B p =
+  Pair.elim A B (\_ -> Sigma A (\_ -> B)) (\x y -> Pack x y) p
+```
+
+`#run asSigma Bit Bit twoBits` produces a `Pack` with two `On` fields.
+Replacing the body with `p` fails because the result must be a `Sigma`.
 
 ## How the prelude is built
 
-The [manifest](../Linea/Library.lean) lists ten files in dependency
+The [manifest](../Linea/Prelude.lean) lists the source modules in dependency
 order. For example, [Vector](../Prelude/Vector.linea) imports
-[Nat](../Prelude/Nat.linea) as `N` to refer to `N.Succ` in the result
+[Nat](../Prelude/Nat.linea) as `N` to refer to `N.Nat.Succ` in the result
 index of `Vec.Cons`. Removing the import fails even when Nat appears
 earlier in the manifest.
 
-[Bootstrap](../Linea/Modules/Assembly.lean) checks these closed,
-transparent modules with an empty starting library. It then opens
-the declared imports for the public view and checks that view again.
-The two checks must agree on the type at every declaration slot,
-constructor argument visibility and each named definition's type,
-body and argument visibility. This keeps short names such as `Succ`
-available to clients. Anonymous equations must check in both views.
+[Modules.linked](../Linea/Modules/Assembly.lean) checks the closed,
+transparent modules and their [polymorphic declarations](universes.md)
+with an empty starting library. [Library](../Linea/Library.lean) checks
+them again after [opening the declared imports](../Linea/Prelude.lean),
+so clients can use short names such as `Succ`. Anonymous equations must
+check in both views.
+
+The concrete tables must agree on the type at every declaration slot,
+constructor argument visibility and each named definition's type, body
+and argument visibility. Clients can then request additional instances.
+For example, `List Bit` and `List {1} Type` select two families from
+one declaration. The [projection tests](../CoreTests/PreludeLevels.lean)
+exercise import scope and detect a missing level argument that checking
+only at zero would miss.
 
 Run `lake build` and `lake exe surface --check-prelude` to print the
-eleven families and six named definitions in order. Use
-`lake test` for the [51 slot types](../CoreTests/Prelude.lean) and
-the [fold equations](../CoreTests/FoldNat.lean). When adding a file,
-update both `Library.sources` and the inputs of `Standard` in
-[lakefile.toml](../lakefile.toml). Lean callers can use
-`Library.preludeFile` or `Library.preludeAt` with a custom fuel bound.
+families and named definitions. Run `lake test` for the
+[interface tests](../CoreTests/Prelude.lean) and
+[fold equations](../CoreTests/FoldNat.lean). When adding a file,
+update both `Prelude.sources` and the inputs of `Standard` in
+[lakefile.toml](../lakefile.toml).
 
 ## Fold a natural number
 
@@ -67,7 +95,7 @@ The generated `Nat.elim` also requires a reusable base case. In the
 The base is the identity. Each successor composes the step with the
 previous function. The final function takes the seed once.
 
-Two anonymous proofs use `Refl` to check the equations for any seed
+Two anonymous proofs at level zero use `Refl` to check the equations for any seed
 `z`, step `s` and predecessor `k`. At zero the result is `z`. At
 `Succ k` it is `s k (foldNat A z s k)`. The proofs use erased
 parameters. [Usage tests](../CoreTests/FoldNat.lean) check the live
@@ -236,7 +264,7 @@ those allowances. `specializeProof` preserves each checked proof's
 zero allowance.
 
 [`Source.complete`](../CoreTests/SortingIntegration.lean) builds those
-judgments for the quoted program on the 51-slot prelude. Start with
+judgments for the quoted program on the 55-slot prelude. Start with
 a valid telescope, a small payload type and any finite list of literal
 bit keys. For each payload that occurs, give a term of that type and
 an allowance covering its demand. Count repeated occurrences separately.
@@ -255,7 +283,7 @@ judgments. The source generator and printer have separate finite tests.
 
 ## Use one judgment throughout
 
-[`Joint.checked`](../Linea/Core/Joint.lean) takes a quantitative judgment
+[`Joint.checked`](../Linea/Core/Mixed/Joint.lean) takes a quantitative judgment
 for any admitted library and valid locals. It supplies a successful
 decision and certificate, strong normalization, total evaluation and
 uniqueness of the source normal form. Graph membership quantifies over
@@ -277,15 +305,18 @@ nor a store of closed declarations for a machine run.
 ## Check the library from Lean
 
 For Lean clients, import [`Linea.Library`](../Linea/Library.lean). Lake tracks
-the prelude as a build input. `Linea.Library.preludeFile` loads the source
-with its admission evidence. `Linea.Library.check` checks signed clients
-and returns their entries in the same environment. The flag prints only
-the client names. Plain `surface FILE` still starts empty. The Core target
-`lake build Linea.Core` remains independent.
+the prelude as a build input. Use `Library.preludeFile ()` for the level-zero
+table or `Library.preludeAt` to set a custom fuel bound. `Library.check`
+checks a client string and `Library.checkBytes` takes bytes. Both return
+the checked `Source` on success. For the client's scheme certificates
+as well, pass bytes to `Library.checkFile`. Higher levels can add slots
+to the client's table.
+Plain `surface FILE` still starts empty.
+The Core target `lake build Linea.Core` remains independent.
 
-[Signature tests](../CoreTests/Prelude.lean) compare all 51 generated types
+[Signature tests](../CoreTests/Prelude.lean) compare all 55 generated types
 and names in order. [Open equations](../CoreTests/PreludeEquations.lean)
-check 34 distinct eliminator and constructor pairs with certificates at
+check 36 distinct eliminator and constructor pairs with certificates at
 both endpoints. The tests also abstract the locals at their actual
 grades, print and parse each closed request and check the evaluation.
 Empty contributes no equation. Its two eliminators stay neutral under

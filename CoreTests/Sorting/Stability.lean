@@ -20,7 +20,7 @@ def checks : Bool := Id.run do
   let some (.lam .zero _ (.lam .zero _ (.lam .zero _ proof))) := closed s "sortStable"
     | return false
   let .app .zero _ induction := proof | return false
-  let l : Locals 51 3 := .push (.push (.push .empty (.univ 0)) (g "Nat"))
+  let l : Locals width 3 := .push (.push (.push .empty (.univ 0)) (g "Nat"))
     (g "Vec" ·₀ c.row (.var 1) ·₀ .var 0)
   let list : T 3 := g "List" ·₀ .var 2
   let pair := g "Sigma" ·₀ list ·₀ .lam .zero list list.weaken

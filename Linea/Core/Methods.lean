@@ -5,7 +5,7 @@ import Linea.Core.Quantitative
 A choice block pays for every possible selection at the same allowance. -/
 namespace Linea.Core.Usage
 open Budget Dispatch
-variable {d n : Nat} {S : Signature d} {ds : Library d} {D : Family d}
+variable {d n : Nat} {S : Signature d} {ds : Families d} {D : Family d}
   {q : Grade} {a b : Budget n} {f x : Term (d+n)}
 
 def Running (S : Signature d) (x : Term (d+n)) :=
@@ -122,7 +122,7 @@ theorem methodBlock {r : Rule d} {ps ms : List (Term (d+n))} {P : Term (d+n)}
   change ps.length = D.arity at hp
   change ms.length = D.ctors.length at hm
   have choice : ds.signature.choice r.key.level = r.owner.group := by
-    simp [Library.signature,hd]
+    simp [Families.signature,hd]
   change ds.signature.choice D.elim.level = D.group at choice
   let b := Term.app .zero (many .zero D.elim.term ps) P
   have ordinary (e : D.group = none) :

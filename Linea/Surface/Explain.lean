@@ -80,14 +80,14 @@ private def typeProblem (ds : Library d) (ok : ds.load = true)
         return mismatch global names x domain actual
     | _ => return ⟨.typing,f.site,"expected a function in application",none⟩
   | .lam x _ annotation body, .lam _ domain b =>
-    match Checker.sorted ok (← Checker.infer m ok v domain) with
+    match Checker.sorted ok v (← Checker.infer m ok v domain) with
     | .no _ => match annotation with
       | none => none
       | some a => typeProblem ds ok m global v names a domain
     | .ok _ ha =>
       typeProblem ds ok m global (l := l.push domain) ⟨v,_,ha⟩ (x.text :: names) body b
   | .pi _ x _ a body _, .pi _ domain b =>
-    match Checker.sorted ok (← Checker.infer m ok v domain) with
+    match Checker.sorted ok v (← Checker.infer m ok v domain) with
     | .no _ => typeProblem ds ok m global v names a domain
     | .ok _ ha =>
       typeProblem ds ok m global (l := l.push domain) ⟨v,_,ha⟩ (x.getD "_" :: names) body b
@@ -154,7 +154,7 @@ def explain (ds : Library d) (names : List (String × Nat)) (fuel : Nat)
     let m : Checker.Method ds Option := fun term _ _ => Checker.search ds term fuel
     let v : Checker.Valid ds .empty := trivial
     let some ty := Checker.infer m ok v a | return generic
-    let .ok _ _ := Checker.sorted ok ty
+    let .ok _ _ := Checker.sorted ok v ty
       | match sig with
         | some written =>
           return (typeProblem ds ok m global v [] written a).getD

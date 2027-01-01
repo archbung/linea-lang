@@ -1,4 +1,5 @@
 import Linea.Console.Load
+import Linea.Surface.Universes
 
 /-! Console entry checking and the two providers. Only runLive grants
 access to the supplied provider. No standard streams enter the checker. -/
@@ -9,17 +10,35 @@ structure Failure where
   diagnostic : ByteArray
 
 private def render (path : String) (src : ByteArray) (e : Surface.Error) : Failure :=
-  ⟨match e with | .invalid _ => 1 | .exhausted _ => 2, e.render path src⟩
+  ⟨match e with | .invalid _ => 1 | .exhausted _ | .levelLimit _ => 2, e.render path src⟩
+
+-- Give the embedded file a separate line range while elaborating both
+-- inputs together. A client may demand new motives on prefix declarations.
+private def relocate (offset : Nat) (decl : Surface.Universes.Decl) :=
+  let move := fun (t : Surface.Token) => {t with site := {t.site with line := t.site.line + offset}}
+  -- The console owns the zero-level aliases for Step and Id, just as the
+  -- standard prelude does for its polymorphic families.
+  {decl with prelude := !decl.vars.isEmpty, name := move decl.name, rows := decl.rows.map (List.map move)}
+
+private def diagnostic (path : String) (src : ByteArray) (offset : Nat) (e : Surface.Error) :
+    Failure :=
+  let localSite := fun (s : Surface.Span) => {s with line := s.line - offset}
+  let site := match e with | .invalid d => d.site | .exhausted s | .levelLimit s => s
+  if site.line ≤ offset then render path src e else
+    render "Console.linea" declarations.toUTF8 (match e with
+      | .exhausted s => .exhausted (localSite s)
+      | .levelLimit s => .levelLimit (localSite s)
+      | .invalid d => .invalid {d with
+          site := localSite d.site
+          note := d.note.map fun (s,msg) => (localSite s,msg)})
 
 def load (path : String) (src : ByteArray) : Except Failure Loaded := do
-  let (base,handlers,_) ← (Surface.parseProgram declarations.toUTF8).mapError
-    fun d => render "Console.linea" declarations.toUTF8 (.invalid d)
-  let (ds,defs,runs) ← (Surface.parseProgram src).mapError fun d => render path src (.invalid d)
-  let table ← (Surface.loadProgram (base ++ ds) [] []).mapError (render path src)
-  -- Check the library in the final table, preserving the origin of diagnostics.
-  let lib ← (table.checkBlock handlers []).mapError (render "Console.linea" declarations.toUTF8)
-  let s ← (lib.checkBlock defs runs).mapError (render path src)
-  (entry s).mapError fun msg => ⟨1, s!"{path}: {msg}\n".toUTF8⟩
+  let prior ← (Surface.Universes.declarations declarations.toUTF8).mapError
+    (render "Console.linea" declarations.toUTF8)
+  let offset := src.size + 1
+  let file ← (Surface.Universes.load src (prior := prior.map (relocate offset))).mapError
+    (diagnostic path src offset)
+  (entry file.source).mapError fun msg => ⟨1, s!"{path}: {msg}\n".toUTF8⟩
 
 structure Provider where
   read : IO Answer
@@ -38,21 +57,41 @@ def streams (input output : IO.FS.Stream) : Provider where
       return .ok
     catch _ => return .unknown
 
-/-- The host can wait or continue indefinitely. Every iteration either
-returns or performs a visible operation. The old cursor never escapes. -/
-private partial def loop {d} {ds : Core.Library d} (m : Program ds) (io : Provider)
-    (s : m.Cursor) : IO Outcome := do
+variable {d : Nat} {ds : Core.Library d}
+
+/-- A request number is local to this run. The controller sees a description
+of the operation, never the checked callback or a reusable action. -/
+structure Request where
+  number : Nat
+  operation : Endpoint
+  stale : Bool
+
+/-- Wait at the same request until its number is returned. A rejected
+command cannot invoke the device or advance the cursor. -/
+private partial def awaitReply (control : Request → IO Nat) (req : Request) : IO Unit := do
+  let n ← control req
+  unless n == req.number do awaitReply control {req with stale := true}
+
+/-- The host can wait indefinitely. Only this serial loop holds the callback.
+Each matching command permits exactly one provider call. -/
+private partial def loop (m : Program ds) (io : Provider) (control : Request → IO Nat)
+    (s : m.Cursor) (number : Nat) : IO Outcome := do
   let some r := m.observe s | throw (IO.userError "invalid checked stop")
+  if let .done o := r then return o
+  awaitReply control ⟨number, endpoint r, false⟩
   let e ← match r with
-    | .done o => return o
+    | .done _ => throw (IO.userError "terminal request")
     | .read _ => pure (Event.read (← io.read))
     | .write b _ => pure (Event.write b (← io.write b))
   let some t := supplyReply m.port r e | throw (IO.userError "mismatched provider reply")
   let some next := m.next t | throw (IO.userError "invalid successor")
-  loop m io next
+  loop m io control next (number + 1)
 
-def runLive {d} {ds : Core.Library d} (m : Program ds) (io : Provider) : IO Outcome :=
-  loop m io m.first
+def runControlled (m : Program ds) (io : Provider) (control : Request → IO Nat) : IO Outcome :=
+  loop m io control m.first 0
+
+def runLive (m : Program ds) (io : Provider) : IO Outcome :=
+  runControlled m io fun req => pure req.number
 
 private def ascii (s : String) := s.toUTF8.data.toList.map fun b => Char.ofNat b.toNat
 

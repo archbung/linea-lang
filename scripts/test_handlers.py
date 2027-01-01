@@ -23,7 +23,7 @@ def check(source, expected=None, *, error=None, mode=()):
             path = path.with_suffix(".linea")
             path.write_text(run.stdout)
             replay = subprocess.check_output(
-                [".lake/build/bin/surface", "--universes", "--prelude", path], text=True, timeout=90)
+                [".lake/build/bin/surface", "--prelude", path], text=True, timeout=90)
             output = [x for x in replay.splitlines() if not x.startswith("checked ")]
         if expected != output:
             raise AssertionError((expected, output))
