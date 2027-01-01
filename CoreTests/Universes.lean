@@ -1,4 +1,4 @@
-import Linea.UniverseLibrary
+import Linea.Library
 
 /-! Check actual scheme files, including a stale but well-typed transition.
 Negative controls must reach the intended diagnostic. -/
@@ -19,15 +19,15 @@ def rejects (text : String) (category : Category) (line : Nat) :=
   | .error (.invalid d) => decide (d.category = category) && d.site.line == line
   | _ => false
 
-#guard answers (UniverseLibrary.checkBytes libraryClient.toUTF8) ==
-  ["On","Pair{0}{0}.Mk Bit Bit On Off","Pair{0}{1}.Mk Bit Type On Bit",
-   "Pair{0}{0}.Mk Bit Bit Off On","Pair{1}{0}.Mk Type Bit Bit On",
-   "Pair{0}{0}.Mk Bit Bit On Off","Pair{0}{0}.Mk Bit Bit On Off",
+#guard answers (Library.checkFile libraryClient.toUTF8) ==
+  ["On","Mk Bit Bit On Off","Pair{0}{1}.Mk Bit Type On Bit",
+   "Mk Bit Bit Off On","Pair{1}{0}.Mk Type Bit Bit On",
+   "Mk Bit Bit On Off","Mk Bit Bit On Off",
    "Pair{1}{1}.Mk Type Parcel Nat (Hide Bit On)","Nat",
    "Vec{1}.Cons Type Zero Bit (Vec{1}.Nil Type)","On"]
 
 -- A helper returning the eliminator result and a separate pair builder.
-#guard answers (UniverseLibrary.checkBytes "split {u v w : Level} : (%0 A : Type u) -> (%0 S : Type v) -> (%0 R : Type w) ->
+#guard answers (Library.checkFile "split {u v w : Level} : (%0 A : Type u) -> (%0 S : Type v) -> (%0 R : Type w) ->
   %w (%1 A -> %1 S -> R) -> %1 Pair {u} {v} A S -> R
 split A S R k p = Pair.elim {u} {v} {w} A S (\\_ -> R) (\\a t -> k a t) p
 
@@ -40,7 +40,7 @@ repack {u v r : Level} : (%0 A : Type u) -> (%0 S : Type v) -> (%0 T : Type r) -
 repack A S T seal p = split {u} {v} {max u r} A S (Pair {u} {r} A T)
   (assemble {u} {v} {r} A S T seal) p
 #run repack {0} {0} {0} Bit Bit Bit (identity {0} Bit) (pair {0} {0} Bit Bit Off On)".toUTF8) ==
-  ["Pair{0}{0}.Mk Bit Bit Off On"]
+  ["Mk Bit Bit Off On"]
 
 namespace Paths
 open Core.Scheme
@@ -66,7 +66,7 @@ end Paths
 
 -- The two calls to identity in both share an entry exactly on the diagonal.
 def count (x y : Nat) : Nat := Id.run do
-  let .ok f := UniverseLibrary.checkBytes libraryClient.toUTF8 | return 0
+  let .ok f := Library.checkFile libraryClient.toUTF8 | return 0
   let some u := f.schemes.find? (fun s => s.name == "both") | return 0
   return (u.plan.emit (fun i => if i.val == 0 then x else y)).defs.length
 #guard count 11 11 == 3 && count 11 13 == 4
@@ -88,14 +88,15 @@ both a b = b".toUTF8 | return []
 #guard phantom 5 6 == [[5,6],[5,5,6,6],[0,1,5,6]]
 #guard phantom 11 11 == [[11],[11,11,11,11],[0,1,0,1]]
 
--- The same prelude with no budget for unknown equalities is inconclusive.
-#guard match Universes.load UniverseLibrary.source.toUTF8 (splitLimit := 0) with
-  | .error (.exhausted _) => true
+-- Checking the client without a budget for unknown equalities is inconclusive.
+#guard match (Library.declarations >>= fun ds =>
+    Universes.load libraryClient.toUTF8 (prior := ds) (splitLimit := 0)) with
+  | .error (.levelLimit _) => true
   | _ => false
 
 -- Early definitions keep their original scope despite a later declaration
 -- that uses one of their local binder names.
-#guard answers (UniverseLibrary.checkBytes "x : Bit
+#guard answers (Library.checkFile "x : Bit
 x = identity {0} Bit Off
 #run x".toUTF8) == ["Off"]
 
@@ -145,10 +146,14 @@ dup A x = Two.Mk {u} x x" .usage 3
 id A = A" .scope 1
 #guard rejects "id {u : Level} : %1 Type u -> Type u
 id A = A
-#run id {w} Type" .scope 3
+#run id {suc w} Type" .scope 3
+-- A bare unknown name in braces is a hidden term, but id has no hidden binder.
 #guard rejects "id {u : Level} : %1 Type u -> Type u
 id A = A
-#run id Type" .scope 3
+#run id {w} Type" .typing 3
+#guard rejects "id {u : Level} : %1 Type u -> Type u
+id A = A
+#run id Type" .typing 3
 #guard rejects "id {u : Level} : %1 Type u -> Type u
 id A = A
 bad {u v : Level} : %1 Type u -> Type u
@@ -164,30 +169,30 @@ private def earlierStep := "step : Bit.elim {1} (\\_ -> Type) Bit Bit On
 step = Off
 "
 
-#guard answers (UniverseLibrary.checkBytes (earlierStep ++ "test {u : Level} : Bit -> Bit
+#guard answers (Library.checkFile (earlierStep ++ "test {u : Level} : Bit -> Bit
 test step = step
 #run test {0} On").toUTF8) == ["On"]
 
-#guard answers (UniverseLibrary.checkBytes (earlierStep ++
+#guard answers (Library.checkFile (earlierStep ++
   "poly {u : Level} : (%0 step : Type u) -> %1 step -> step
 poly A = \\(step : A) -> step
 #run poly {0} Bit On
 #run poly {1} Type Bit").toUTF8) == ["On","Bit"]
 
-#guard match UniverseLibrary.checkBytes (earlierStep ++ "test {u : Level} : Bit -> Bit
+#guard match Library.checkFile (earlierStep ++ "test {u : Level} : Bit -> Bit
 test q = step").toUTF8 with
   | .error (.invalid d) => decide (d.category = .typing) && d.site.line == 3 &&
       d.message == "cannot establish the type of 'test' for all levels with symbolic conversion"
   | _ => false
 
-#guard match UniverseLibrary.checkBytes (earlierStep ++ "test {u : Level} : Bit -> Bit
+#guard match Library.checkFile (earlierStep ++ "test {u : Level} : Bit -> Bit
 test step = step {u}").toUTF8 with
   | .error (.invalid d) => decide (d.category = .typing) && d.site.line == 4 &&
       d.message == "no hidden argument here"
   | _ => false
 
 -- A binder leaves its own annotation and a sibling expression in the outer scope.
-#guard answers (UniverseLibrary.checkBytes "T : Type
+#guard answers (Library.checkFile "T : Type
 T = Bit
 value : Bit
 value = On
@@ -203,7 +208,7 @@ outside = (\\value -> value) value
 
 -- The desugared case repeats the scrutinee after both branches. All
 -- three source occurrences still request their global definitions.
-#guard answers (UniverseLibrary.checkBytes "flag : Bit
+#guard answers (Library.checkFile "flag : Bit
 flag = On
 offCase : Bit
 offCase = Off
@@ -245,27 +250,27 @@ g {u v : Level} : Type (suc (max u v))
 g = (\\x -> x) (Type u -> Type v)
 #run f {0}
 #run g {1} {0}".toUTF8) == ["Type","(%w #1 : Type 1) -> Type"]
-#guard answers (UniverseLibrary.checkBytes "data F {u : Level} : Type u where
+#guard answers (Library.checkFile "data F {u : Level} : Type u where
   Mk : F {max u 0}
 #run F.Mk {0}".toUTF8) == ["F{0}.Mk"]
-#guard answers (UniverseLibrary.checkBytes "data Local : Type where
+#guard answers (Library.checkFile "data Local : Type where
   Zero : Local
   Succ : Local
-#run singleton {0} Bit On".toUTF8) == ["Vec{0}.Cons Bit Nat.Zero On (Vec{0}.Nil Bit)"]
+#run singleton {0} Bit On".toUTF8) == ["Vec.Cons Bit Nat.Zero On (Vec.Nil Bit)"]
 
 -- Use a constant dependent family to recover the ordinary product at
 -- both mixed level orders.
-#guard (UniverseLibrary.checkBytes "Product {u v : Level} : (%0 A : Type u) -> (%0 B : Type v) -> Type (max u v)
+#guard (Library.checkFile "Product {u v : Level} : (%0 A : Type u) -> (%0 B : Type v) -> Type (max u v)
 Product A B = Sigma {u} {v} A (\\_ -> B)
 a : Product {0} {1} Bit Type
 a = Sigma.Pack {0} {1} On Bit
 b : Product {1} {0} Type Bit
 b = Sigma.Pack {1} {0} Bit On".toUTF8).isOk
-#guard match UniverseLibrary.checkBytes "bad : Vec {1} Type (Succ Zero)
+#guard match Library.checkFile "bad : Vec {1} Type (Succ Zero)
 bad = Vec.Nil {1}".toUTF8 with
   | .error (.invalid d) => decide (d.category = .typing) && d.site.line == 2
   | _ => false
-#guard match UniverseLibrary.checkBytes "bad : (%0 p : Id {1} Type Bit Bit) -> Bit
+#guard match Library.checkFile "bad : (%0 p : Id {1} Type Bit Bit) -> Bit
 bad p = Id.elim {1} {0} Type Bit (\\x e -> Bit) On Bit p".toUTF8 with
   | .error (.invalid d) => decide (d.category = .usage) && d.site.line == 2
   | _ => false

@@ -1,38 +1,40 @@
-import Linea.Modules.Assembly
+import Linea.Prelude
 
+/-! Compare the modular prelude with its zero specialization, then reuse
+its validated schemes when compiling clients. -/
 namespace Linea.Library
 open Surface
 
-/-- This manifest fixes the public order of declarations. -/
-def sources : List Modules.Input := [
-  ⟨"Prelude/Foundation.linea", (include_str "../Prelude/Foundation.linea").toUTF8⟩,
-  ⟨"Prelude/Nat.linea", (include_str "../Prelude/Nat.linea").toUTF8⟩,
-  ⟨"Prelude/Pair.linea", (include_str "../Prelude/Pair.linea").toUTF8⟩,
-  ⟨"Prelude/Equality.linea", (include_str "../Prelude/Equality.linea").toUTF8⟩,
-  ⟨"Prelude/Reusable.linea", (include_str "../Prelude/Reusable.linea").toUTF8⟩,
-  ⟨"Prelude/List.linea", (include_str "../Prelude/List.linea").toUTF8⟩,
-  ⟨"Prelude/Vector.linea", (include_str "../Prelude/Vector.linea").toUTF8⟩,
-  ⟨"Prelude/Fin.linea", (include_str "../Prelude/Fin.linea").toUTF8⟩,
-  ⟨"Prelude/Tree.linea", (include_str "../Prelude/Tree.linea").toUTF8⟩,
-  ⟨"Prelude/Fold.linea", (include_str "../Prelude/Fold.linea").toUTF8⟩
-]
+def declarations := Prelude.declarations.mapError Modules.Issue.error
 
-def checked := Modules.bootstrap sources
+-- Ordinary standalone files do not use the prelude. Delay certification
+-- until the first request and share the result across clients.
+private def standard : Thunk (Except Modules.Issue (Modules.Bundle × Universes.Prefix)) :=
+  Thunk.mk fun _ => do
+    let (bundle,zero) ← Modules.linked Prelude.sources
+    let ds ← Prelude.declarations
+    let issue := fun e => Modules.Issue.mk ⟨"Prelude",ByteArray.empty⟩ e
+    let prior ← (Universes.checkedPrefix ds).mapError issue
+    unless Modules.sameProgram zero prior.file.source do
+      throw (issue (failure .typing ⟨1,1,1⟩ "specializing the prelude changed a Core term"))
+    return (bundle,prior)
 
-def preludeFile : Except Error Source := do
-  let (_,s) ← checked.mapError Modules.Issue.error
-  return s
+def validated (_ : Unit := ()) := standard.get.map Prod.snd
 
-/-- Recheck the public view at a different reduction budget. -/
+def checked (_ : Unit := ()) := standard.get.map fun (bundle,prior) => (bundle,prior.file.source)
+
+def preludeFile (_ : Unit := ()) : Except Error Source :=
+  ((checked ()).map Prod.snd).mapError Modules.Issue.error
+
 def preludeAt (fuel : Nat) : Except Error Source := do
-  let (base,_) ← checked.mapError Modules.Issue.error
-  loadProgram base.data base.defs [] fuel
+  let prior ← (validated ()).mapError Modules.Issue.error
+  return (← Universes.checkDecls prior.decls fuel).source
 
-/-- Check signed definitions in the prelude and retain their shared
-admitted table. The result lists just the client's named definitions. -/
-def checkBytes (input : ByteArray) : Except Error Source := do
-  let s ← preludeFile
-  s.client input
+def checkFile (input : ByteArray) : Except Error Universes.CheckedFile := do
+  let prior ← (validated ()).mapError Modules.Issue.error
+  prior.client input
+
+def checkBytes (input : ByteArray) : Except Error Source := (checkFile input).map (·.source)
 
 def check (input : String) := checkBytes input.toUTF8
 

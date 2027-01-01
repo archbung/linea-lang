@@ -21,9 +21,9 @@ example {d n : Nat} {ds : Library d} {l : Locals d n} {t a : Term (d+n)} {u : Bu
       Usage.Demand (Mixed.signature ds) t u :=
   Iff.rfl
 
-def entry (s : Linea.Surface.Source) (name : String) : Option (Term 51 × Term 51) := do
+def entry (s : Linea.Surface.Source) (name : String) : Option (Term width × Term width) := do
   let e ← s.definitions.lookup name
-  if h : s.size = 51 then return (h ▸ e.term, h ▸ e.type)
+  if h : s.size = width then return (h ▸ e.term, h ▸ e.type)
   none
 
 -- Import terms and signatures only. No proof or checker result is quoted.
@@ -56,7 +56,7 @@ def matchesSource : Bool := Id.run do
 set_option maxRecDepth 20000
 set_option maxHeartbeats 10000000
 
-private theorem replay {n} {l : Locals 51 n} {t a : T n} {u : Budget n}
+private theorem replay {n} {l : Locals width n} {t a : T n} {u : Budget n}
     (ok : verdict (tryCheck table 128 l t a u) = .accepted) : Joint table l t a u :=
   Mixed.Joint.checked (accepted ok)
 
@@ -64,7 +64,7 @@ namespace Seed
 def stepType : T 2 :=
   .pi .zero (globalAt 13) (.pi .one (.var 2) (.var 3))
 
-def locals : Locals 51 4 :=
+def locals : Locals width 4 :=
   .push (.push (.push (.push .empty (.univ 0)) (.var 0)) stepType) (globalAt 13)
 
 def budget (seed : Grade) : Budget 4 :=
@@ -94,7 +94,7 @@ end Seed
 
 namespace OpenChoice
 
-def close (body : T 4) : Term 51 :=
+def close (body : T 4) : Term width :=
   .lam .one (Choice.bit (n := 0)) (.lam .one (Choice.endo (n := 1))
     (.lam .one (Choice.endo (n := 2)) (.lam .one (Choice.bit (n := 3)) body)))
 
@@ -129,15 +129,15 @@ theorem mirror :
 namespace OpenMirror
 def tree : T 2 := .app .zero (.app .zero (globalAt 46) (.var 1)) (.var 0)
 
-def locals : Locals 51 3 :=
+def locals : Locals width 3 :=
   .push (.push (.push .empty (.univ 0)) (globalAt 13)) tree
 
-def body (t : Term 51) : T 3 :=
+def body (t : Term width) : T 3 :=
   match t with
   | .lam .zero _ (.lam .zero _ (.lam _ _ b)) => b
   | _ => .univ 0
 
-def result (a : Term 51) : T 3 :=
+def result (a : Term width) : T 3 :=
   match a with
   | .pi .zero _ (.pi .zero _ (.pi _ _ b)) => b
   | _ => .univ 0

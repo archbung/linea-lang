@@ -39,11 +39,11 @@ def equationsBins (a k t x l r : T n) : List (T n × T n) :=
        c.collect a flag x ·₁ observeBins b a k t),
      (c.collect a flag x ·₁ c.buckets a l r, c.put a flag x l r)]
 
-def binTests (ds : Library 51) :=
+def binTests (ds : Library width) :=
   (c.equationsBins b (n := 6) (.var 0) (.var 1) (.var 2) (.var 3) (.var 4) (.var 5)).all
     fun p => test ds p.1 p.2
 
-variable {ds : Library 51} {c : Code}
+variable {ds : Library width} {c : Code}
 
 private theorem binRules (ok : c.binTests b ds = true) (a k t x l r : T n) :
     Mixed.Conv ds.program (observeBins b a c.zero (c.nil a)) (c.buckets a (blank a) (blank a)) ∧
@@ -53,10 +53,10 @@ private theorem binRules (ok : c.binTests b ds = true) (a k t x l r : T n) :
       Mixed.Conv ds.program (c.collect a flag x ·₁ c.buckets a l r) (c.put a flag x l r) := by
   let terms : Fin 6 → T n := Fin.cases a (Fin.cases k (Fin.cases t
     (Fin.cases x (Fin.cases l (Fin.cases r Fin.elim0)))))
-  let s := Subst.ofLocals (Nat.le_refl 51) terms
+  let s := Subst.ofLocals (Nat.le_refl width) terms
   have fixed : Fixed s := Subst.preserves_ofLocals _ _
-  have decl (i : Fin 51) : s (Slot.decl i) = .var (Slot.decl i) := fixed i
-  have decl₂ (i : Fin 51) :
+  have decl (i : Fin width) : s (Slot.decl i) = .var (Slot.decl i) := fixed i
+  have decl₂ (i : Fin width) :
       s.lift.lift (Slot.decl (n := 6+2) i) = .var (Slot.decl (n := n+2) i) := fixed.lift.lift i
   let sub := fun p : T 6 × T 6 => (p.1.subst s, p.2.subst s)
   have eq : c.equationsBins b a k t x l r =
@@ -105,11 +105,11 @@ def observerTy : T 0 :=
 
 /-- Check the closed observer, its result type, identity introduction
 and five open equations. These checks are independent of word length. -/
-def binsLaws (ds : Library 51) :=
+def binsLaws (ds : Library width) :=
   Template.identity ds && Template.check ds arg (c.binsTy (.var 0)) (.univ 0) &&
   Template.check ds .empty b c.observerTy && c.binTests b ds
 
-variable {l : Locals 51 n} {a i t : T n}
+variable {l : Locals width n} {a i t : T n}
 
 private theorem observer (ok : c.binsLaws b ds = true) :
     Judgment ds .empty b c.observerTy Budget.empty := by

@@ -1,6 +1,6 @@
 # Pull a prefix and resume
 
-[All guides](README.md) · [Declare codata](codata.md) · [Quantified prelude](universes.md#use-the-library)
+[All guides](README.md) · [Declare codata](codata.md) · [Standard library](standard-library.md)
 
 You need the first bit now and three more later. Save the receiver
 returned with the first bit. Starting over would repeat that bit.
@@ -18,14 +18,14 @@ express who may use the saved receiver.
 
 Run from the repository root. Put the library before the client so
 that declarations precede definitions. The library is opt-in and
-uses the universe prelude.
+uses the prelude for `Unit`, `Pair`, `List` and `Nat`.
 
 ```sh
 lake build surface
 cat Coinduction.linea examples/codata/streams.linea > .lake/build/streams.linea
-lake exe surface --universes --prelude .lake/build/streams.linea
+lake exe surface --prelude .lake/build/streams.linea
 cat Coinduction.linea examples/codata/sources.linea > .lake/build/sources.linea
-lake exe surface --universes --prelude .lake/build/sources.linea
+lake exe surface --prelude .lake/build/sources.linea
 ```
 
 Both clients start an alternating sequence at `On`. A pull returns a
@@ -92,7 +92,7 @@ next bit is `Off` for the first and `On` for the second.
 Run the standalone [indexed console](../examples/codata/indexed-console.linea).
 
 ```sh
-lake exe surface --universes --prelude examples/codata/indexed-console.linea
+lake exe surface --prelude examples/codata/indexed-console.linea
 ```
 
 The console lives in `Type`. Its state lives in `Type 1` and carries

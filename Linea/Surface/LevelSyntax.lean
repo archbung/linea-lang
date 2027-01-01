@@ -1,4 +1,4 @@
-import Linea.Surface
+import Linea.Surface.Elaboration
 
 /-! Resolve level arguments in the declaration telescope. A specialization
 request carries a declaration position and the complete ordered tuple. -/
@@ -18,6 +18,14 @@ structure Decl where
   kind : Kind
   rows : List Row
   codata : Bool := false
+  /-- The prelude opens constructor names at its all-zero instances. -/
+  prelude : Bool := false
+  /-- Modules have already resolved imports and local scope. Rebuild the
+  resolved syntax from the specialized free references. -/
+  template : Option (Token → List Row → Except Error (DataDecl ⊕ Equation ⊕ Expr)) := none
+
+def Decl.zeroRequest {p} (d : Decl) : Request p :=
+  ⟨d.id,List.replicate d.vars.length .zero⟩
 
 def binder (ts : Row) : Except Error (List String × Row) := do
   let ⟨"{",site⟩::rest := ts | return ([],ts)
@@ -33,8 +41,8 @@ def binder (ts : Row) : Except Error (List String × Row) := do
   return (vars.reverse,tail)
 
 /-- Data precedes signed equations. Requests come last. -/
-def declarations (input : ByteArray) (prior : List Decl := []) : Except Error (List Decl) := do
-  let blocks ← (UniverseSyntax.blocks input).mapError Error.invalid
+def declarationsOfBlocks (blocks : List (List Row)) (prior : List Decl := []) :
+    Except Error (List Decl) := do
   let mut rest := blocks
   let mut ds := prior.reverse
   for _ in blocks do
@@ -43,26 +51,53 @@ def declarations (input : ByteArray) (prior : List Decl := []) : Except Error (L
     let id := ds.length
     rest := tail
     if t.text == "#run" then
-      ds := ⟨id,t,[],.run,[ts ++ body.flatten],false⟩ :: ds
+      if ts.isEmpty && body.isEmpty then
+        let site := {t.site with column := t.site.column + t.site.width, width := 1}
+        throw (failure .grammar site "expected an expression after '#run'")
+      ds := {id,name := t,vars := [],kind := .run,rows := [ts ++ body.flatten]} :: ds
       continue
-    let codata := t.text == "codata" && ts.head?.any fun x => identifier x.text
-    let data := t.text == "data" || codata
-    if ds.any fun d => d.kind == .run || (data && d.id >= prior.length && d.kind != .family) then
-      throw (failure .declaration t.site "expected data, then equations, then run commands")
+    let data := (t.text == "data" || t.text == "codata") && ts.head?.any fun x => identifier x.text
+    if ds.any fun d => d.kind == .run then
+      throw (failure .grammar t.site "expected '#run' after run commands")
+    if data && ds.any (fun d => d.id >= prior.length && d.kind != .family) then
+      throw (failure .grammar t.site "put data declarations before definitions")
     let name::args := (if data then ts else head ++ body.flatten)
       | throw (failure .grammar t.site "missing family name")
-    if !surfaceName name.text || name.text == "_" || ds.any (fun d => d.name.text == name.text) then
+    if data && name.binding.isNone then
+      throw (failure .declaration name.site "expected a family name instead of '_'")
+    unless surfaceName name.text do
+      throw (failure .grammar name.site s!"expected a declaration name, got '{name.text}'")
+    if name.binding.isSome && ds.any (fun d => d.name.text == name.text) then
       throw (failure .scope name.site "invalid or repeated declaration name")
     let (vars,row) ← binder args
     if data then
-      ds := ⟨id,name,vars,.family,row::body,codata⟩ :: ds
+      -- Constructors must respect earlier family names. A constructor
+      -- with a short alias also shares scope with imported definitions.
+      if t.text == "data" then
+        let indent := (body.headD []).head?.map (·.site.column)
+        for r in body do
+          let c :: _ := r | continue
+          if some c.site.column != indent then continue
+          if prior.any (fun d => d.prelude && d.name.text == c.text &&
+              (d.kind == .family || vars.isEmpty)) then
+            throw (failure .scope c.site s!"duplicate name '{c.text}'")
+      ds := {id,name,vars,kind := .family,rows := row::body,codata := t.text == "codata"} :: ds
     else
-      let eq::more := tail | throw (failure .grammar name.site "missing equation")
+      unless row.head?.any (·.text == ":") do
+        if row.any (·.text == "=") then
+          throw (failure .grammar name.site s!"missing signature for '{name.text}' before its equation")
+        throw (failure .grammar name.site "expected a signature")
+      let eq::more := tail | throw (failure .grammar name.site s!"missing equation for '{name.text}'")
       let x::rhs := eq.flatten | throw (failure .grammar name.site "empty equation")
-      unless x.text == name.text do throw (failure .grammar x.site s!"expected equation for '{name.text}'")
+      unless x.text == name.text do
+        throw (failure .grammar x.site s!"expected equation for '{name.text}', got '{x.text}'"
+          (some (name.site,"signature declared here")))
       rest := more
-      ds := ⟨id,name,vars,.equation,[row,rhs],false⟩ :: ds
+      ds := {id,name,vars,kind := .equation,rows := [row,rhs]} :: ds
   return ds.reverse
+
+def declarations (input : ByteArray) (prior : List Decl := []) : Except Error (List Decl) := do
+  declarationsOfBlocks (← (UniverseSyntax.blocks input).mapError Error.invalid) prior
 
 variable {p : Nat}
 abbrev Vars (p : Nat) := List (String × Level p)
@@ -75,6 +110,17 @@ private def decimal (s : String) : Option Nat := do
       if c.toNat < 48 || c.toNat > 57 then return ← none
       n := min 1025 (10*n + (c.toNat-48))
     return n
+
+private def levelHead (vars : Vars p) (ts : Row) : Bool :=
+  (ts.dropWhile fun x => x.text == "(").head?.any fun x =>
+    (decimal x.text).isSome || (vars.lookup x.text).isSome || ["suc","max"].contains x.text
+
+/-- A braced term such as List.Nil {Bit} stays a term. A named hidden
+argument remains a term even if its label is also a level variable. -/
+def startsLevel (vars : Vars p) : Row → Bool
+  | ⟨"{",_⟩ :: _ :: ⟨"=",_⟩ :: _ => false
+  | ⟨"{",_⟩ :: rest => levelHead vars rest
+  | _ => false
 
 def level (vars : Vars p) (site : Span) : Nat → Row → Except Error (Level p × Row)
   | 0,_ | _,[] => throw (failure .grammar site "missing level expression")
@@ -92,7 +138,7 @@ def level (vars : Vars p) (site : Span) : Nat → Row → Except Error (Level p 
       return (.max u v,rest)
     if let some u := vars.lookup t.text then return (u,ts)
     if let some i := decimal t.text then
-      if i > 1024 then throw (.exhausted t.site)
+      if i > 1024 then throw (.levelLimit t.site)
       return (Nat.repeat Level.succ i .zero,ts)
     throw (failure .scope t.site s!"unknown level '{t.text}'")
 
@@ -124,10 +170,22 @@ structure Block (p : Nat) where
   extra : List (Request p × Level p) := []
   /-- Response parameter ordinal paired with its formal universe position. -/
   carriers : List (Nat × Nat) := []
+  /-- Open short constructors only when the user actually requested the
+  canonical prelude instance. Coincidences alone grant no new names. -/
+  openCtors : Bool := false
 
-private def headerHeight (header : List (Part p)) : Level p := Id.run do
-  if let .token _ :: .sort _ u :: _ := header.reverse then return u
-  return .zero
+-- An indexed family can parenthesize either the result sort or the
+-- whole arrow. Only the final sort determines the family's level.
+def headerSort (header : List (Part p)) : Option (Token × Level p) := do
+  let .token ⟨"where",_⟩ :: rest := header.reverse | none
+  let .sort t u :: _ := rest.dropWhile fun
+      | .token ⟨")",_⟩ => true
+      | _ => false
+    | none
+  return (t,u)
+
+private def headerHeight (header : List (Part p)) : Level p :=
+  ((headerSort header).map Prod.snd).getD .zero
 
 def Block.height (b : Block p) : Level p := headerHeight (b.rows.headD [])
 
@@ -138,34 +196,36 @@ def readRow (ds : List Decl) (vars : Vars p) (ts : Row) : Except Error (List (Pa
     let t::tail := rest | break
     rest := tail
     if t.text == "Type" then
-      let explicit := (tail.dropWhile fun x => x.text == "(").head?.any fun x =>
-        (decimal x.text).isSome || (vars.lookup x.text).isSome || ["suc","max"].contains x.text
-      if explicit then
+      if levelHead vars tail then
         let (u,more) ← level vars t.site tail.length tail
         rest := more
         out := Part.sort t u :: out
       else out := Part.sort t .zero :: out
       continue
-    let some d := ds.find? (fun d => d.kind != .run && d.name.text == t.text)
+    let some d := ds.find? (fun d => d.kind != .run && d.name.binding.isSome && d.name.text == t.text)
       | do out := Part.token t :: out; continue
     let mut suffix := []
     if let dot::field::more := tail then
       if dot.text == "." && d.kind == .family then
         suffix := [dot,field]
         rest := more
-    -- A bare identifier can refer to a local that shadows a scheme.
-    if !d.vars.isEmpty && suffix.isEmpty && !(rest.head?.any fun tok => tok.text == "{") then
-      out := Part.token t :: out
+    -- Delay the all-zero tuple for bare names until we know which
+    -- occurrences are local binders or references to them.
+    let explicit := startsLevel vars rest
+    if !explicit && suffix.isEmpty then
+      out := Part.ref t ⟨d.id,[]⟩ [] none :: out
       continue
     let mut us := []
-    for _ in d.vars do
-      let (u,more) ← argument vars t.site rest
-      rest := more
-      us := u :: us
+    if explicit then
+      for _ in d.vars do
+        let (u,more) ← argument vars t.site rest
+        rest := more
+        us := u :: us
+    else us := List.replicate d.vars.length .zero
     if d.codata then
       if suffix[1]?.any (fun tok => tok.text == "intro") then
         let mut seed := Level.zero
-        if !d.vars.isEmpty || rest.head?.any (fun tok => tok.text == "{") then
+        if explicit then
           let (u,more) ← argument vars t.site rest
           rest := more
           seed := u
@@ -174,7 +234,7 @@ def readRow (ds : List Decl) (vars : Vars p) (ts : Row) : Except Error (List (Pa
       continue
     let mut answer := none
     if let some q := suffix[1]?.bind (fun tok => gradeOf tok.text) then
-      if rest.head?.any (fun tok => tok.text == "{") then
+      if startsLevel vars rest then
         let (u,more) ← argument vars t.site rest
         rest := more
         answer := some (q,u)
@@ -210,7 +270,8 @@ private def compareSite : Span → Span → Ordering :=
 
 private def bareRow (row : List (Part p)) : Row :=
   row.flatMap fun part => match part with
-    | .token t | .sort t _ | .intro t .. => [t]
+    | .token t | .sort t _ => [t]
+    | .intro t .. => [t,⟨".",t.site⟩,⟨"intro",t.site⟩]
     | .ref t _ suffix _ => t :: suffix
 
 private def bareFamily (d : Decl) (head : Row) (rest : List Row) : Except Error DataDecl :=
@@ -220,13 +281,23 @@ private def bareFamily (d : Decl) (head : Row) (rest : List Row) : Except Error 
 -- Level arguments have been consumed. Recover binding structure with the
 -- ordinary parser before deciding which bare names request a definition.
 private def resolveBare (byId : Array Decl) (d : Decl) (rows : List (List (Part p))) :
-    Except Error (List (List (Part p))) := do
+    Except Error (List (List (Part p)) × List (Request p)) := do
   let candidate := fun (part : Part p) => match part with
-    | .ref _ ⟨i,[]⟩ [] none => byId[i]?.any fun x => x.kind == .equation
+    | .ref _ ⟨i,_⟩ [] none => byId[i]?.any fun x => x.kind == .equation || !x.vars.isEmpty
     | _ => false
-  unless rows.any (·.any candidate) do return rows
+  -- A short prelude constructor can request a zero instance missing
+  -- from a symbolic plan. Keep all its owners so ambiguity is diagnosed.
+  let ctors := byId.toList.flatMap fun family =>
+    if family.id < d.id && family.prelude && family.kind == .family
+    then (family.rows.drop 1).filterMap fun row => row.head?.map fun c => (c.text,family)
+    else []
+  let short := rows.flatten.filterMap fun part => do
+    let .token t := part | none
+    guard (ctors.any fun c => c.1 == t.text)
+    return t
+  unless !short.isEmpty || rows.any (·.any candidate) do return (rows,[])
   let ts := rows.map bareRow
-  let names ← match d.kind, ts with
+  let names ← if d.template.isSome then pure [] else match d.kind, ts with
     | .equation, [sig,rhs] => do
       let e ← (ModuleSyntax.equation (d.name::sig) (d.name::rhs)).mapError Error.invalid
       pure (scopedNames [] e.signature ++ scopedNames [] e.body)
@@ -238,15 +309,28 @@ private def resolveBare (byId : Array Decl) (d : Decl) (rows : List (List (Part 
   -- Case expansion can repeat the scrutinee out of source order. Sort once
   -- so each candidate can look up its exact occurrence by binary search.
   let sites := (free.mergeSort fun a b => (compareSite a b).isLE).toArray
-  return rows.map fun row => row.map fun part => match part with
-    | .ref t .. =>
-      if candidate part && !sites.binSearchContains t.site (fun a b => (compareSite a b).isLT)
-      then .token t else part
-    | _ => part
+  let global := fun site =>
+    d.template.isSome || sites.binSearchContains site (fun a b => (compareSite a b).isLT)
+  let deps := ctors.filterMap fun (x,family) =>
+    if short.any (fun t => t.text == x && global t.site) then some family.zeroRequest else none
+  let rows ← rows.mapM fun row => row.mapM fun part => do
+    let .ref t key [] none := part | return part
+    unless candidate part do return part
+    unless global t.site do
+      -- A specialization cannot turn a local into a global or erase
+      -- a level application on a binder, even when all levels are zero.
+      if key.levels.isEmpty then return .token t
+      if names.any (fun (x,_) => x.site == t.site) then
+        throw (failure .scope t.site "a local variable shadows this declaration")
+      throw (failure .grammar t.site "expected a plain binder name")
+    let some owner := byId[key.origin]? | return part
+    if key.levels.isEmpty then return .ref t owner.zeroRequest [] none
+    return part
+  return (rows,deps)
 
 private def rootsAt (ds : List Decl) (d : Decl) (levels : List (Level p)) : List (Request p) :=
   ⟨d.id,levels⟩ :: (ds.filterMap fun x =>
-    if x.id < d.id && x.kind == .family && x.vars.isEmpty then some ⟨x.id,[]⟩ else none)
+    if x.id < d.id && x.kind == .family && x.vars.isEmpty && !x.prelude then some ⟨x.id,[]⟩ else none)
 
 def roots (ds : List Decl) (d : Decl) : List (Request d.vars.length) :=
   rootsAt ds d ((List.finRange d.vars.length).map Level.var)
@@ -328,7 +412,8 @@ def expand (ds : List Decl) (seeds : List (Request p))
     let visible := ds.take (if d.kind == .family then d.id+1 else d.id)
     for key in needed do
       let rows ← d.rows.mapM (readRow visible (d.vars.zip key.levels))
-      let rows ← resolveBare byId d rows
+      let (rows,deps) ← resolveBare byId d rows
+      pending := deps ++ pending
       for part in rows.flatten do
         if let .intro t r v := part then
           if r.origin >= d.id then throw (failure .scope t.site "expected an earlier receiver")
@@ -338,7 +423,8 @@ def expand (ds : List Decl) (seeds : List (Request p))
           if r.origin > d.id || (r.origin == d.id && (d.kind != .family || !(r.levels.zip key.levels).all (fun z => z.1.equal z.2))) then
             throw (failure .scope t.site "expected an earlier declaration or this family at its declared levels")
           if r.origin < d.id then pending := r :: pending
-      let mut b : Block p := { decl := d, key, rows, carriers }
+      let openCtors := key.levels.isEmpty || (d.prelude && key.levels.all (·.equal .zero))
+      let mut b : Block p := { decl := d, key, rows, carriers, openCtors }
       if d.codata then
         let mut vs := intros.filterMap fun (r,v) => if r == key then some v else none
         if let some (i,v) := fresh then

@@ -130,6 +130,23 @@ otherLaw = Refl
     def reject(src, reason):
         check(put(src), mode="run", code=1, contains=reason)
 
+    # Higher motives shift the generated slots of every later protocol
+    # family. The checked request stream and the byte order must survive.
+    levels = ECHO.read_text().replace("start : Phase", r"""pass {u : Level} : (%0 A : Type u) -> %1 A -> A
+pass A x = x
+
+start : pass {1} Type (Bit.elim {1} (\_ -> Type) Phase Unit Off)""").replace(
+        "start = Need", "start = pass Phase Need")
+    put(levels)
+    check(path, mode="check")
+    check(path, "read:41", "write:41:ok", err=b"Success\n")
+    check(path, mode="run", data=b"A", out=b"A")
+    reject(levels.replace("pass {1}", "pass {0}"), b"client.linea:9:18: error[type]")
+    reject(levels + "\ninvalid {u : Level} : Type u\ninvalid = Type u\n",
+           b"cannot establish the type of 'invalid'")
+    # Larger intermediate types cannot widen the trusted host entry.
+    reject("start : Type\nstart = Bit\nadvance : Bit\nadvance = Off\n",
+           b"the type S of start must inhabit Type")
     reject(client + "\n#run decision\n", b"cannot contain #run")
     reject("start : Bit\nstart = On\n", b"missing advance")
     reject(client.replace("advance : %1", "advance : %w"), b"expected advance")
@@ -143,13 +160,20 @@ otherLaw = Refl
            "copyOwner H h = Ask Sample (\\r -> Both h (Both h r))\n", b"usage")
     for body in ("On", r"Bit.elim (\_ -> Bit) (k On) (k Off) (k On)"):
         reject(client + "\nbad : %1 (%1 Bit -> Bit) -> Bit\nbad k = " + body + "\n", b"usage")
-    reject("""data Fake : Type where
-  Done : %1 Outcome -> Fake
+    # Even matching all three step constructors cannot change the family
+    # at the host boundary. Select Step and keep the same protocol.
+    lookalike = r"""data Fake {u : Level} (%0 S : Type u) : Type u where
+  Done : %1 Outcome -> Fake {u} S
+  Read : %1 (%1 Answer -> S) -> Fake {u} S
+  Write : %1 Byte -> %1 (%1 Ack -> S) -> Fake {u} S
 start : Bit
 start = On
-advance : %1 Bit -> Fake
-advance b = Bit.elim (\\_ -> Fake) (Fake.Done Success) (Fake.Done Ended) b
-""", b"expected advance")
+advance : %1 Bit -> Fake Bit
+advance b = Bit.elim (\_ -> Fake Bit) (Fake.Done Success) (Fake.Done Ended) b
+"""
+    reject(lookalike, b"expected advance")
+    check(put(lookalike.replace("Fake Bit", "Step Bit").replace("Fake.Done", "Step.Done")),
+          err=b"Ended\n")
 
 # More than one pass over the byte alphabet, including binary pipe boundaries.
 long_input = bytes(range(256)) * 2

@@ -13,7 +13,7 @@ Run these commands from the repository root.
 ```sh
 lake build surface
 cat Effects.linea examples/effects/ask.linea > .lake/build/ask.linea
-.lake/build/bin/surface --universes --prelude .lake/build/ask.linea
+.lake/build/bin/surface --prelude .lake/build/ask.linea
 ```
 
 After the checking messages, expect three lines.
@@ -49,12 +49,10 @@ to return the final value. `#run` evaluates an expression. The second
 
 ## Write a client
 
-Use the [quantified prelude](universes.md#use-the-library). This mode
-checks one file. Put your data declarations first, then the contents of
+Use `--prelude` for [Empty, Unit, Bit, Pair and Id](standard-library.md).
+In one file put your data declarations first, then the contents of
 `Effects.linea`, your definitions and finally any `#run` commands.
-The library supplies Empty and Unit. The prelude supplies Bit, Pair
-and Id. The examples below assemble these parts without editing the
-library or the prelude.
+The examples below assemble these parts without editing the library.
 
 Choose a type O of requests and a family R assigning a reply type
 to each request. A and B below are result types. O, each R o, A,
@@ -85,7 +83,7 @@ Unit. Lift forwards an outer request with its original reply type.
 ```sh
 cat examples/effects/signature.linea Effects.linea \
   examples/effects/client.linea examples/effects/run.linea > .lake/build/effects.linea
-.lake/build/bin/surface --universes --prelude .lake/build/effects.linea
+.lake/build/bin/surface --prelude .lake/build/effects.linea
 ```
 
 Follow [client](../examples/effects/client.linea) through six requests.

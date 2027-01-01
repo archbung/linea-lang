@@ -1,4 +1,5 @@
 import Linea.Console.Load
+import Linea.Surface.Universes
 
 /-! Console entry checking and the two providers. Only runLive grants
 access to the supplied provider. No standard streams enter the checker. -/
@@ -9,17 +10,33 @@ structure Failure where
   diagnostic : ByteArray
 
 private def render (path : String) (src : ByteArray) (e : Surface.Error) : Failure :=
-  ⟨match e with | .invalid _ => 1 | .exhausted _ => 2, e.render path src⟩
+  ⟨match e with | .invalid _ => 1 | .exhausted _ | .levelLimit _ => 2, e.render path src⟩
+
+-- Give the embedded file a separate line range while elaborating both
+-- inputs together. A client may demand new motives on prefix declarations.
+private def relocate (offset : Nat) (decl : Surface.Universes.Decl) :=
+  let move := fun (t : Surface.Token) => {t with site := {t.site with line := t.site.line + offset}}
+  {decl with name := move decl.name, rows := decl.rows.map (List.map move)}
+
+private def diagnostic (path : String) (src : ByteArray) (offset : Nat) (e : Surface.Error) :
+    Failure :=
+  let localSite := fun (s : Surface.Span) => {s with line := s.line - offset}
+  let site := match e with | .invalid d => d.site | .exhausted s | .levelLimit s => s
+  if site.line ≤ offset then render path src e else
+    render "Console.linea" declarations.toUTF8 (match e with
+      | .exhausted s => .exhausted (localSite s)
+      | .levelLimit s => .levelLimit (localSite s)
+      | .invalid d => .invalid {d with
+          site := localSite d.site
+          note := d.note.map fun (s,msg) => (localSite s,msg)})
 
 def load (path : String) (src : ByteArray) : Except Failure Loaded := do
-  let (base,handlers,_) ← (Surface.parseProgram declarations.toUTF8).mapError
-    fun d => render "Console.linea" declarations.toUTF8 (.invalid d)
-  let (ds,defs,runs) ← (Surface.parseProgram src).mapError fun d => render path src (.invalid d)
-  let table ← (Surface.loadProgram (base ++ ds) [] []).mapError (render path src)
-  -- Check the library in the final table, preserving the origin of diagnostics.
-  let lib ← (table.checkBlock handlers []).mapError (render "Console.linea" declarations.toUTF8)
-  let s ← (lib.checkBlock defs runs).mapError (render path src)
-  (entry s).mapError fun msg => ⟨1, s!"{path}: {msg}\n".toUTF8⟩
+  let prior ← (Surface.Universes.declarations declarations.toUTF8).mapError
+    (render "Console.linea" declarations.toUTF8)
+  let offset := src.size + 1
+  let file ← (Surface.Universes.load src (prior := prior.map (relocate offset))).mapError
+    (diagnostic path src offset)
+  (entry file.source).mapError fun msg => ⟨1, s!"{path}: {msg}\n".toUTF8⟩
 
 structure Provider where
   read : IO Answer

@@ -56,6 +56,21 @@ the generated constant in `Payload.lean.txt`. Keep the toolchain and
 checkout revision with the record for replay. Only the executable is
 needed at launch.
 
+A [polymorphic helper](../examples/package/mixed.linea) can extract a
+number from a pair holding a number and a type. The packaged entry
+`answer` still has type `Nat` and prints `2`.
+
+```sh
+python3 -I -B scripts/package.py examples/package/mixed.linea answer -o "$out/two" --record "$out/mixed"
+"$out/two"
+```
+
+The packager checks `entry.core` in the table with the requested
+instances. The `core check` CLI uses only the level-zero prelude.
+For a replay that needs the larger table, repeat the package command
+with `"$out/mixed/input"` as the source, `answer` as the entry and a
+fresh output path.
+
 ## Package an ordered lookup
 
 The [scope module](../examples/package/Scope.linea) describes an ordered
@@ -85,7 +100,7 @@ The compiler still does its own name resolution.
 
 `--lookup` selects `lookup : Scope -> Nat -> Nat -> Result`. The builder
 checks the prelude, the repository's `Scope.linea` and the selected
-worker in that order through [module bootstrap](../Linea/Modules/Assembly.lean).
+worker in that order through [Modules.bootstrap](../Linea/Modules/Assembly.lean).
 The build record includes `Scope.linea`. Its `entry.core` requires the
 extended table and is checked during packaging. The ordinary `core check`
 command knows only the prelude. To replay the worker on the same revision,
@@ -143,7 +158,7 @@ open.
 
 ## What can fail?
 
-Without `--lookup`, a surface file contains signed definitions against the ordinary prelude.
+Without `--lookup`, a surface file contains signed definitions against the prelude.
 Use a named definition and put the call in its body. Module files,
 new declarations of data or codata and `#run` requests are outside this input format.
 The checked entry type must have exactly the Core shape of `Nat` or

@@ -13,7 +13,7 @@ private def written (x y a b : String) : Option (Nat × Nat) := do
     let site := fun z => if z == y then some 0 else if z == x then some 1 else none
     return (← site a, ← site b)
 
--- Inspect the two argument slots in the linear method of Sigma.elim.
+-- Inspect the two argument slots in the linear method of Pair.elim.
 private def slots (t : Term d) : Option (Nat × Nat) := do
   let .lam .one _ (.app .one (.app .one _ (.lam .one _ (.lam .one _
       (.app .one (.app .one _ (.var a)) (.var b))))) (.var _)) := t | none
@@ -28,14 +28,14 @@ private def transpose (t : Term d) : Option (Term d) := do
 private def trial (x y a b : String) : Bool := Id.run do
   let some order := written x y a b | return false
   let route := fun name left right =>
-    s!"{name} : %1 Bits -> Bits\n{name} p = Sigma.elim Bit (\\_ -> Bit) (\\_ -> Bits) " ++
-    s!"(\\{x} {y} -> pair {left} {right}) p\n"
+    s!"{name} : %1 Bits -> Bits\n{name} p = Pair.elim Bit Bit (\\_ -> Bits) " ++
+    s!"(\\{x} {y} -> bitsPair {left} {right}) p\n"
   let law := fun name fn left right =>
     s!"{name} : (%0 {x} : Bit) -> (%0 {y} : Bit) -> " ++
-    s!"Id Bits ({fn} (pair {x} {y})) (pair {left} {right})\n" ++
-    s!"{name} {x} {y} = " ++ "Refl {Bits} {pair " ++ left ++ " " ++ right ++ "}\n"
+    s!"Id Bits ({fn} (bitsPair {x} {y})) (bitsPair {left} {right})\n" ++
+    s!"{name} {x} {y} = " ++ "Refl {Bits} {bitsPair " ++ left ++ " " ++ right ++ "}\n"
   let program := "Bits : Type\nBits = Pair Bit Bit\n" ++
-    "pair : %1 Bit -> %1 Bit -> Bits\npair x y = mkPair Bit Bit x y\n"
+    "bitsPair : %1 Bit -> %1 Bit -> Bits\nbitsPair x y = mkPair Bit Bit x y\n"
   let .ok s := Linea.Library.check (program ++ route "route" a b ++ law "law" "route" a b ++
       route "other" b a ++ law "changed" "other" b a) | return false
   let some good := s.definitions.lookup "route" | return false
@@ -63,21 +63,21 @@ Bits : Type
 Bits = Pair Bit Bit
 flip : %1 Bit -> Bit
 flip b = Bit.elim (\\_ -> Bit) On Off b
-pair : %1 Bit -> %1 Bit -> Bits
-pair x y = mkPair Bit Bit x y
+bitsPair : %1 Bit -> %1 Bit -> Bits
+bitsPair x y = mkPair Bit Bit x y
 both : %1 Bit -> %1 Bit -> Bits
-both x y = pair (flip x) (flip y)
-_ : Id Bits (both Off On) (pair On Off)
-_ = Refl {Bits} {pair On Off}
-_ : Id Bits (both On Off) (pair Off On)
-_ = Refl {Bits} {pair Off On}
+both x y = bitsPair (flip x) (flip y)
+_ : Id Bits (both Off On) (bitsPair On Off)
+_ = Refl {Bits} {bitsPair On Off}
+_ : Id Bits (both On Off) (bitsPair Off On)
+_ = Refl {Bits} {bitsPair Off On}
 " | return false
   let .error (.invalid d) := s.checkBytes
-    "_ : Id Bits (both On On) (pair On On)\n_ = Refl {Bits} {pair On On}".toUTF8
+    "_ : Id Bits (both On On) (bitsPair On On)\n_ = Refl {Bits} {bitsPair On On}".toUTF8
     | return false
   let .error (.invalid e) := s.checkBytes
-    ("_ : (%0 x : Bit) -> (%0 y : Bit) -> Id Bits (both x y) (pair y x)\n" ++
-     "_ x y = Refl {Bits} {pair y x}").toUTF8 | return false
+    ("_ : (%0 x : Bit) -> (%0 y : Bit) -> Id Bits (both x y) (bitsPair y x)\n" ++
+     "_ x y = Refl {Bits} {bitsPair y x}").toUTF8 | return false
   return decide (d.category = .typing ∧ e.category = .typing)
 
 -- Comments, indented continuations and closed requests share one parser.

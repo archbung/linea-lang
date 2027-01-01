@@ -80,7 +80,8 @@ def allocate (blocks : List (Block p)) (c : Classes p) : Allocation p := Id.run 
     let aliases := blocks.filter fun x => matchesKey (c.key x.key) (c.key b.key)
     let seeds := aliases.flatMap Block.seeds
     let extra := aliases.flatMap Block.extra
-    kept := {b with seeds,extra} :: kept
+    let openCtors := aliases.any (·.openCtors)
+    kept := {b with seeds,extra,openCtors} :: kept
     for v in seeds do levels := c.repr v :: levels
     for (_,v) in extra do levels := c.repr v :: levels
     -- A phantom level may occur only in the owner's request tuple.
@@ -117,8 +118,9 @@ def sorts :=
   a.levels.zipIdx.map fun (u,i) => ("Type@" ++ toString i,a.label u)
 
 def name (x : String) (key : Request p) : String :=
-  if key.levels.isEmpty then x else if p == 0 then
-    key.levels.foldl (fun s u => s ++ "{" ++ toString u.base ++ "}") x
+  if key.levels.isEmpty || x == "_" then x else if p == 0 then
+    if key.levels.all (·.base == 0) && a.blocks.any (fun b => b.key.origin == key.origin && b.decl.prelude)
+    then x else key.levels.foldl (fun s u => s ++ "{" ++ toString u.base ++ "}") x
   else
     let i := a.blocks.findIdx fun b => matchesKey (a.cls.key b.key) (a.cls.key key)
     x ++ "@" ++ toString i
@@ -191,22 +193,34 @@ private def lexical (names : ScopedNames) : Except Error Unit := do
     if !rest.isEmpty && locals.contains (String.ofList before) then
       throw (failure .scope t.site "a local variable shadows this declaration")
 
-def Allocation.program (a : Allocation p) : Except Error Program := do
+def Allocation.program (a : Allocation p) (start := 0) : Except Error Program := do
   let mut result : Program := {}
   for b in a.blocks do
+    if b.decl.id < start then continue
     let t := b.decl.name
     let name := {t with text := a.name t.text b.key}
-    match b.decl.kind, b.rows.map a.tokens with
+    let rows := b.rows.map a.tokens
+    if let some parse := b.decl.template then
+      match ← parse name rows with
+      | .inl d =>
+        let id : Mixed.InstanceId := ⟨b.key.origin,b.key.levels.map a.label⟩
+        let f : Data := ⟨id,d,a.label b.height,a.extra b,!b.openCtors,a.intros b⟩
+        result := {result with data := result.data ++ [f]}
+      | .inr (.inl eq) => result := {result with defs := result.defs ++ [eq]}
+      | .inr (.inr e) => result := {result with runs := result.runs ++ [e]}
+      continue
+    match b.decl.kind, rows with
     | .family,head::rest =>
-      let last::u::before := head.reverse | throw (failure .grammar t.site "missing family universe")
-      let .token _ :: .sort .. :: _ := (b.rows.headD []).reverse
-        | throw (failure .grammar u.site "expected Type and a level before 'where'")
+      let some (u,_) := headerSort (b.rows.headD [])
+        | throw (failure .grammar t.site "expected Type and a level before 'where'")
       let keyword := if b.decl.codata then "codata" else "data"
-      let header := ⟨keyword,t.site⟩ :: name :: (last :: {u with text := "Type"} :: before).reverse
+      let header := ⟨keyword,t.site⟩ :: name :: head.map fun x => if x.site == u.site then u else x
       let d ← (UniverseSyntax.family header rest).mapError Error.invalid
+      unless d.sortSite == u.site do
+        throw (failure .grammar t.site "inconsistent family result sort")
       lexical (scopedDataNames d)
       let id : Mixed.InstanceId := ⟨b.key.origin,b.key.levels.map a.label⟩
-      let f : Data := ⟨id,d,a.label b.height,a.extra b,!b.key.levels.isEmpty,a.intros b⟩
+      let f : Data := ⟨id,d,a.label b.height,a.extra b,!b.openCtors,a.intros b⟩
       result := {result with data := result.data ++ [f]}
     | .equation,[sig,rhs] =>
       let eq ← (ModuleSyntax.equation (name::sig) (name::rhs)).mapError Error.invalid

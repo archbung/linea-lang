@@ -6,27 +6,27 @@ telescope must be valid and every image must have the substituted type.
 An erased template asks for no usage information about those images. -/
 namespace Tests.Sorting.Template
 open Linea.Core Checker Tests.Prelude
-variable {m n : Nat} {ds : Library 51} {l : Locals 51 m} {r : Locals 51 n}
-  {s : Subst (51+m) (51+n)} {t a : T m} {x y : T n}
+variable {m n : Nat} {ds : Library width} {l : Locals width m} {r : Locals width n}
+  {s : Subst (width+m) (width+n)} {t a : T m} {x y : T n}
 
-def check (ds : Library 51) (l : Locals 51 m) (t a : T m)
+def check (ds : Library width) (l : Locals width m) (t a : T m)
     (u : Budget m := Budget.empty) : Bool :=
   Types.check ds l t a u
 
 theorem sound {u : Budget m} (h : check ds l t a u = true) : Judgment ds l t a u :=
   Types.sound h
 
-structure Inst (ds : Library 51) (l : Locals 51 m) (r : Locals 51 n)
-    (s : Subst (51+m) (51+n)) : Prop where
+structure Inst (ds : Library width) (l : Locals width m) (r : Locals width n)
+    (s : Subst (width+m) (width+n)) : Prop where
   valid : Valid ds r
   fixed : Fixed s
   images : Mixed.Images ds (l.context ds.signature) (r.context ds.signature) s
 
-def initial : Subst (51+0) (51+n) := fun i => Code.key i.rev
-def extend (s : Subst (51+m) (51+n)) (x : T n) : Subst (51+(m+1)) (51+n) :=
+def initial : Subst (width+0) (width+n) := fun i => Code.key i.rev
+def extend (s : Subst (width+m) (width+n)) (x : T n) : Subst (width+(m+1)) (width+n) :=
   Slot.cons x s
 
-private theorem lookup (r : Locals 51 n) (i : Fin 51) :
+private theorem lookup (r : Locals width n) (i : Fin width) :
     r.context ds.signature (Slot.decl i.rev) = (ds.signature.types i).subst initial := by
   induction r with
   | empty =>
@@ -65,7 +65,7 @@ theorem start (v : Valid ds r) : Inst ds .empty r initial := by
     rw [← lookup r i]
     exact .var
 
-theorem subst_extend (a : T m) (s : Subst (51+m) (51+n)) (x : T n) :
+theorem subst_extend (a : T m) (s : Subst (width+m) (width+n)) (x : T n) :
     a.weaken.subst (extend s x) = a.subst s := by
   rw [Term.weaken,Term.subst_rename]
   rfl
@@ -85,7 +85,7 @@ theorem Inst.push (i : Inst ds l r s) (h : Typing ds r x (a.subst s)) :
       rw [Locals.context,Context.push,Slot.cons_succ,subst_extend]
       exact i.images j
 
-theorem Inst.key (i : Inst ds l r s) (j : Fin 51) :
+theorem Inst.key (i : Inst ds l r s) (j : Fin width) :
     (Code.key j).subst s = Code.key j := i.fixed j
 
 theorem Inst.typed (i : Inst ds l r s) (h : Typing ds l t a) :
@@ -121,9 +121,9 @@ theorem soundConv (h : Code.test ds x y = true) : Mixed.Conv ds.program x y := C
 def idTy (a x y : T n) := Term.app .zero (.app .zero (.app .zero (Code.key 22) a) x) y
 def refl (a x : T n) := Term.app .zero (.app .zero (Code.key 23) a) x
 
-private def point : Locals 51 2 := .push (.push .empty (.univ 0)) (.var 0)
+private def point : Locals width 2 := .push (.push .empty (.univ 0)) (.var 0)
 
-def identity (ds : Library 51) : Bool :=
+def identity (ds : Library width) : Bool :=
   check ds point (refl (.var 1) (.var 0)) (idTy (.var 1) (.var 0) (.var 0)) &&
   check ds (.push point (.var 1)) (idTy (.var 2) (.var 1) (.var 0)) (.univ 0)
 

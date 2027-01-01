@@ -419,6 +419,9 @@ structure DataDecl where
   /-- Constructors for data, observation signatures for codata. -/
   ctors : List (Token × Expr)
   codata : Bool := false
+  /-- The final Type in the parsed family type. Preserve its site through
+  renaming so a module can recover its level without parsing the header again. -/
+  sortSite : Span
 
 private def header (codata : Bool) : Parser DataDecl := do
   expect (if codata then "codata" else "data")
@@ -446,11 +449,11 @@ private def header (codata : Bool) : Parser DataDecl := do
   let ⟨"where",last⟩ :: ts := (← get).reverse | throw (missing "expected 'where' after family type")
   if ts.isEmpty then throw (problem last "expected a family type")
   let ty ← liftM (complete ts.reverse)
-  let index ← match ty with
-    | .sort _ => pure none
-    | .pi _ _ .zero a (.sort _) false => pure (some a)
+  let (index,site) ← match ty with
+    | .sort s => pure (none,s)
+    | .pi _ _ .zero a (.sort s) false => pure (some a,s)
     | _ => throw (problem ty.site "expected Type or one explicit %0 index followed by -> Type")
-  return ⟨name, params.reverse, index, [], codata⟩
+  return ⟨name, params.reverse, index, [], codata, site⟩
 
 -- The ordinary arrow parser defaults an absent grade to %w. Require the
 -- actual marker at the anonymous receiver's site before discarding tokens.
@@ -542,7 +545,7 @@ namespace ModuleSyntax
 
 /-- One header followed by a layout block. Keep original coordinates. -/
 def rows (source : ByteArray) : Except Diagnostic (List Token × List (List Token)) := do
-  let head :: body ← lines source | throw (problem ⟨1,1,1⟩ "expected a module header")
+  let head :: body ← lines source false true | throw (problem ⟨1,1,1⟩ "expected a module header")
   let indent := (start (body.headD [])).column
   let mut blocks := []
   for row in body do

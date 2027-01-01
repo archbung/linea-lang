@@ -1,4 +1,4 @@
-import Linea.Surface.Universes
+import Linea.Surface
 
 /-! Exercise specialization through real source files. Check the bindings
 the frontend supplies, including generated operations absent from source. -/

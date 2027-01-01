@@ -1,4 +1,4 @@
-import Linea.Surface.Universes
+import Linea.Surface
 
 /-! Exercise generated observation rules by conversion in open Linea types. -/
 namespace Linea.CodataTests

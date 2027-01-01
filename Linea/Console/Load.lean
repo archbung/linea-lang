@@ -1,5 +1,5 @@
 import Linea.Console.Machine
-import Linea.Surface
+import Linea.Surface.Elaboration
 
 namespace Linea.Console
 
@@ -25,11 +25,17 @@ theorem extend_layout {i : Fin d} {rows : Layout d} {e : Nat} (h : d ≤ e)
     cases i <;> simp [layout,Family.grow,Key.grow,Constructor.grow,ctorGrades,
       grow_grades,Function.comp_def]
 
-private def level (env : Surface.Environment d) (name : String) (expected : Nat) :
+-- A client can request extra eliminators at higher result levels. This
+-- shifts absolute slots in later blocks. The trusted prefix still fixes
+-- the block ordinal and row, with the family at row zero.
+private def level (env : Surface.Environment d) (name : String) (block row : Nat) :
     Option (Fin d) := do
+  let .data owner ← env.library[block]? | none
+  guard (decide (owner.id = ⟨block,[]⟩))
+  let expected ← (owner.family.key :: owner.family.ctors.map (·.key))[row]?
   let id ← env.names.lookup name
   let i ← env.library.resolve id
-  guard (i.val == expected)
+  guard (decide (i = expected.level))
   return i
 
 /-- Resolve qualified names, then independently check the constructor
@@ -37,34 +43,34 @@ types, grades and family layouts in the actual admitted table. -/
 def protocol (env : Surface.Environment d) (ok : env.library.admit = true) :
     Option (Protocol env.library) := do
   let get := level env
-  let off ← get "Bit.Off" 1
-  let on ← get "Bit.On" 2
-  let bit ← mkEnum ok (← get "Bit" 0) [false,true]
+  let off ← get "Bit.Off" 0 1
+  let on ← get "Bit.On" 0 2
+  let bit ← mkEnum ok (← get "Bit" 0 0) [false,true]
     (by intro a; cases a <;> simp) (fun b => if b then on else off)
-  let duo ← mkPair ok bit (← get "Duo" 5) (← get "Duo.D" 6)
-  let nibble ← mkPair ok duo (← get "Nibble" 9) (← get "Nibble.N" 10)
-  let raw ← mkPair ok nibble (← get "Byte" 13) (← get "Byte.B" 14)
+  let duo ← mkPair ok bit (← get "Duo" 1 0) (← get "Duo.D" 1 1)
+  let nibble ← mkPair ok duo (← get "Nibble" 2 0) (← get "Nibble.N" 2 1)
+  let raw ← mkPair ok nibble (← get "Byte" 3 0) (← get "Byte.B" 3 1)
   let byte := raw.map pack bits bits_pack pack_bits
-  let answer ← mkAnswer ok byte (← get "Answer" 17) (← get "Answer.End" 18)
-    (← get "Answer.Failed" 19) (← get "Answer.Got" 20)
-  let yes ← get "Ack.Ok" 24
-  let no ← get "Ack.Refused" 25
-  let unknown ← get "Ack.Unknown" 26
-  let ack ← mkEnum (α := Ack) ok (← get "Ack" 23) [.ok,.refused,.unknown]
+  let answer ← mkAnswer ok byte (← get "Answer" 4 0) (← get "Answer.End" 4 1)
+    (← get "Answer.Failed" 4 2) (← get "Answer.Got" 4 3)
+  let yes ← get "Ack.Ok" 5 1
+  let no ← get "Ack.Refused" 5 2
+  let unknown ← get "Ack.Unknown" 5 3
+  let ack ← mkEnum (α := Ack) ok (← get "Ack" 5 0) [.ok,.refused,.unknown]
     (by intro a; cases a <;> simp) (fun | .ok => yes | .refused => no | .unknown => unknown)
-  let success ← get "Outcome.Success" 30
-  let ended ← get "Outcome.Ended" 31
-  let rf ← get "Outcome.ReadFailed" 32
-  let wf ← get "Outcome.WriteFailed" 33
-  let un ← get "Outcome.Uncertain" 34
-  let out ← mkEnum (α := Outcome) ok (← get "Outcome" 29)
+  let success ← get "Outcome.Success" 6 1
+  let ended ← get "Outcome.Ended" 6 2
+  let rf ← get "Outcome.ReadFailed" 6 3
+  let wf ← get "Outcome.WriteFailed" 6 4
+  let un ← get "Outcome.Uncertain" 6 5
+  let out ← mkEnum (α := Outcome) ok (← get "Outcome" 6 0)
     [.success,.ended,.readFailed,.writeFailed,.uncertain] (by intro a; cases a <;> simp)
     (fun | .success => success | .ended => ended | .readFailed => rf
          | .writeFailed => wf | .uncertain => un)
-  let i ← get "Step" 37
-  let done ← get "Step.Done" 38
-  let read ← get "Step.Read" 39
-  let write ← get "Step.Write" 40
+  let i ← get "Step" 7 0
+  let done ← get "Step.Done" 7 1
+  let read ← get "Step.Read" 7 2
+  let write ← get "Step.Write" 7 3
   if shape : matchesTable env.library i (stepRows done read write) = true then
     if ne : done ≠ read then
       if a : tag env.library done (.pi .zero (.univ 0) (doneBody i out.ty)) = true then

@@ -1,4 +1,4 @@
--- Load with --universes --prelude before a client. See docs/coinduction.md.
+-- Load with --prelude before a client. See docs/coinduction.md.
 codata Stream {u : Level} (%0 A : Type u) : Type u where
   head : %w Stream {u} A -> A
   tail : %w Stream {u} A -> Stream {u} A
@@ -9,9 +9,6 @@ data StreamBox {u : Level} (%0 A : Type u) : Type u where
 
 data StreamPair {u v : Level} (%0 A : Type u) (%0 B : Type v) : Type (max u v) where
   Both : %w Stream {u} A -> %w Stream {v} B -> StreamPair {u} {v} A B
-
-data Unit : Type where
-  Star : Unit
 
 codata Source {u : Level} (%0 A : Type u) : Type u where
   next  : %1 Source {u} A -> Pair {u} {u} A (Source {u} A)

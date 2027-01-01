@@ -102,8 +102,9 @@ with an optional result level. Omitting the level uses the family's
 universe. For example, `⟨.one, some 1⟩` and `.one` can coexist on Nat at
 zero. On a family at one they would specify the same mode. The level
 changes the motive's codomain. The constructor bound still uses the
-family universe. Ordinary generated surface declarations continue to
-use the default level.
+family universe. On the [surface](universes.md#read-the-syntax),
+`Nat.elim` uses the default level and `Nat.elim {1}` requests a second
+eliminator with a larger motive.
 
 The [mixed-level tests](../CoreTests/MotiveLevels.lean) use the same
 natural numbers for both an ordinary fold and one returning a type.

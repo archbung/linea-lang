@@ -152,7 +152,7 @@ private def collect {k : Nat} (env : Environment d) (site : Span) (depth : Nat) 
       if problem.category = .typing then
         return (slots.map (·,.error problem) ++ laterHints,arg :: laterItems)
       throw (.invalid problem)
-    | .error (.exhausted s) => throw (.exhausted s)
+    | .error other => throw other
     | .ok inferred =>
       let hints ← extract inferred.type
       -- Reuse independently synthesized inputs during expansion.

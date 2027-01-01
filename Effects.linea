@@ -1,9 +1,5 @@
--- Use with surface --universes --prelude. Place client data before this file.
+-- Use with surface --prelude. Place client data before this file.
 -- O describes requests. R o is the reply expected by that request.
-data Empty : Type where
-
-data Unit : Type where
-  Star : Unit
 
 -- A clause consumes its request and its resumption once per invocation.
 Clause : (%0 O : Type) -> (%0 R : O -> Type) -> (%0 X : Type) -> Type

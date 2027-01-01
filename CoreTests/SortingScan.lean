@@ -54,7 +54,7 @@ def report (a i : T n) (k : Bool) (t : T n) := c.record (c.vec a i) k t
 /-- Guess a continuation by reducing an open cons case. The equations
 check that it receives the recursive answer and rebuilds the vector for
 each possible flag. The proof never relies on how the guess was made. -/
-def guess (term : T 0) (c : Code) (ds : Library 51) (p b : Bool) : T 4 :=
+def guess (term : T 0) (c : Code) (ds : Library width) (p b : Bool) : T 4 :=
   let a : T 4 := .var 0
   let i : T 4 := .var 1
   let u := c.cons a i (c.record a b (.var 2)) (.var 3)
@@ -77,9 +77,9 @@ def pairs : List (T 4 × T 4) :=
       [false,true].map fun k =>
         (f ·₁ report c a i k t, report c a (c.succ i) (verdict p b k) u)
 
-def equations (ds : Library 51) := (s.pairs c).all fun p => test ds p.1 p.2
+def equations (ds : Library width) := (s.pairs c).all fun p => test ds p.1 p.2
 
-variable {s c} {ds : Library 51}
+variable {s c} {ds : Library width}
 
 private theorem both {P : Bool → Bool} (h : [false,true].all P = true) (b : Bool) :
     P b = true := List.all_eq_true.mp h _ (by cases b <;> simp)
@@ -92,9 +92,9 @@ private theorem ends (ok : s.equations c ds = true) (a : T n) (p : Bool) :
   have h := both ok p
   rw [List.all_cons] at h
   have e := Code.sound (Bool.and_eq_true_iff.mp h).1
-  let σ := Subst.ofLocals (Nat.le_refl 51) (fun _ : Fin 4 => a)
+  let σ := Subst.ofLocals (Nat.le_refl width) (fun _ : Fin 4 => a)
   have fixed : Fixed σ := Subst.preserves_ofLocals _ _
-  have decl (i : Fin 51) : σ (Slot.decl i) = .var (Slot.decl i) := fixed i
+  have decl (i : Fin width) : σ (Slot.decl i) = .var (Slot.decl i) := fixed i
   have h := e.subst fixed
   simp only [observe,call, report, vec, vector, nil, record, row, family, zero, key,
     Term.subst, Term.subst_weaken, decl, Code.lift_fixed _ fixed] at h
@@ -112,10 +112,10 @@ private theorem advance (ok : s.equations c ds = true) (a i x t : T n) (p b k : 
   have j := both (Bool.and_eq_true_iff.mp h).2 b
   rw [List.all_cons,List.all_map] at j
   obtain ⟨l,r⟩ := Bool.and_eq_true_iff.mp j
-  let σ := Subst.ofLocals (Nat.le_refl 51)
+  let σ := Subst.ofLocals (Nat.le_refl width)
     (Fin.cases a (Fin.cases i (Fin.cases x (Fin.cases t Fin.elim0))))
   have fixed : Fixed σ := Subst.preserves_ofLocals _ _
-  have decl (j : Fin 51) : σ (Slot.decl j) = .var (Slot.decl j) := fixed j
+  have decl (j : Fin width) : σ (Slot.decl j) = .var (Slot.decl j) := fixed j
   have left := (Code.sound l).subst fixed
   have right := (Code.sound (both r k)).subst fixed
   simp only [observe,call, report, vec, vector, cons, record, row, family, succ, key,
@@ -135,16 +135,16 @@ private theorem evaluate (ok : s.equations c ds = true) (a : T n) (f : Nat → T
 
 variable (s c)
 
-private def context : Locals 51 3 :=
+private def context : Locals width 3 :=
   .push Code.indexed (c.vec (.var 1) (.var 0))
 
-def typed (ds : Library 51) :=
+def typed (ds : Library width) :=
   Template.check ds (context c) (s.observe c (.var 2) (.var 1) (.var 0) false)
     (c.row (c.vec (.var 2) (.var 1))) (Budget.single 0)
 
 /-- Finite obligations on scan and equality. The open vector test
 charges only the vector. None of the checks depends on input length. -/
-def laws (ds : Library 51) := Template.identity ds && s.typed c ds && s.equations c ds
+def laws (ds : Library width) := Template.identity ds && s.typed c ds && s.equations c ds
 
 def holds (a i t : T n) :=
   Template.idTy (c.row (c.vec a i)) (s.observe c a i t false) (report c a i true t)
@@ -152,7 +152,7 @@ def holds (a i t : T n) :=
 def witness (a i t : T n) :=
   Template.refl (c.row (c.vec a i)) (report c a i true t)
 
-variable {c} {l : Locals 51 n} {a i out : T n}
+variable {c} {l : Locals width n} {a i out : T n}
 
 private theorem observeTyped (ok : s.typed c ds = true)
     (v : Valid ds l) (ha : Typing ds l a (.univ 0)) (hi : Typing ds l i nat)
@@ -229,7 +229,7 @@ private theorem flag (load : ds.load = true) (idHead : Mixed.lookup ds.program 2
   · have pairArgs := (Mixed.Conv.apps_inj (Mixed.disjoint load) pairHead pairHead
       (xs := [(.zero,key c.bit),(.zero,c.family (c.vec a i)),(.one,key c.off),(.one,out)])
       (ys := [(.zero,key c.bit),(.zero,c.family (c.vec a i)),(.one,key c.onKey),(.one,out)]) e).2
-    have normal (j : Fin 51) : Mixed.Marked.Normal ds.program (key (n := n) j) := by
+    have normal (j : Fin width) : Mixed.Marked.Normal ds.program (key (n := n) j) := by
       intro _ step
       cases step with | root r => contradiction
     cases pairArgs with | cons _ p =>

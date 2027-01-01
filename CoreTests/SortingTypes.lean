@@ -40,7 +40,7 @@ private def infer {m : Nat} (Γ : Context m) : Term m → Option (Term m)
     let y ← infer Γ x
     if q = r ∧ norm a = norm y then return sweep (b.instantiate x) else none
 
-private def valid (ds : Library 51) : {n : Nat} → Locals 51 n → Bool
+private def valid (ds : Library width) : {n : Nat} → Locals width n → Bool
   | _, .empty => true
   | _, .push l a =>
     valid ds l && match infer (l.context ds.signature) a with
@@ -48,17 +48,17 @@ private def valid (ds : Library 51) : {n : Nat} → Locals 51 n → Bool
       | _ => false
 
 /-- Isolate static comparison to test typed terms that fail payment. -/
-def compares (ds : Library 51) (l : Locals 51 n) (t a : T n) : Bool :=
+def compares (ds : Library width) (l : Locals width n) (t a : T n) : Bool :=
   match infer (l.context ds.signature) a, infer (l.context ds.signature) t with
   | some (.univ _), some b => decide (norm a = norm b)
   | _, _ => false
 
 /-- Accept only formed requests with the stated usage and a successful
 β comparison. This is a sufficient check for the fixed templates. -/
-def check (ds : Library 51) (l : Locals 51 n) (t a : T n) (u : Budget n) : Bool :=
+def check (ds : Library width) (l : Locals width n) (t a : T n) (u : Budget n) : Bool :=
   ds.admit && valid ds l && Usage.check ds.signature t u && compares ds l t a
 
-variable {ds : Library 51} {Γ : Context (51+n)} {a t x : T n}
+variable {ds : Library width} {Γ : Context (width+n)} {a t x : T n}
 
 private theorem headSteps (q : Grade) (f x : T n) :
     Mixed.Steps ds.program (.app q f x) (applyHead q f x) := by
@@ -97,7 +97,7 @@ private theorem preserveSteps {b : T n} (w : Mixed.Ready ds Γ)
   | nil => exact h
   | snoc _ s ih => exact w.preserve (fun z => z.root) ih s
 
-private theorem inferred {n : Nat} {Γ : Context (51+n)} {a t : T n} (w : Mixed.Ready ds Γ)
+private theorem inferred {n : Nat} {Γ : Context (width+n)} {a t : T n} (w : Mixed.Ready ds Γ)
     (h : infer Γ t = some a) : Mixed.Typed ds Γ t a := by
   cases t with
   | var | univ =>
@@ -136,7 +136,7 @@ private theorem inferred {n : Nat} {Γ : Context (51+n)} {a t : T n} (w : Mixed.
     exact .conv app (preserveSteps w ty (steps _)) (steps _).conv
 termination_by sizeOf t
 
-private theorem validSound {n : Nat} (ok : ds.load = true) {l : Locals 51 n}
+private theorem validSound {n : Nat} (ok : ds.load = true) {l : Locals width n}
     (h : valid ds l = true) : Valid ds l := by
   induction l with
   | empty => trivial
@@ -147,7 +147,7 @@ private theorem validSound {n : Nat} (ok : ds.load = true) {l : Locals 51 n}
     split at p <;> try contradiction
     exact ⟨v,_,inferred (Mixed.Ready.ofValid v ok) ‹_›⟩
 
-theorem typed {l : Locals 51 n} (ok : ds.load = true)
+theorem typed {l : Locals width n} (ok : ds.load = true)
     (v : Valid ds l) (k : compares ds l t a = true) : Typing ds l t a := by
   have w := Mixed.Ready.ofValid v ok
   unfold compares at k
@@ -156,7 +156,7 @@ theorem typed {l : Locals 51 n} (ok : ds.load = true)
   exact .conv (inferred w ht) (inferred w hA) (converted (of_decide_eq_true k).symm)
 
 /-- Replay the positive check in the full five-form judgment. -/
-theorem sound {l : Locals 51 n} {u : Budget n} (h : check ds l t a u = true) :
+theorem sound {l : Locals width n} {u : Budget n} (h : check ds l t a u = true) :
     Judgment ds l t a u := by
   simp only [check,Bool.and_eq_true] at h
   obtain ⟨⟨⟨ok,g⟩,pay⟩,k⟩ := h

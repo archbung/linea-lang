@@ -1,12 +1,12 @@
 module Prelude.Vector where
   import Prelude.Nat as N
 
-  data Vec (%0 A : Type) : %0 N.Nat -> Type where
-    Nil  : Vec A N.Zero
-    Cons : (%0 n : N.Nat) -> %1 A -> %1 Vec A n -> Vec A (N.Succ n)
+  data Vec {u : Level} (%0 A : Type u) : %0 N.Nat -> Type u where
+    Nil  : Vec {u} A N.Nat.Zero
+    Cons : (%0 n : N.Nat) -> %1 A -> %1 Vec {u} A n -> Vec {u} A (N.Nat.Succ n)
 
-  singleton : (%0 A : Type) -> %1 A -> Vec A (N.Succ N.Zero)
-  singleton A x = Vec.Cons N.Zero x Vec.Nil
+  singleton {u : Level} : (%0 A : Type u) -> %1 A -> Vec {u} A (N.Nat.Succ N.Nat.Zero)
+  singleton A x = Vec.Cons {u} N.Nat.Zero x (Vec.Nil {u})
 
-  one : Vec N.Nat (N.Succ N.Zero)
-  one = singleton N.Nat N.Zero
+  one : Vec N.Nat (N.Nat.Succ N.Nat.Zero)
+  one = singleton N.Nat N.Nat.Zero

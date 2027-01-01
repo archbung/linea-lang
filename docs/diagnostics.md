@@ -36,13 +36,13 @@ See [source locations](surface.md#read-a-diagnostic) for longer expressions.
 ## Why can't I put the same input in two fields?
 
 ```linea
-pair : %1 Nat -> Pair Nat Nat
-pair x = mkPair Nat Nat x x
+twice : %1 Nat -> Pair Nat Nat
+twice x = mkPair Nat Nat x x
 ```
 
 `both subterms spend linear binder 'x'`. Building the pair needs both fields.
 The second `x` spends an input already used by the first. If the second
-field should be zero, write `pair x = mkPair Nat Nat x Zero`.
+field should be zero, write `twice x = mkPair Nat Nat x Zero`.
 If you need two independent values, ask the caller for two inputs.
 
 ## Why does one use count as a capture?
