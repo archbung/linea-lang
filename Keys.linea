@@ -1,0 +1,6 @@
+data View : Type where
+  AtZero : View
+  AtSucc : %1 Nat -> View
+
+data Register (%0 H : Type 1) : Type 1 where
+  Active : %w Nat -> %w H -> Register H

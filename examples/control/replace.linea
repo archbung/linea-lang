@@ -1,0 +1,52 @@
+-- The saved request owns a length and the continuation owns a separate Bit.
+Job : (%0 n : Nat) -> Type
+Job n = Delivery Fetch (Block n) (Pair Bit (Block n)) (Pair Bit (Block n))
+
+Trace : (%0 n : Nat) -> Type
+Trace n = Pair Bit (Pair Bit (Job n))
+
+-- Record whether this particular call left the request waiting.
+inspect : (%0 n : Nat) -> %1 Job n -> Pair Bit (Job n)
+inspect n = Delivery.elim Fetch (Block n) (Pair Bit (Block n)) (Pair Bit (Block n))
+  (\_ -> Pair Bit (Job n))
+  (\op k -> Pair.Mk Off (Waiting op k))
+  (\answer -> Pair.Mk On (Answered answer))
+
+tryKey : (%0 n : Nat) -> (%0 P : Type) -> (%0 S : Type 1) -> Use Fetch P S ->
+  P -> %1 Job n -> %1 S ->
+  %1 (%1 Bit -> %1 Job n -> %1 S -> Pair {0} {1} (Trace n) S) -> Pair {0} {1} (Trace n) S
+tryKey n P S use p job s k = Pair.elim {0} {1} {1} (Job n) S (\_ -> Pair {0} {1} (Trace n) S)
+  (\r t -> Pair.elim {0} {0} {1} Bit (Job n)
+    (\_ -> %1 S -> Pair {0} {1} (Trace n) S) k (inspect n r) t)
+  (use p (Block n) (Pair Bit (Block n)) (Pair Bit (Block n)) job s)
+
+rotate : (%0 n : Nat) -> %1 Job n -> Region Fetch (Trace n)
+rotate n job P S use swap first s =
+  swap (Pair {0} {1} (Trace n) S) (serve Off On) s (\second t ->
+  swap (Pair {0} {1} (Trace n) S) (serve On Off) t (\third u ->
+  tryKey n P S use first job u (\a r v ->
+  tryKey n P S use second r v (\b pending w ->
+    Pair.elim {0} {1} {1} (Job n) S (\_ -> Pair {0} {1} (Trace n) S)
+      (\result z -> Pair.Mk {0} {1} (Pair.Mk a (Pair.Mk b result)) z)
+      (use third (Block n) (Pair Bit (Block n)) (Pair Bit (Block n)) pending w)))))
+
+retry : (%1 n : Nat) -> %1 Bit -> Trace n
+retry n owner = withHandler Fetch (Trace n) (serve On Off)
+  (rotate n (Waiting (From n) (Single (\xs -> Pair.Mk owner xs))))
+
+-- Keep one handler installed while a separate region rotates its handler.
+other : (%0 P : Type) -> P -> Region Fetch (Trace (Succ Zero))
+other P outer Q T use swap inner t = rotate (Succ Zero)
+  (Waiting (From (Succ Zero)) (Single (\xs -> Pair.Mk Off xs))) Q T use swap inner t
+
+nested : Region Fetch (Pair (Trace (Succ Zero)) (Job (Succ Zero)))
+nested P S use swap first s =
+  Pair.elim {0} {1} {1} (Job (Succ Zero)) S
+      (\_ -> %1 Trace (Succ Zero) -> Pair {0} {1} (Pair (Trace (Succ Zero)) (Job (Succ Zero))) S)
+      (\answer u r -> Pair.Mk {0} {1} (Pair.Mk r answer) u)
+      (use first (Block (Succ Zero)) (Pair Bit (Block (Succ Zero))) (Pair Bit (Block (Succ Zero)))
+        (Waiting (From (Succ Zero)) (Single (\xs -> Pair.Mk On xs))) s)
+    (withHandler Fetch (Trace (Succ Zero)) (serve On Off) (other P first))
+
+#run retry (Succ Zero) Off
+#run withHandler Fetch (Pair (Trace (Succ Zero)) (Job (Succ Zero))) (serve Off On) nested

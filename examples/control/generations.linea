@@ -1,0 +1,125 @@
+-- The predecessor exposed by the generation view is exact.
+raise : %1 View -> View
+raise v = View.elim (\_ -> View) (AtSucc Zero) (\p -> AtSucc (Succ p)) v
+
+viewSucc : (%0 n : Nat) -> Id View (view (Succ n)) (AtSucc n)
+viewSucc n = Id.elim0 View (view (Succ n))
+  (\w _ -> Id View (view (Succ n)) w) Refl (AtSucc n)
+  (Nat.elim (\i -> Id View (view (Succ i)) (AtSucc i)) Refl
+    (\i ih -> Id.elim0 View (view (Succ i))
+      (\w _ -> Id View (raise (view (Succ i))) (raise w)) Refl (AtSucc i) ih) n)
+
+compareView : Nat -> %1 View -> Bit
+compareView n v = View.elim (\_ -> %1 (%1 Nat -> Bit) -> Bit)
+  (\f -> ignoreBit (f Zero)) (\p f -> f p) v
+  (Nat.elim (\_ -> %1 Nat -> Bit)
+    (\j -> Nat.elim (\_ -> Bit) On (\i b -> ignoreBit b) j)
+    (\i rec j -> View.elim (\_ -> %1 (%1 Nat -> Bit) -> Bit)
+      (\f -> ignoreBit (f Zero)) (\p f -> f p) (view j) rec) n)
+
+bothSucc : (%0 n : Nat) -> (%0 m : Nat) ->
+  Id Bit (same (Succ n) (Succ m)) (same n m)
+bothSucc n m = Id.elim0 View (view (Succ m))
+  (\w _ -> Id Bit (same (Succ n) (Succ m)) (compareView n w))
+  Refl (AtSucc m) (viewSucc m)
+
+step : (%0 n : Nat) -> (%0 m : Nat) -> (%0 b : Bit) ->
+  (%0 h : Id Bit (same n m) b) -> Id Bit (same (Succ n) (Succ m)) b
+step n m b h = Id.elim0 Bit (same n m)
+  (\x _ -> Id Bit (same (Succ n) (Succ m)) x) (bothSucc n m) b h
+
+equal : (%0 n : Nat) -> Id Bit (same n n) On
+equal n = Id.elim0 Bit (same n n) (\b _ -> Id Bit (same n n) b) Refl On
+  (Nat.elim (\i -> Id Bit (same i i) On) Refl (\i h -> step i i On h) n)
+
+leftZero : (%0 d : Nat) -> Id Bit (same Zero (Succ d)) Off
+leftZero d = Id.elim0 Bit (same Zero (Succ d))
+  (\b _ -> Id Bit (same Zero (Succ d)) b) Refl Off
+  (Nat.elim (\i -> Id Bit (same Zero (Succ i)) Off) Refl
+    (\i h -> Id.elim0 Bit (same Zero (Succ i))
+      (\b _ -> Id Bit (same Zero (Succ (Succ i))) (ignoreBit b)) Refl Off h) d)
+
+rightZero : (%0 d : Nat) -> Id Bit (same (Succ d) Zero) Off
+rightZero d = Id.elim0 Bit (same (Succ d) Zero)
+  (\b _ -> Id Bit (same (Succ d) Zero) b) Refl Off
+  (Nat.elim (\i -> Id Bit (same (Succ i) Zero) Off) Refl
+    (\i h -> Id.elim0 Bit (same (Succ i) Zero)
+      (\b _ -> Id Bit (same (Succ (Succ i)) Zero) (ignoreBit b)) Refl Off h) d)
+
+later : Nat -> Nat -> Nat
+later n d = Nat.elim (\_ -> Nat) (Succ d) (\i v -> Succ v) n
+
+forward : (%0 n : Nat) -> (%0 d : Nat) -> Id Bit (same n (later n d)) Off
+forward n d = Id.elim0 Bit (same n (later n d))
+  (\b _ -> Id Bit (same n (later n d)) b) Refl Off
+  (Nat.elim (\i -> Id Bit (same i (later i d)) Off) (leftZero d)
+    (\i h -> step i (later i d) Off h) n)
+
+backward : (%0 n : Nat) -> (%0 d : Nat) -> Id Bit (same (later n d) n) Off
+backward n d = Id.elim0 Bit (same (later n d) n)
+  (\b _ -> Id Bit (same (later n d) n) b) Refl Off
+  (Nat.elim (\i -> Id Bit (same (later i d) i) Off) (rightZero d)
+    (\i h -> step (later i d) i Off h) n)
+
+-- One replacement, then d further replacements.
+advance : Nat -> Nat -> Nat
+advance i d = Nat.elim (\_ -> Nat) (Succ i) (\_ n -> Succ n) d
+
+lift : (%0 i : Nat) -> (%0 j : Nat) -> (%0 e : Id Nat i j) ->
+  Id Nat (Succ i) (Succ j)
+lift i j e = Id.elim0 Nat i (\n _ -> Id Nat (Succ i) (Succ n)) Refl j e
+
+initial : (%0 i : Nat) -> Id Nat (later i Zero) (Succ i)
+initial i = Id.elim0 Nat (later i Zero)
+  (\n _ -> Id Nat (later i Zero) n) Refl (Succ i)
+  (Nat.elim (\n -> Id Nat (later n Zero) (Succ n)) Refl
+    (\n ih -> lift (later n Zero) (Succ n) ih) i)
+
+increment : (%0 i : Nat) -> (%0 d : Nat) ->
+  Id Nat (later i (Succ d)) (Succ (later i d))
+increment i d = Id.elim0 Nat (later i (Succ d))
+  (\n _ -> Id Nat (later i (Succ d)) n) Refl (Succ (later i d))
+  (Nat.elim (\n -> Id Nat (later n (Succ d)) (Succ (later n d))) Refl
+    (\n ih -> lift (later n (Succ d)) (Succ (later n d)) ih) i)
+
+count : (%0 i : Nat) -> (%0 d : Nat) -> Id Nat (later i d) (advance i d)
+count i d = Id.elim0 Nat (later i d)
+  (\n _ -> Id Nat (later i d) n) Refl (advance i d)
+  (Nat.elim (\j -> Id Nat (later i j) (advance i j)) (initial i)
+    (\j ih -> Id.elim0 Nat (later i j)
+      (\n _ -> Id Nat (later i (Succ j)) (Succ n)) (increment i j) (advance i j) ih) d)
+
+
+replaceLaw : (%0 E : %0 Type -> Type) -> (%0 R : Type 1) -> (%0 i : Nat) ->
+  (%0 old : Responder E) -> (%0 h : Responder E) -> (%0 k : Nat -> %1 Bank E -> R) ->
+  Id {1} R (replace E R h (Active i old) k) (k (Succ i) (Active (Succ i) h))
+replaceLaw E R i old h k = Id.Refl {1}
+
+-- Show that denial returns the original operation, segment and current register.
+staleLaw : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+  (%0 i : Nat) -> (%0 d : Nat) -> (%0 h : Responder E) ->
+  (%0 op : E A) -> (%0 k : Segment A X Y) ->
+  Id {1} (Pair {0} {1} (Delivery E A X Y) (Bank E))
+    (invoke E i A X Y (Waiting op k) (Active (advance i d) h))
+    (Pair.Mk {0} {1} (Waiting op k) (Active (advance i d) h))
+staleLaw E A X Y i d h op k = Id.elim0 {0} {1} Bit (same i (advance i d))
+  (\flag _ -> Id {1} (Pair {0} {1} (Delivery E A X Y) (Bank E))
+    (invoke E i A X Y (Waiting op k) (Active (advance i d) h))
+    (Pair.Mk {0} {1} (deliver E A X Y (gate E flag h) op k) (Active (advance i d) h)))
+  (Id.Refl {1}) Off
+  (Id.elim0 Nat (later i d) (\n _ -> Id Bit (same i n) Off) (forward i d) (advance i d) (count i d))
+
+freshLaw : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+  (%0 i : Nat) -> (%0 h : Responder E) -> (%0 op : E A) -> (%0 k : Segment A X Y) ->
+  Id {1} (Pair {0} {1} (Delivery E A X Y) (Bank E))
+    (invoke E i A X Y (Waiting op k) (Active i h))
+    (Pair.Mk {0} {1} (Answered (h A X Y op k)) (Active i h))
+freshLaw E A X Y i h op k = Id.elim0 {0} {1} Bit (same i i)
+  (\flag _ -> Id {1} (Pair {0} {1} (Delivery E A X Y) (Bank E))
+    (invoke E i A X Y (Waiting op k) (Active i h))
+    (Pair.Mk {0} {1} (deliver E A X Y (gate E flag h) op k) (Active i h)))
+  (Id.Refl {1}) On (equal i)
+
+prematureLaw : (%0 i : Nat) -> (%0 d : Nat) -> Id Bit (same (advance i d) i) Off
+prematureLaw i d = Id.elim0 Nat (later i d)
+  (\n _ -> Id Bit (same n i) Off) (backward i d) (advance i d) (count i d)
