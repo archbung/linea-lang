@@ -1,0 +1,20 @@
+-- An ordered operation already has the grade needed by shiftOnce.
+requestOnce : (%0 E : %0 Type -> Type) -> (%0 X : Type) -> (%0 A : Type) ->
+  Clause E X -> %1 E A -> Once A X X
+requestOnce E X A h op = shiftOnce A X X (h A op)
+
+requestLaw : (%0 E : %0 Type -> Type) -> (%0 X : Type) -> (%0 A : Type) ->
+  (%0 h : Clause E X) -> (%0 op : E A) -> (%0 k : %1 A -> X) ->
+  Id X (resetOnce A X X (requestOnce E X A h op) k) (h A op k)
+requestLaw E X A h op k = Refl
+
+reader : Bit -> Handler (Reader Bit)
+reader b X A request = Reader.elim Bit (\D _ -> %1 (%1 D -> X) -> X) (\k -> k b) A request
+
+retain : Bit -> %1 Bit -> Pair Bit Bit
+retain b owner = resetOnce Bit (Pair Bit Bit) (Pair Bit Bit)
+  (requestOnce (Reader Bit) (Pair Bit Bit) Bit (reader b (Pair Bit Bit)) Ask)
+  (\answer -> Pair.Mk answer owner)
+
+#run retain On Off
+#run retain Off On
