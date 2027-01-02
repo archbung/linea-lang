@@ -1,0 +1,24 @@
+using Effects
+
+effect Light where
+  light : Bit
+  reset : %1 Bit -> Bit
+
+effect Switch where
+  switch : Bit
+
+row : Rows
+row = List.Cons {1} Light empty
+
+session : Eff row Bit
+session = do
+  b : Bit <- request Light (Here empty) light
+  v : Bit <- request Light (Here empty) (reset b)
+  pure v
+
+program : Eff empty Bit
+program = handle Light session with
+  reset b k -> k b
+  light k -> k On
+
+#run finish Bit program

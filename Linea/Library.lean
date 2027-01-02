@@ -1,4 +1,5 @@
 import Linea.Prelude
+import Linea.Surface.Effects
 
 /-! Compare the modular prelude with its zero specialization, then reuse
 its validated schemes when compiling clients. -/
@@ -32,7 +33,11 @@ def preludeAt (fuel : Nat) : Except Error Source := do
 
 def checkFile (input : ByteArray) : Except Error Universes.CheckedFile := do
   let prior ← (validated ()).mapError Modules.Issue.error
-  prior.client input
+  let blocks ← (UniverseSyntax.blocks input).mapError Error.invalid
+  let blocks ← match blocks with
+    | [[⟨"using",_⟩,⟨"Effects",_⟩]] :: client => Effects.expand client
+    | _ => pure blocks
+  prior.clientBlocks blocks
 
 def checkBytes (input : ByteArray) : Except Error Source := (checkFile input).map (·.source)
 

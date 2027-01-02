@@ -1,0 +1,34 @@
+using Effects
+
+effect Reader (%0 A : Type) where
+  ask : A
+
+effect Flag where
+  check : Bit
+
+tail : Rows
+tail = List.Cons {1} (Reader Bit) empty
+
+both : Rows
+both = List.Cons {1} (Reader Bit) tail
+
+sample : %1 Member (Reader Bit) both -> Eff both Bit
+sample m = perform (Reader Bit) both Bit m (ask {Bit})
+
+pick : Bit -> Handler (Reader Bit)
+pick b = handler (Reader Bit) where
+  ask k -> k b
+
+inner : Eff tail Bit
+inner = handle (Reader Bit) (sample (Here tail)) with
+  ask k -> k On
+
+outer : Eff tail Bit
+outer = handle (Reader Bit) (sample (There (Reader Bit) tail (Here empty))) with
+  ask k -> k On
+
+run : %1 Eff tail Bit -> Bit
+run m = finish Bit (install (Reader Bit) empty Bit (pick Off) m)
+
+#run run inner
+#run run outer

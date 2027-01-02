@@ -65,10 +65,16 @@ name = "preludeSigma"
 path = "Prelude/Sigma.linea"
 text = false
 
+[[input_file]]
+name = "orderedSource"
+path = "Rows.linea"
+text = false
+
 [[lean_lib]]
 name = "Standard"
-roots = ["Linea.Library", "Linea.Modules", "Linea.Prelude", "Linea.Deploy.Build"]
+roots = ["Linea.Surface.Effects", "Linea.Library", "Linea.Modules", "Linea.Prelude", "Linea.Deploy.Build"]
 needs = [
+  "orderedSource",
   "preludeFoundation",
   "preludeNat",
   "preludePair",
