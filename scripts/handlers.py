@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from textwrap import indent
 
 ROOT = Path(__file__).resolve().parents[1]
 TYPES = {"Bit", "Unit", "Nat"}
@@ -361,7 +362,7 @@ class Program:
                 rest = f"deliver {c.ty.result} X {c.term} {k}"
         return f"{signature}\nprog{d.name} X{args} done = {rest}"
 
-    def linea(self):
+    def linea(self, modules=False, check_only=False):
         data, families = [], []
         for label, ops in self.effects.items():
             fields, replies = [], []
@@ -372,7 +373,6 @@ class Program:
             data.append(f"data Sig{label} : Type where\n" + "\n".join(fields))
             families.append(f"Reply{label} : Sig{label} -> Type\nReply{label} op = "
                             f"Sig{label}.elimW {{1}} (\\_ -> Type) {' '.join(replies)} op")
-        library = (ROOT / "Effects.linea").read_text()
         helpers = r"""deliver : (%0 A : Type) -> (%0 X : Type) -> %1 A -> %1 (%1 A -> X) -> X
 deliver A X a k = k a
 
@@ -381,10 +381,6 @@ flipBit b = Bit.elim (\_ -> Bit) On Off b
 
 ignoreBit : %1 Bit -> Unit
 ignoreBit b = Bit.elim (\_ -> Unit) Star Star b"""
-        resources = (ROOT / "Control.linea").read_text()
-        resource_data, split, resource_code = resources.partition("release :")
-        if not split:
-            raise ValueError("expected release declaration in Control.linea")
         definitions = [self.emit(d) for d in self.defs.values() if not d.control]
         control = Control(self.defs)
         for d in self.defs.values():
@@ -398,6 +394,16 @@ ignoreBit b = Bit.elim (\_ -> Unit) Star Star b"""
             d = self.defs[name]
             suffix = "" if d.control else f" {d.ty.result} (\\x -> x)"
             runs.append(f"#run prog{name}{suffix}")
+        if modules:
+            operations = {"Sig" + name for name in self.effects} | {"Reply" + name for name in self.effects}
+            operations.update(op.tag for ops in self.effects.values() for op in ops.values())
+            client = [helpers, *definitions] + ([] if check_only else runs)
+            return module("Operations", data + families, set()), module("Main", client, operations)
+        library = (ROOT / "Effects.linea").read_text()
+        resources = (ROOT / "Control.linea").read_text()
+        resource_data, split, resource_code = resources.partition("release :")
+        if not split:
+            raise ValueError("expected release declaration in Control.linea")
         return "\n\n".join([resource_data] + data +
                             [library, helpers, split + resource_code] +
                             families + definitions + runs) + "\n"
@@ -517,24 +523,60 @@ class Control:
         return self.helpers + [f"prog{d.name} : {self.report}\nprog{d.name} = {rest}"]
 
 
+def module(name, parts, operations):
+    """Qualify generated globals. User binders already have fresh local names."""
+    owners = [
+        ("Prelude.Foundation", "F", {"Unit", "Bit", "Star", "Off", "On"}),
+        ("Prelude.Nat", "N", {"Nat", "Zero", "Succ"}),
+        ("Std.Control", "C", {"Ticket", "Open", "Report", "Returned", "Cancelled",
+                              "Closed", "Attempted", "Branch", "Decision", "Stop", "Reply", "release"}),
+        ("Std.Effects", "E", {"Eff", "Clause"}),
+        ("Operations", "O", operations),
+    ]
+    imports = []
+    source = "\n\n".join(parts)
+    for unit, alias, keys in owners:
+        if not keys:
+            continue
+        pattern = r"(?<![\w.])(" + "|".join(sorted(keys)) + r")\b"
+        source, count = re.subn(pattern, lambda m: alias + "." + m[0], source)
+        if count:
+            imports.append(f"import {unit} as {alias}")
+    return f"module {name} where\n" + indent("\n".join(imports) + "\n\n" + source, "  ") + "\n"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", type=Path)
+    parser.add_argument("--modules", action="store_true", help="check separate operations and client modules")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="check definitions without printing observations")
     mode.add_argument("--emit", action="store_true", help="show the checked Linea source")
     mode.add_argument("--rows", action="store_true", help="show the inferred types")
     args = parser.parse_args()
+    if args.check and not args.modules:
+        parser.error("--check requires --modules")
     try:
         program = Program(args.path.read_text())
-        source = program.linea()
         with TemporaryDirectory() as temp:
-            path = Path(temp) / "generated.linea"
+            path = Path(temp) / "Main.linea"
+            if args.modules:
+                ops, source = program.linea(True, args.check)
+                (path.parent / "Operations.linea").write_text(ops)
+                command = ["--entry", path, ROOT]
+            else:
+                source = program.linea()
+                command = ["--prelude", path]
             path.write_text(source)
-            result = subprocess.run([ROOT / ".lake/build/bin/surface", "--prelude", path],
+            result = subprocess.run([ROOT / ".lake/build/bin/surface", *command],
                                     stdout=subprocess.PIPE, text=True)
         if result.returncode:
             return result.returncode
+        if args.check:
+            return 0
         if args.emit:
+            if args.modules:
+                print(ops, end="")
             print(source, end="")
         elif args.rows:
             for d in program.defs.values():

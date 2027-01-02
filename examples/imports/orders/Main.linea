@@ -1,0 +1,58 @@
+module Main where
+  import Std.Rows as Row
+  import Std.Requests as Ops
+  import Prelude.Foundation as Base
+  import Prelude.List as Lists
+  import Prelude.Nat as Num
+  import Prelude.Pair as Pairs
+
+  supply : (%0 A : Type) -> A -> Row.Handler (Ops.Reader A)
+  supply A a X B op = Ops.Reader.elim A (\D _ -> %1 (%1 D -> X) -> X) (\k -> k a) B op
+
+  ask : (%0 A : Type) -> (%0 es : Row.Rows) -> %1 Row.Member (Ops.Reader A) es -> Row.Eff es A
+  ask A es path = Row.perform (Ops.Reader A) es A path (Ops.Ask {A})
+
+  withReader : (%0 A : Type) -> (%0 es : Row.Rows) -> (%0 B : Type) ->
+    A -> %1 Row.Eff (Lists.List.Cons {1} (Ops.Reader A) es) B -> Row.Eff es B
+  withReader A es B a = Row.install (Ops.Reader A) es B (supply A a)
+
+  tail : Row.Rows
+  tail = Lists.List.Cons {1} (Ops.Reader Base.Bit) Row.empty
+
+  same : Row.Rows
+  same = Lists.List.Cons {1} (Ops.Reader Base.Bit) tail
+
+  test : %1 Row.Member (Ops.Reader Base.Bit) same -> Base.Bit
+  test m = Row.finish Base.Bit (withReader Base.Bit Row.empty Base.Bit Base.Off (withReader Base.Bit tail Base.Bit Base.On (ask Base.Bit same m)))
+
+  both : (%0 es : Row.Rows) -> %1 Row.Member (Ops.Reader Base.Bit) es ->
+    %1 Row.Member (Ops.Reader Num.Nat) es -> Row.Eff es (Pairs.Pair Base.Bit Num.Nat)
+  both es b n = Row.bind es Base.Bit (Pairs.Pair Base.Bit Num.Nat) (ask Base.Bit es b) (\x ->
+    Row.bind es Num.Nat (Pairs.Pair Base.Bit Num.Nat) (ask Num.Nat es n) (\y -> Row.pure es (Pairs.Pair Base.Bit Num.Nat) (Pairs.Pair.Mk x y)))
+
+  nums : Row.Rows
+  nums = Lists.List.Cons {1} (Ops.Reader Num.Nat) Row.empty
+
+  bitFirst : Pairs.Pair Base.Bit Num.Nat
+  bitFirst = Row.finish (Pairs.Pair Base.Bit Num.Nat)
+    (withReader Num.Nat Row.empty (Pairs.Pair Base.Bit Num.Nat) Num.Zero (withReader Base.Bit nums (Pairs.Pair Base.Bit Num.Nat) Base.On
+      (both (Lists.List.Cons {1} (Ops.Reader Base.Bit) nums) (Row.Here nums) (Row.There (Ops.Reader Base.Bit) nums (Row.Here Row.empty)))))
+
+  natFirst : Pairs.Pair Base.Bit Num.Nat
+  natFirst = Row.finish (Pairs.Pair Base.Bit Num.Nat)
+    (withReader Base.Bit Row.empty (Pairs.Pair Base.Bit Num.Nat) Base.On (withReader Num.Nat tail (Pairs.Pair Base.Bit Num.Nat) Num.Zero
+      (both (Lists.List.Cons {1} (Ops.Reader Num.Nat) tail) (Row.There (Ops.Reader Num.Nat) tail (Row.Here Row.empty)) (Row.Here tail))))
+
+  -- Pass the inner request to the outer Reader explicitly.
+  delegate : Base.Bit
+  delegate = Row.finish Base.Bit (withReader Base.Bit Row.empty Base.Bit Base.Off
+    (Row.handleWith (Ops.Reader Base.Bit) tail Base.Bit
+      (\X env -> Row.select (Ops.Reader Base.Bit) tail (Row.Here Row.empty) X env) (ask Base.Bit same (Row.Here tail))))
+
+
+  single : Row.Eff Row.empty Base.Bit
+  single = Row.pure Row.empty Base.Bit Base.On
+
+  #run delegate
+  #run test (Row.Here tail)
+  #run test (Row.There (Ops.Reader Base.Bit) tail (Row.Here Row.empty))

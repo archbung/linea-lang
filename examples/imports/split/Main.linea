@@ -1,0 +1,35 @@
+module Main where
+  import Std.Delimited
+  import Prelude.Equality as Eq
+  import Prelude.Foundation as Base
+  import Prelude.Pair as Pairs
+
+  Bits : Type
+  Bits = Pairs.Pair Base.Bit Base.Bit
+
+  split : Delimited.Frame Base.Bit Base.Bit Bits
+  split = Delimited.shift0 Base.Bit Base.Bit Bits (\k -> Pairs.Pair.Mk (k Base.On) (k Base.Off))
+
+  invert : %1 Base.Bit -> Base.Bit
+  invert b = Base.Bit.elim (\_ -> Base.Bit) Base.On Base.Off b
+
+  -- Only the caller knows what to do with the reply.
+  bothWays : (%1 Base.Bit -> Base.Bit) -> Bits
+  bothWays f = Delimited.reset0 Base.Bit Base.Bit Bits
+    (Delimited.thenF Base.Bit Base.Bit Base.Bit Base.Bit Bits split (\a -> Delimited.yieldF Base.Bit Base.Bit (f a))) (\b -> b)
+
+  bothWaysLaw : (%0 f : %1 Base.Bit -> Base.Bit) ->
+    Eq.Id Bits (bothWays f) (Pairs.Pair.Mk (f Base.On) (f Base.Off))
+  bothWaysLaw f = Eq.Refl
+
+  outside : %1 Base.Bit -> Pairs.Pair Bits Base.Bit
+  outside owner = Pairs.Pair.Mk (bothWays invert) owner
+
+  inside : %1 Base.Bit -> Bits
+  inside owner = Delimited.resetOnce Base.Bit Bits Bits
+    (Delimited.thenOnce Base.Bit Base.Bit Bits Bits Bits (Delimited.shiftOnce Base.Bit Bits Bits (\k -> k Base.On))
+      (\b -> Delimited.yieldOnce Base.Bit Bits (invert b))) (\b -> Pairs.Pair.Mk b owner)
+
+
+  result : Eq.Id Bits (bothWays invert) (Pairs.Pair.Mk Base.Off Base.On)
+  result = Eq.Refl

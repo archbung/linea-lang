@@ -2,6 +2,14 @@
 
 [All guides](README.md) · [The Eff library](effects.md) · [Signed Linea syntax](rows.md#write-effects-directly-in-a-surface-file)
 
+Run `python3 -I -B scripts/handlers.py --modules examples/handlers/nested.eff`
+after building. It prints On. The generator emits a separate Operations
+module and imports it into Main alongside the [ordinary libraries](standard-library.md#import-the-libraries).
+Use `--emit` to inspect both units. Add `--check` instead for programs
+such as `examples/handlers/cleanup.eff` whose reports are outside the
+module printer. This checks definitions and omits run requests. The
+input effect declarations still live in one layout file.
+
 Build with `lake build`. From the repository root, run the same
 computation under two handlers in [reader.eff](../examples/handlers/reader.eff).
 

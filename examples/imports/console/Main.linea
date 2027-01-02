@@ -1,0 +1,64 @@
+module Main where
+  import Std.Console as Protocol
+  import Std.ConsoleRows as Live
+  import Std.Scoped as Scope
+  import Std.Rows as Row
+  import Prelude.Foundation as Base
+  import Prelude.List as Lists
+
+  data Ticket : Type where
+    Held : %1 Protocol.Byte -> Ticket
+
+  effect Acquire where
+    openTicket : Ticket
+
+  byteA : Protocol.Byte
+  byteA = Protocol.B (Protocol.N (Protocol.D Base.Off Base.On) (Protocol.D Base.Off Base.Off)) (Protocol.N (Protocol.D Base.Off Base.Off) (Protocol.D Base.Off Base.On))
+
+  byteB : Protocol.Byte
+  byteB = Protocol.B (Protocol.N (Protocol.D Base.Off Base.On) (Protocol.D Base.Off Base.Off)) (Protocol.N (Protocol.D Base.Off Base.Off) (Protocol.D Base.On Base.Off))
+
+  full : Row.Rows
+  full = Lists.List.Cons {1} Acquire Live.live
+
+  acquire : Row.Eff full Ticket
+  acquire = do
+    t : Ticket <- request Acquire (Row.Here Live.live) openTicket
+    pure t
+
+  outer : Row.Eff Live.live Ticket
+  outer = handle Acquire acquire with
+    openTicket k -> k (Held byteA)
+
+  closed : %1 Scope.Decision Protocol.Ack -> Scope.Cleanup
+  closed d = Scope.Decision.elim Protocol.Ack (\_ -> Scope.Cleanup)
+    (\a -> Protocol.Ack.elim (\_ -> Scope.Cleanup) Scope.Clean Scope.Rejected Scope.Unconfirmed a)
+    Scope.Rejected d
+
+  close : %1 Ticket -> Row.Eff Live.live Scope.Cleanup
+  close t = Ticket.elim {1} (\_ -> Row.Eff Live.live Scope.Cleanup)
+    (\b -> Row.bind Live.live (Scope.Decision Protocol.Ack) Scope.Cleanup (Live.write b)
+      (\d -> Row.pure Live.live Scope.Cleanup (closed d))) t
+
+  done : %1 Protocol.Outcome -> Row.Eff Live.live (Scope.Exit Protocol.Outcome)
+  done o = Row.pure Live.live (Scope.Exit Protocol.Outcome) (Scope.Returned o Scope.Clean)
+
+  sent : %1 Protocol.Ack -> Row.Eff Live.live (Scope.Exit Protocol.Outcome)
+  sent a = done (Protocol.Ack.elim (\_ -> Protocol.Outcome) Protocol.Success Protocol.WriteFailed Protocol.Uncertain a)
+
+  echo : %1 Protocol.Answer -> Row.Eff Live.live (Scope.Exit Protocol.Outcome)
+  echo a = Protocol.Answer.elim {1} (\_ -> Row.Eff Live.live (Scope.Exit Protocol.Outcome))
+    (done Protocol.Ended) (done Protocol.ReadFailed)
+    (\b -> Scope.onReply Live.live Protocol.Ack Protocol.Outcome (Live.write b) sent) a
+
+  session : Row.Eff Live.live (Scope.Exit Protocol.Outcome)
+  session = Row.bind Live.live Ticket (Scope.Exit Protocol.Outcome) outer (\t ->
+    Scope.finally Live.live Protocol.Outcome Ticket t close
+      (Scope.finally Live.live Protocol.Outcome Ticket (Held byteB) close
+        (Scope.onReply Live.live Protocol.Answer Protocol.Outcome Live.read echo)))
+
+  start : Live.R
+  start = Live.interpret session
+
+  advance : %1 Live.R -> Live.Step Live.R
+  advance = Live.advance

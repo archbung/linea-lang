@@ -1,0 +1,53 @@
+module Std.ConsoleRows where
+  import Std.Console as Protocol
+  import Std.Scoped
+  import Std.Rows as Row
+  import Prelude.List as Lists
+  import Prelude.Reusable as Reuse
+
+  data Step {v : Level} (%0 S : Type v) : Type v where
+    Done : %1 Protocol.Outcome -> Step {v} S
+    Read : %1 (%1 Scoped.Decision Protocol.Answer -> S) -> Step {v} S
+    Write : %1 Protocol.Byte -> %1 (%1 Scoped.Decision Protocol.Ack -> S) -> Step {v} S
+
+  codata R : Type where
+    observe : %1 R -> Step R
+
+  data Device : %0 Type -> Type where
+    Input : Device (Scoped.Decision Protocol.Answer)
+    Output : %1 Protocol.Byte -> Device (Scoped.Decision Protocol.Ack)
+
+  live : Row.Rows
+  live = Lists.List.Cons {1} Device Row.empty
+
+  read : Row.Eff live (Scoped.Decision Protocol.Answer)
+  read = Row.perform Device live (Scoped.Decision Protocol.Answer) (Row.Here Row.empty) Input
+
+  write : %1 Protocol.Byte -> Row.Eff live (Scoped.Decision Protocol.Ack)
+  write b = Row.perform Device live (Scoped.Decision Protocol.Ack) (Row.Here Row.empty) (Output b)
+
+  requestIO : Row.Clause Device R
+  requestIO B op = Device.elim (\D _ -> %1 (%1 D -> R) -> R)
+    (\k -> R.roll (Step.Read k))
+    (\b k -> R.roll (Step.Write b k)) B op
+
+  withStatus : %1 Protocol.Outcome -> %1 Scoped.Cleanup -> Protocol.Outcome
+  withStatus o = Protocol.Outcome.elim (\_ -> %1 Scoped.Cleanup -> Protocol.Outcome)
+    (\x -> Scoped.Cleanup.elim (\_ -> Protocol.Outcome) Protocol.Success Protocol.WriteFailed Protocol.Uncertain x)
+    (\x -> Scoped.Cleanup.elim (\_ -> Protocol.Outcome) Protocol.Ended Protocol.WriteFailed Protocol.Uncertain x)
+    (\x -> Scoped.Cleanup.elim (\_ -> Protocol.Outcome) Protocol.ReadFailed Protocol.WriteFailed Protocol.Uncertain x)
+    (\x -> Scoped.Cleanup.elim (\_ -> Protocol.Outcome) Protocol.WriteFailed Protocol.WriteFailed Protocol.Uncertain x)
+    (\x -> Scoped.Cleanup.elim (\_ -> Protocol.Outcome) Protocol.Uncertain Protocol.Uncertain Protocol.Uncertain x)
+    o
+
+  finishIO : %1 Scoped.Exit Protocol.Outcome -> Protocol.Outcome
+  finishIO result = Scoped.Exit.elim Protocol.Outcome (\_ -> Protocol.Outcome)
+    (\o status -> withStatus o status)
+    (\status -> withStatus Protocol.Success status) result
+
+  interpret : %1 Row.Eff live (Scoped.Exit Protocol.Outcome) -> R
+  interpret m = m R (Row.push Device Row.empty R requestIO (Reuse.Ur.MkUr {1} Row.EndEnv))
+    (\result -> R.roll (Step.Done (finishIO result)))
+
+  advance : %1 R -> Step R
+  advance r = R.observe r

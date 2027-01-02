@@ -1,0 +1,72 @@
+module Std.Scoped where
+  import Std.Rows as Row
+  import Prelude.Equality as Eq
+  import Prelude.Foundation as Base
+  import Prelude.Pair as Pairs
+
+  -- Control data for programs using the ordered library.
+  data Cleanup : Type where
+    Clean : Cleanup
+    Rejected : Cleanup
+    Unconfirmed : Cleanup
+
+  data Exit (%0 A : Type) : Type where
+    Returned : %1 A -> %1 Cleanup -> Exit A
+    Stopped : %1 Cleanup -> Exit A
+
+  -- The host can decline an outstanding request without inventing a reply.
+  data Decision (%0 A : Type) : Type where
+    Resume : %1 A -> Decision A
+    Cancel : Decision A
+
+  -- Handler and producer agree on the purity boundary. A reply is linear,
+  -- but the continuation is reusable and has no outstanding operations.
+  Branches : (%0 A : Type) -> Type 1
+  Branches A = (%0 B : Type) -> %1 ((%1 Base.Bit -> Row.Eff Row.empty A) -> Row.Eff Row.empty B) -> Row.Eff Row.empty B
+
+  choose : (%0 A : Type) -> (%1 Base.Bit -> Row.Eff Row.empty A) -> Branches A
+  choose A resume B h = h resume
+
+  explore : (%0 A : Type) -> (%1 Base.Bit -> Row.Eff Row.empty A) -> Row.Eff Row.empty (Pairs.Pair A A)
+  explore A resume = Row.bind Row.empty A (Pairs.Pair A A) (resume Base.On) (\x ->
+    Row.bind Row.empty A (Pairs.Pair A A) (resume Base.Off) (\y -> Row.pure Row.empty (Pairs.Pair A A) (Pairs.Pair.Mk x y)))
+
+  runBoth : (%0 A : Type) -> %1 Branches A -> Pairs.Pair A A
+  runBoth A m = Row.finish (Pairs.Pair A A) (m (Pairs.Pair A A) (explore A))
+
+  -- Unconfirmed dominates rejection, which dominates clean completion.
+  combine : %1 Cleanup -> %1 Cleanup -> Cleanup
+  combine first = Cleanup.elim (\_ -> %1 Cleanup -> Cleanup)
+    (\next -> next)
+    (\next -> Cleanup.elim (\_ -> Cleanup) Rejected Rejected Unconfirmed next)
+    (\next -> Cleanup.elim (\_ -> Cleanup) Unconfirmed Unconfirmed Unconfirmed next)
+    first
+
+  recordClose : (%0 A : Type) -> %1 Exit A -> %1 Cleanup -> Exit A
+  recordClose A result = Exit.elim A (\_ -> %1 Cleanup -> Exit A)
+    (\a old next -> Returned a (combine old next))
+    (\old next -> Stopped (combine old next)) result
+
+  -- Keep the resource outside the body. A single linear join is used on
+  -- normal return and on explicit cancellation, including a failed close.
+  finally : (%0 es : Row.Rows) -> (%0 A : Type) -> (%0 T : Type) ->
+    %1 T -> %1 (%1 T -> Row.Eff es Cleanup) -> %1 Row.Eff es (Exit A) -> Row.Eff es (Exit A)
+  finally es A T resource close body =
+    Row.bind es (Exit A) (Exit A) body (\result ->
+      Row.bind es Cleanup (Exit A) (close resource) (\status ->
+        Row.pure es (Exit A) (recordClose A result status)))
+
+  -- A skipped action must not contain a pending linear owner.
+  onReply : (%0 es : Row.Rows) -> (%0 A : Type) -> (%0 B : Type) ->
+    %1 Row.Eff es (Decision A) -> (%1 A -> Row.Eff es (Exit B)) -> Row.Eff es (Exit B)
+  onReply es A B m next = Row.bind es (Decision A) (Exit B) m (\answer ->
+    Decision.elim {1} A (\_ -> Row.Eff es (Exit B)) next (Row.pure es (Exit B) (Stopped Clean)) answer)
+
+  -- The same accumulated result survives both forms of exit.
+  stopClose : (%0 A : Type) -> (%0 earlier : Cleanup) -> (%0 later : Cleanup) ->
+    Eq.Id (Exit A) (recordClose A (Stopped earlier) later) (Stopped (combine earlier later))
+  stopClose A earlier later = Eq.Refl
+
+  returnClose : (%0 A : Type) -> (%0 a : A) -> (%0 earlier : Cleanup) -> (%0 later : Cleanup) ->
+    Eq.Id (Exit A) (recordClose A (Returned a earlier) later) (Returned a (combine earlier later))
+  returnClose A a earlier later = Eq.Refl

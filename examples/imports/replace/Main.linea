@@ -1,0 +1,79 @@
+module Main where
+  import Std.FetchHandler
+  import Std.Requests as Ops
+  import Std.Registry as Reg
+  import Std.Segments
+  import Prelude.Foundation as Base
+  import Prelude.Nat as Num
+  import Prelude.Pair as Pairs
+  import Prelude.Vector as Vectors
+
+  -- The saved request owns a length and the continuation owns a separate Bit.
+  Job : (%0 n : Num.Nat) -> Type
+  Job n = Segments.Delivery Ops.Fetch (FetchHandler.Block n) (Pairs.Pair Base.Bit (FetchHandler.Block n)) (Pairs.Pair Base.Bit (FetchHandler.Block n))
+
+  Trace : (%0 n : Num.Nat) -> Type
+  Trace n = Pairs.Pair Base.Bit (Pairs.Pair Base.Bit (Job n))
+
+  -- Record whether this particular call left the request waiting.
+  inspect : (%0 n : Num.Nat) -> %1 Job n -> Pairs.Pair Base.Bit (Job n)
+  inspect n = Segments.Delivery.elim Ops.Fetch (FetchHandler.Block n) (Pairs.Pair Base.Bit (FetchHandler.Block n)) (Pairs.Pair Base.Bit (FetchHandler.Block n))
+    (\_ -> Pairs.Pair Base.Bit (Job n))
+    (\op k -> Pairs.Pair.Mk Base.Off (Segments.Waiting op k))
+    (\answer -> Pairs.Pair.Mk Base.On (Segments.Answered answer))
+
+  tryKey : (%0 n : Num.Nat) -> (%0 P : Type) -> (%0 S : Type 1) -> Reg.Use Ops.Fetch P S ->
+    P -> %1 Job n -> %1 S ->
+    %1 (%1 Base.Bit -> %1 Job n -> %1 S -> Pairs.Pair {0} {1} (Trace n) S) -> Pairs.Pair {0} {1} (Trace n) S
+  tryKey n P S use p job s k = Pairs.Pair.elim {0} {1} {1} (Job n) S (\_ -> Pairs.Pair {0} {1} (Trace n) S)
+    (\r t -> Pairs.Pair.elim {0} {0} {1} Base.Bit (Job n)
+      (\_ -> %1 S -> Pairs.Pair {0} {1} (Trace n) S) k (inspect n r) t)
+    (use p (FetchHandler.Block n) (Pairs.Pair Base.Bit (FetchHandler.Block n)) (Pairs.Pair Base.Bit (FetchHandler.Block n)) job s)
+
+  rotate : (%0 n : Num.Nat) -> %1 Job n -> Reg.Region Ops.Fetch (Trace n)
+  rotate n job P S use swap first s =
+    swap (Pairs.Pair {0} {1} (Trace n) S) (FetchHandler.serve Base.Off Base.On) s (\second t ->
+    swap (Pairs.Pair {0} {1} (Trace n) S) (FetchHandler.serve Base.On Base.Off) t (\third u ->
+    tryKey n P S use first job u (\a r v ->
+    tryKey n P S use second r v (\b pending w ->
+      Pairs.Pair.elim {0} {1} {1} (Job n) S (\_ -> Pairs.Pair {0} {1} (Trace n) S)
+        (\result z -> Pairs.Pair.Mk {0} {1} (Pairs.Pair.Mk a (Pairs.Pair.Mk b result)) z)
+        (use third (FetchHandler.Block n) (Pairs.Pair Base.Bit (FetchHandler.Block n)) (Pairs.Pair Base.Bit (FetchHandler.Block n)) pending w)))))
+
+  retry : (%1 n : Num.Nat) -> %1 Base.Bit -> Trace n
+  retry n owner = Reg.withHandler Ops.Fetch (Trace n) (FetchHandler.serve Base.On Base.Off)
+    (rotate n (Segments.Waiting (Ops.From n) (Segments.Single (\xs -> Pairs.Pair.Mk owner xs))))
+
+  -- Keep one handler installed while a separate region rotates its handler.
+  other : (%0 P : Type) -> P -> Reg.Region Ops.Fetch (Trace (Num.Succ Num.Zero))
+  other P outer Q T use swap inner t = rotate (Num.Succ Num.Zero)
+    (Segments.Waiting (Ops.From (Num.Succ Num.Zero)) (Segments.Single (\xs -> Pairs.Pair.Mk Base.Off xs))) Q T use swap inner t
+
+  nested : Reg.Region Ops.Fetch (Pairs.Pair (Trace (Num.Succ Num.Zero)) (Job (Num.Succ Num.Zero)))
+  nested P S use swap first s =
+    Pairs.Pair.elim {0} {1} {1} (Job (Num.Succ Num.Zero)) S
+        (\_ -> %1 Trace (Num.Succ Num.Zero) -> Pairs.Pair {0} {1} (Pairs.Pair (Trace (Num.Succ Num.Zero)) (Job (Num.Succ Num.Zero))) S)
+        (\answer u r -> Pairs.Pair.Mk {0} {1} (Pairs.Pair.Mk r answer) u)
+        (use first (FetchHandler.Block (Num.Succ Num.Zero)) (Pairs.Pair Base.Bit (FetchHandler.Block (Num.Succ Num.Zero))) (Pairs.Pair Base.Bit (FetchHandler.Block (Num.Succ Num.Zero)))
+          (Segments.Waiting (Ops.From (Num.Succ Num.Zero)) (Segments.Single (\xs -> Pairs.Pair.Mk Base.On xs))) s)
+      (Reg.withHandler Ops.Fetch (Trace (Num.Succ Num.Zero)) (FetchHandler.serve Base.On Base.Off) (other P first))
+
+
+  one : Num.Nat
+  one = Num.Succ Num.Zero
+
+  -- Both rejected attempts must preserve the pending operation and owner.
+  inspectRetry : (Base.Bit -> Base.Bit -> Base.Bit -> Base.Bit -> Base.Bit) -> Base.Bit
+  inspectRetry k = Pairs.Pair.elimW Base.Bit (Pairs.Pair Base.Bit (Job one)) (\_ -> Base.Bit)
+    (\a rest -> Pairs.Pair.elimW Base.Bit (Job one) (\_ -> Base.Bit)
+      (\b job -> Segments.Delivery.elimW Ops.Fetch (FetchHandler.Block one) (Pairs.Pair Base.Bit (FetchHandler.Block one)) (Pairs.Pair Base.Bit (FetchHandler.Block one)) (\_ -> Base.Bit)
+        (\_ _ -> Base.Off)
+        (\answer -> Pairs.Pair.elimW Base.Bit (FetchHandler.Block one) (\_ -> Base.Bit)
+          (\owner xs -> k a b owner (Vectors.Vec.elimW Base.Bit (\_ _ -> Base.Bit) Base.Off (\_ x _ _ -> x) one xs)) answer)
+        job) rest)
+    (retry one Base.Off)
+
+  #run inspectRetry (\a b owner x -> a)
+  #run inspectRetry (\a b owner x -> b)
+  #run inspectRetry (\a b owner x -> owner)
+  #run inspectRetry (\a b owner x -> x)

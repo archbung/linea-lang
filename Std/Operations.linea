@@ -1,0 +1,10 @@
+module Std.Operations where
+  import Prelude.Foundation as Base
+  import Prelude.Nat as Num
+  import Prelude.Vector as V
+
+  effect Fetch where
+    from : (%1 n : Num.Nat) -> V.Vec Base.Bit n
+
+  effect Flag where
+    ask : Base.Bit

@@ -6,6 +6,51 @@ Use [explicit imports](modules.md#start-with-an-entry-file) to depend on
 individual files without opening the prelude. For example, run
 `lake exe surface --entry examples/imports/box/Main.linea .`.
 
+## Import the libraries
+
+From the checkout root, supply `.` as the source root. These clients
+use the ordinary files in [Std](../Std) and [Prelude](../Prelude).
+
+```sh
+lake exe surface --entry examples/imports/pull/Main.linea .
+lake exe surface --entry examples/imports/replace/Main.linea .
+lake exe surface --entry examples/imports/handler/Main.linea .
+lake exe surface --entry examples/imports/source/Main.linea .
+lake exe surface --entry examples/imports/reverse/Main.linea .
+lake exe surface --explicit Std/*.linea Prelude/*.linea
+```
+
+- [Pull](../examples/imports/pull/Main.linea) observes a reusable stream,
+  then compares 1, 0 and 3 pulls with a batch of 4. Each sequence
+  On Off On Off is printed as unary 21, using the bits in little-endian
+  order and a final 1 to mark length. Both successors give On.
+- [Replacement](../examples/imports/replace/Main.linea) prints Off, Off,
+  Off and On. The first two flags detect a recycled key even if the
+  same owner and vector come back.
+- [Handlers](../examples/imports/handler/Main.linea) imports two different
+  Eff definitions. Its flag and fetched bit are On and Off. Only
+  `Std.Rows` supplies the generated row combinators. Write one import
+  for that dependency and qualify its Eff type. An imported effect's
+  public declaration supplies operation order, arity and indexed
+  constructor types. A seal hides the operation syntax as well.
+  With a Rows import, an equation ending in `= do`, `= handler E where`
+  or `= handle E m with` followed by an indented block selects notation.
+  Keep ordinary function arguments on the header line or use parentheses.
+- [Source](../examples/imports/source/Main.linea) passes a bit to an
+  indexed handler. Both the resume and cancellation path consume the
+  successor exactly once. Expect On and Off.
+- [Reverse](../examples/imports/reverse/Main.linea) and the whole-library
+  check succeed silently. The [cancellable client](../examples/imports/console/Main.linea)
+  uses a distinct Step type with a decision on every reply. Checking
+  either client grants no access to a console.
+
+The root-level standalone libraries remain available for the earlier
+examples. Use the module files for these clients. The [regression
+suite](../scripts/test_library_imports.py) also exercises wrong indices,
+reordered handlers, duplicate usage and hidden operations.
+
+## Standalone files
+
 The prelude supports both [small and large types](universes.md#use-the-library).
 Use it with [the effects library](effects.md) to compose requests
 or [the coinduction library](coinduction.md) to pull a finite prefix

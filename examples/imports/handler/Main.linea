@@ -1,0 +1,43 @@
+module Main where
+  import Std.Rows as R
+  import Std.Operations as O
+  import Std.Effects as S
+  import Prelude.Foundation as F
+  import Prelude.Nat as N
+  import Prelude.Vector as V
+  import Prelude.List as L
+  import Prelude.Pair as P
+
+  device : R.Rows
+  device = L.List.Cons {1} O.Fetch R.empty
+
+  full : R.Rows
+  full = L.List.Cons {1} O.Flag device
+
+  repeatBit : F.Bit -> (%1 n : N.Nat) -> V.Vec F.Bit n
+  repeatBit b n = N.Nat.elim (\i -> V.Vec F.Bit i) V.Nil (\i rec -> V.Cons i b rec) n
+
+  fill : F.Bit -> R.Handler O.Fetch
+  fill b = handler O.Fetch where
+    from n k -> k (repeatBit b n)
+
+  client : R.Eff full (P.Pair F.Bit (V.Vec F.Bit (N.Succ N.Zero)))
+  client = do
+    b : F.Bit <- request O.Flag (R.Here device) O.ask
+    xs : V.Vec F.Bit (N.Succ N.Zero) <- request O.Fetch (R.There O.Flag device (R.Here R.empty)) (O.from (N.Succ N.Zero))
+    pure (P.Mk b xs)
+
+  local : R.Eff device (P.Pair F.Bit (V.Vec F.Bit (N.Succ N.Zero)))
+  local = handle O.Flag client with
+    ask k -> k F.On
+
+  result : P.Pair F.Bit (V.Vec F.Bit (N.Succ N.Zero))
+  result = R.finish (P.Pair F.Bit (V.Vec F.Bit (N.Succ N.Zero)))
+    (R.install O.Fetch R.empty (P.Pair F.Bit (V.Vec F.Bit (N.Succ N.Zero))) (fill F.Off) local)
+
+  law : S.Eff F.Bit (\_ -> F.Bit) F.Bit
+  law = S.pure F.Bit (\_ -> F.Bit) F.Bit F.On
+
+  #run P.Pair.elimW F.Bit (V.Vec F.Bit (N.Succ N.Zero)) (\_ -> F.Bit) (\b _ -> b) result
+  #run P.Pair.elimW F.Bit (V.Vec F.Bit (N.Succ N.Zero)) (\_ -> F.Bit)
+    (\_ xs -> V.Vec.elimW F.Bit (\_ _ -> F.Bit) F.On (\_ b _ _ -> b) (N.Succ N.Zero) xs) result

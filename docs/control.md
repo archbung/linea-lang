@@ -2,6 +2,8 @@
 
 [All guides](README.md) · [Ordered effects](rows.md)
 
+See [ordinary library imports](standard-library.md#import-the-libraries) for a multi-file client.
+
 Run [a choice](../examples/control/split.linea) and keep one resource
 outside the repeated work. From the repository root after `lake build`, run
 

@@ -2,6 +2,8 @@
 
 [All guides](README.md) · [Declare codata](codata.md) · [Standard library](standard-library.md)
 
+See [ordinary library imports](standard-library.md#import-the-libraries) for a multi-file client.
+
 You need the first bit now and three more later. Save the receiver
 returned with the first bit. Starting over would repeat that bit.
 [Coinduction.linea](../Coinduction.linea) gives you two ways to

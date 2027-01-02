@@ -59,7 +59,12 @@ private def field (row : Row) : Except Error Token := do
 
 private def atom (r : Row) : Except Error (Row × Row) := do
   let t :: ts := r | throw (failure .grammar (site r) "missing argument")
-  if t.text != "(" then return ([t],ts)
+  if t.text != "(" then
+    let mut rest := ts
+    for _ in ts do
+      let ⟨".",_⟩ :: _ :: tail := rest | break
+      rest := tail
+    return (r.take (r.length - rest.length),rest)
   let mut depth := 1
   let mut acc := [t]
   for x in ts do
@@ -153,14 +158,15 @@ private def clauseTerm (sig : Signature) (params : Row) (rows : Block)
     w "( \\" ++ a ++ w "_ -> %1 ( %1" ++ a ++ w "->" ++ x ++ w ") ->" ++ x ++ w ")" ++
     methods ++ b ++ op)
 
-private def effType (ty : Row) : Except Error (Row × Row) := do
+private def effType (ty : Row) (qual : String) : Except Error (Row × Row) := do
   let (_,ret) := domains ty
-  let ⟨"Eff",_⟩ :: parts := ret | throw (failure .typing (site ty) "expected an Eff row and result")
+  let (head,parts) ← atom ret
+  unless String.join (head.map Token.text) == qual ++ "Eff" do throw (failure .typing (site ty) "expected an Eff row and result")
   let (es,a) ← atom parts
   if a.isEmpty then throw (failure .typing (site ret) "missing Eff result")
   return (es,par a)
 
-private def doBlock (es a : Row) (body : Block) : Except Error Row := do
+private def doBlock (es a : Row) (body : Block) (qual : String) : Except Error Row := do
   aligned body
   let last :: steps := body.reverse | throw (failure .grammar (site es) "empty do block")
   if !(cut "<-" last).2.isEmpty then
@@ -168,7 +174,7 @@ private def doBlock (es a : Row) (body : Block) : Except Error Row := do
   let mut term := last
   if (last.head?.any (·.text == "pure")) then
     if last.length < 2 then throw (failure .grammar (site last) "missing return value")
-    term := wordsAt (site last) "pure" ++ es ++ a ++ par last.tail
+    term := wordsAt (site last) (qual ++ "pure") ++ es ++ a ++ par last.tail
   for row in steps do
     let w := wordsAt (site row)
     let (left,rhs) := cut "<-" row
@@ -181,13 +187,13 @@ private def doBlock (es a : Row) (body : Block) : Except Error Row := do
         let (label,rest) ← atom rest
         let (path,op) ← atom rest
         if op.isEmpty then throw (failure .grammar (site rhs) "missing operation")
-        pure (w "perform" ++ label ++ es ++ par ty ++ path ++ par op)
+        pure (w (qual ++ "perform") ++ label ++ es ++ par ty ++ path ++ par op)
       | _ => pure rhs
-    term := w "bind" ++ es ++ par ty ++ a ++ par computation ++ par (w "\\" ++ [x] ++ w "->" ++ term)
+    term := w (qual ++ "bind") ++ es ++ par ty ++ a ++ par computation ++ par (w "\\" ++ [x] ++ w "->" ++ term)
   return term
 
 private def expandEquation (ops : List Signature) (ty : Row) (head : Row) (body : Block)
-    (used : List String) : Except Error Block := do
+    (used : List String) (qual := "") : Except Error Block := do
   let (lhs,rhs) := cut "=" head
   let first :: more := rhs | return head :: body
   unless ["handler","handle","do"].contains first.text && !body.isEmpty do return head :: body
@@ -204,15 +210,16 @@ private def expandEquation (ops : List Signature) (ty : Row) (head : Row) (body 
     throw (failure .scope first.site "an equation binder shadows an effect combinator")
   if first.text == "do" then
     unless more.isEmpty do throw (failure .grammar first.site "put do statements on indented lines")
-    let (es,a) ← effType ty
+    let (es,a) ← effType ty qual
     for row in body.dropLast do
       if let x :: _ := row then
         if x.text != "_" && (["bind","pure","perform"].contains x.text || (es ++ a).any (·.text == x.text)) then
           throw (failure .scope x.site "do binder shadows a name used in the expansion")
-    return finish (← doBlock es a body)
+    return finish (← doBlock es a body qual)
   let (arg,rest) ← atom more
-  let args := if arg.length > 1 then arg.tail.dropLast else arg
-  let label :: params := args | throw (failure .grammar first.site "expected an effect")
+  let args := if arg.head?.any (·.text == "(") then arg.tail.dropLast else arg
+  let (labelPath,params) ← atom args
+  let label := Token.mk (String.join (labelPath.map Token.text)) (site labelPath)
   let some sig := ops.find? (fun e => e.name.text == label.text)
     | throw (failure .scope label.site "unknown effect")
   let mut argsLeft := params
@@ -220,15 +227,67 @@ private def expandEquation (ops : List Signature) (ty : Row) (head : Row) (body 
     if argsLeft.isEmpty then throw (failure .grammar label.site "missing effect parameter")
     argsLeft := (← atom argsLeft).2
   unless argsLeft.isEmpty do throw (failure .grammar label.site "too many effect parameters")
-  let h ← clauseTerm sig params body used
+  let h ← clauseTerm {sig with name := label} params body used
   if first.text == "handler" then
     unless rest.map Token.text == ["where"] do
       throw (failure .grammar first.site "expected 'handler Effect where'")
     return finish h
   if rest.length < 2 || !rest.getLast?.any (·.text == "with") then
     throw (failure .grammar first.site "expected 'handle Effect computation with'")
-  let (es,a) ← effType ty
-  return finish (w "install" ++ arg ++ es ++ a ++ h ++ par rest.dropLast)
+  let (es,a) ← effType ty qual
+  return finish (w (qual ++ "install") ++ arg ++ es ++ a ++ h ++ par rest.dropLast)
+
+-- Restore just the row boundaries inside a module item.
+private def linesOf (tokens : Row) : Block := Id.run do
+  let mut lines := []
+  for t in tokens do
+    match lines with
+    | (x :: xs) :: rest =>
+      if x.site.line == t.site.line then lines := (t :: x :: xs) :: rest
+      else lines := [t] :: lines
+    | _ => lines := [t] :: lines
+  return lines.reverse.map List.reverse
+
+/-- Retain operation order and arities beside their generated indexed family.
+Its ordinary constructor types carry the reply indices and field grades. -/
+def moduleFamilies (items : List Row) : Except Error (List Signature × List Row) := do
+  let mut ops := []
+  let mut out := []
+  for item in items do
+    if let (⟨"effect",_⟩ :: name :: args) :: rows := linesOf item then
+      if surfaceName name.text && args.getLast?.any (·.text == "where") && !(args.any (·.text == "=")) then
+        let (sig,family) ← declare name args rows
+        ops := sig :: ops
+        out := family.flatten :: out
+        continue
+    out := item :: out
+  return (ops,out.reverse)
+
+/-- Only generated references receive the imported combinator qualifier.
+The ordinary resolver checks lexical shadowing and all source arguments. -/
+def moduleEquations (items : List Row) (ops : List Signature)
+    (aliases : List String) : Except Error (List Row) := do
+  let used := items.flatten.map Token.text
+  let mut prior := []
+  let mut out := []
+  for item in items do
+    let head :: body := linesOf item | continue
+    let (_,rhs) := cut "=" head
+    -- These words remain ordinary identifiers in equations. Recognize
+    -- only a complete notation header followed by an indented block.
+    let notationHead := match rhs with
+      | [⟨"do",_⟩] => true
+      | ⟨"handler",_⟩ :: rest => rest.getLast?.any (·.text == "where")
+      | ⟨"handle",_⟩ :: rest => rest.getLast?.any (·.text == "with")
+      | _ => false
+    if !body.isEmpty && notationHead && (!aliases.isEmpty || body.flatten.any (·.text == "<-")) then
+      let [alias] := aliases | throw (failure .scope (site rhs) "import Std.Rows under one alias for handler syntax")
+      let ty := (cut ":" prior).2
+      let block ← expandEquation ops ty head body used (alias ++ ".")
+      out := block.flatten :: out
+    else out := item :: out
+    prior := item
+  return out.reverse
 
 def library : String := include_str "../../Rows.linea"
 

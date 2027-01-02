@@ -1,0 +1,80 @@
+module Main where
+  import Std.Coinduction as Co
+  import Prelude.Foundation as Base
+  import Prelude.List as Lists
+  import Prelude.Nat as Num
+  import Prelude.Pair as Pairs
+
+  sourceSend : %1 Base.Bit -> Pairs.Pair {0} {0} Base.Bit Base.Bit
+  sourceSend b = Base.Bit.elim (\_ -> Pairs.Pair {0} {0} Base.Bit Base.Bit)
+    (Pairs.Pair.Mk {0} {0} Base.Off Base.On) (Pairs.Pair.Mk {0} {0} Base.On Base.Off) b
+
+  sourceStop : %1 Base.Bit -> Base.Unit
+  sourceStop b = Base.Bit.elim (\_ -> Base.Unit) Base.Star Base.Star b
+
+  sourceBits : Co.Source Base.Bit
+  sourceBits = Co.Source.intro Base.Bit Base.Bit sourceSend sourceStop Base.On
+
+  -- This transition is well typed, but returns the old seed after On.
+  sourceStale : Co.Source {0} Base.Bit
+  sourceStale = Co.Source.intro {0} {0} Base.Bit Base.Bit
+    (\b -> Base.Bit.elim (\_ -> Pairs.Pair {0} {0} Base.Bit Base.Bit)
+      (Pairs.Pair.Mk {0} {0} Base.Off Base.On) (Pairs.Pair.Mk {0} {0} Base.On Base.On) b)
+    sourceStop Base.On
+
+  sourceFirst {u : Level} : (%0 A : Type u) -> %1 Co.Source {u} A -> A
+  sourceFirst A s = Pairs.Pair.elim {u} {u} A (Co.Source {u} A) (\_ -> A)
+    (\a rest -> Base.Unit.elim {u} (\_ -> A) a (Co.Source.close {u} A rest))
+    (Co.Source.next {u} A s)
+
+  sourceResume : %1 Num.Nat -> %1 Pairs.Pair {0} {0} (Lists.List {0} Base.Bit) (Co.Source {0} Base.Bit) ->
+    Pairs.Pair {0} {0} (Lists.List {0} Base.Bit) (Co.Source {0} Base.Bit)
+  sourceResume n p = Pairs.Pair.elim {0} {0} (Lists.List {0} Base.Bit) (Co.Source {0} Base.Bit)
+    (\_ -> Pairs.Pair {0} {0} (Lists.List {0} Base.Bit) (Co.Source {0} Base.Bit))
+    (\xs rest -> Pairs.Pair.elim {0} {0} (Lists.List {0} Base.Bit) (Co.Source {0} Base.Bit)
+      (\_ -> Pairs.Pair {0} {0} (Lists.List {0} Base.Bit) (Co.Source {0} Base.Bit))
+      (\ys last -> Pairs.Pair.Mk {0} {0}
+        (Lists.List.elim {0} Base.Bit (\_ -> %1 Lists.List {0} Base.Bit -> Lists.List {0} Base.Bit)
+          (\zs -> zs) (\x _ rec zs -> Lists.List.Cons {0} x (rec zs)) xs ys) last)
+      (Co.sourcePull {0} Base.Bit n rest)) p
+
+  sourceEnd : %1 Pairs.Pair {0} {0} (Lists.List {0} Base.Bit) (Co.Source {0} Base.Bit) -> Pairs.Pair {0} {0} (Lists.List {0} Base.Bit) Base.Bit
+  sourceEnd p = Pairs.Pair.elim {0} {0} (Lists.List {0} Base.Bit) (Co.Source {0} Base.Bit)
+    (\_ -> Pairs.Pair {0} {0} (Lists.List {0} Base.Bit) Base.Bit)
+    (\xs rest -> Pairs.Pair.Mk {0} {0} xs (sourceFirst {0} Base.Bit rest)) p
+
+  sourceTypes : Co.Source {1} Type
+  sourceTypes = Co.sourceMap {0} {1} Base.Bit Type (\b -> Base.Bit.elim {1} (\_ -> Type) Base.Bit Num.Nat b) sourceBits
+
+  sourceThree : Num.Nat
+  sourceThree = Num.Succ (Num.Succ (Num.Succ Num.Zero))
+
+
+  -- Little-endian digits with a high sentinel distinguish length and order.
+  twice : %1 Num.Nat -> Num.Nat
+  twice = Num.Nat.elim (\_ -> Num.Nat) Num.Zero (\_ n -> Num.Succ (Num.Succ n))
+
+  digits : %1 Lists.List Base.Bit -> Num.Nat
+  digits xs = Lists.List.elim Base.Bit (\_ -> Num.Nat) (Num.Succ Num.Zero)
+    (\b _ n -> Base.Bit.elim (\_ -> Num.Nat) (twice n) (Num.Succ (twice n)) b) xs
+
+  observe : (Num.Nat -> Base.Bit -> Base.Bit) -> Pairs.Pair (Lists.List Base.Bit) Base.Bit -> Base.Bit
+  observe k p = Pairs.Pair.elimW (Lists.List Base.Bit) Base.Bit (\_ -> Base.Bit) (\xs b -> k (digits xs) b) p
+
+  chunks : Pairs.Pair (Lists.List Base.Bit) Base.Bit
+  chunks = sourceEnd (sourceResume sourceThree (sourceResume Num.Zero (Co.sourcePull Base.Bit (Num.Succ Num.Zero) sourceBits)))
+
+  batch : Pairs.Pair (Lists.List Base.Bit) Base.Bit
+  batch = sourceEnd (Co.sourcePull Base.Bit (Num.Succ sourceThree) sourceBits)
+
+  code : Pairs.Pair (Lists.List Base.Bit) Base.Bit -> Num.Nat
+  code = Pairs.Pair.elimW (Lists.List Base.Bit) Base.Bit (\_ -> Num.Nat) (\xs _ -> digits xs)
+
+  ones : Co.Stream Base.Bit
+  ones = Co.Stream.intro Base.Bit Base.Bit (\b -> b) (\b -> b) Base.On
+
+  #run Co.Stream.head Base.Bit (Co.Stream.tail Base.Bit ones)
+  #run code chunks
+  #run observe (\_ b -> b) chunks
+  #run code batch
+  #run observe (\_ b -> b) batch

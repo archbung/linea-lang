@@ -1,0 +1,42 @@
+module Main where
+  import Std.Plain
+  import Std.Console as Protocol
+  import Std.IO as DeviceIO
+  import Std.Effects as Single
+  import Prelude.Equality as Eq
+
+  -- An unknown result stops the client. The second write is only on Ok.
+  finish : %1 Protocol.Outcome -> DeviceIO.IO Protocol.Outcome
+  finish o = Single.pure Plain.ConsoleOp DeviceIO.Reply Protocol.Outcome o
+
+  report : %1 Protocol.Ack -> DeviceIO.IO Protocol.Outcome
+  report ack = finish (Protocol.Ack.elim (\_ -> Protocol.Outcome) Protocol.Success Protocol.WriteFailed Protocol.Uncertain ack)
+
+  send : %1 Protocol.Byte -> %1 (%1 Protocol.Ack -> DeviceIO.IO Protocol.Outcome) -> DeviceIO.IO Protocol.Outcome
+  send b k = Single.bind Plain.ConsoleOp DeviceIO.Reply Protocol.Ack Protocol.Outcome (DeviceIO.write b) k
+
+  sendBoth : Protocol.Byte -> %1 Protocol.Byte -> DeviceIO.IO Protocol.Outcome
+  sendBoth a b = send b (\ack ->
+    Protocol.Ack.elim {1} (\_ -> DeviceIO.IO Protocol.Outcome)
+      (send a report) (finish Protocol.WriteFailed) (finish Protocol.Uncertain) ack)
+
+  second : Protocol.Byte -> %1 Protocol.Answer -> DeviceIO.IO Protocol.Outcome
+  second a reply = Protocol.Answer.elim {1} (\_ -> DeviceIO.IO Protocol.Outcome)
+    (finish Protocol.Ended) (finish Protocol.ReadFailed) (\b -> sendBoth a b) reply
+
+  first : %1 Protocol.Answer -> DeviceIO.IO Protocol.Outcome
+  first reply = Protocol.Answer.elim {1} (\_ -> DeviceIO.IO Protocol.Outcome)
+    (finish Protocol.Ended) (finish Protocol.ReadFailed)
+    (\a -> Single.bind Plain.ConsoleOp DeviceIO.Reply Protocol.Answer Protocol.Outcome DeviceIO.read (second a)) reply
+
+  reverseTwo : DeviceIO.IO Protocol.Outcome
+  reverseTwo = Single.bind Plain.ConsoleOp DeviceIO.Reply Protocol.Answer Protocol.Outcome DeviceIO.read first
+
+  nativeLaw : DeviceIO.ObserveRoll Plain.R Plain.R.roll Plain.R.observe
+  nativeLaw t = Eq.Refl
+
+  start : Plain.R
+  start = DeviceIO.interpretIO Plain.R Plain.R.roll reverseTwo
+
+  advance : %1 Plain.R -> Plain.Step Plain.R
+  advance r = Plain.R.observe r

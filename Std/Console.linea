@@ -1,0 +1,28 @@
+module Std.Console where
+  import Prelude.Foundation as Base
+
+  data Duo : Type where
+    D : %1 Base.Bit -> %1 Base.Bit -> Duo
+
+  data Nibble : Type where
+    N : %1 Duo -> %1 Duo -> Nibble
+
+  data Byte : Type where
+    B : %1 Nibble -> %1 Nibble -> Byte
+
+  data Answer : Type where
+    End : Answer
+    Failed : Answer
+    Got : %w Byte -> Answer
+
+  data Ack : Type where
+    Ok : Ack
+    Refused : Ack
+    Unknown : Ack
+
+  data Outcome : Type where
+    Success : Outcome
+    Ended : Outcome
+    ReadFailed : Outcome
+    WriteFailed : Outcome
+    Uncertain : Outcome
