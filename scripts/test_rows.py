@@ -95,3 +95,36 @@ check(change(nominal, "reset b k -> k b", "reset b k -> k On"), error="error[usa
 check(change(nominal, "reset b k ->", "reset b = ->"), error="expected plain clause binders")
 check(change(native, "fill b", "fill RowsAnswer").replace("k (repeatBit b n)", "k (repeatBit RowsAnswer n)"),
       [result.format("On"), result.format("On").replace("Zero Off", "Zero On")])
+
+scoped = example("scoped")
+owners = "Mk Ticket Ticket (Acquire On) (Acquire Off)"
+controlChecks = check(scoped, ["Acquire Off", f"Mk (Pair Ticket Ticket) Bit ({owners}) On", owners,
+               "Returned Bit On Rejected", "Stopped Bit Rejected", "Unconfirmed"])
+if not {"checked stopClose", "checked returnClose"}.issubset(controlChecks):
+    raise AssertionError(controlChecks)
+fragment = scoped.split("#run")[0]
+check(fragment + r"""
+reuse : %1 Ticket -> Branches Ticket
+reuse t = choose Ticket (\b -> pure empty Ticket (Bit.elim (\_ -> Ticket) t t b))
+""", error="error[usage]")
+check(fragment + r"""
+again : Branches Bit
+again = choose Bit (\b -> Bit.elim {1} (\_ -> Eff ioRow Bit)
+  (perform Device ioRow Bit (Here empty) receive)
+  (perform Device ioRow Bit (Here empty) receive) b)
+""", error="error[type]")
+check(fragment + r"""
+unused : Branches Bit
+unused = choose Bit (\b -> pure ioRow Bit b)
+""", error="error[type]")
+check(fragment + r"""
+escape : %1 Ticket -> Eff empty (Exit Bit)
+escape t = onReply empty Bit Bit (pure empty (Decision Bit) Cancel)
+  (\b -> finally empty Bit Ticket t close (pure empty (Exit Bit) (Returned b Clean)))
+""", error="error[usage]")
+check(fragment + r"""
+#run combine Clean Rejected
+#run combine Rejected Unconfirmed
+#run combine Unconfirmed Rejected
+#run combine Clean Clean
+""", ["Rejected", "Unconfirmed", "Unconfirmed", "Clean"])

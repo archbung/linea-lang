@@ -66,6 +66,11 @@ path = "Prelude/Sigma.linea"
 text = false
 
 [[input_file]]
+name = "scopedSource"
+path = "Scoped.linea"
+text = false
+
+[[input_file]]
 name = "orderedSource"
 path = "Rows.linea"
 text = false
@@ -75,6 +80,7 @@ name = "Standard"
 roots = ["Linea.Surface.Effects", "Linea.Library", "Linea.Modules", "Linea.Prelude", "Linea.Deploy.Build"]
 needs = [
   "orderedSource",
+  "scopedSource",
   "preludeFoundation",
   "preludeNat",
   "preludePair",

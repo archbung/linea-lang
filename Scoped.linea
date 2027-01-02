@@ -1,0 +1,66 @@
+-- Control data for programs using the ordered library.
+data Cleanup : Type where
+  Clean : Cleanup
+  Rejected : Cleanup
+  Unconfirmed : Cleanup
+
+data Exit (%0 A : Type) : Type where
+  Returned : %1 A -> %1 Cleanup -> Exit A
+  Stopped : %1 Cleanup -> Exit A
+
+-- The host can decline an outstanding request without inventing a reply.
+data Decision (%0 A : Type) : Type where
+  Resume : %1 A -> Decision A
+  Cancel : Decision A
+
+-- Handler and producer agree on the purity boundary. A reply is linear,
+-- but the continuation is reusable and has no outstanding operations.
+Branches : (%0 A : Type) -> Type 1
+Branches A = (%0 B : Type) -> %1 ((%1 Bit -> Eff empty A) -> Eff empty B) -> Eff empty B
+
+choose : (%0 A : Type) -> (%1 Bit -> Eff empty A) -> Branches A
+choose A resume B h = h resume
+
+explore : (%0 A : Type) -> (%1 Bit -> Eff empty A) -> Eff empty (Pair A A)
+explore A resume = bind empty A (Pair A A) (resume On) (\x ->
+  bind empty A (Pair A A) (resume Off) (\y -> pure empty (Pair A A) (Pair.Mk x y)))
+
+runBoth : (%0 A : Type) -> %1 Branches A -> Pair A A
+runBoth A m = finish (Pair A A) (m (Pair A A) (explore A))
+
+-- Unconfirmed dominates rejection, which dominates clean completion.
+combine : %1 Cleanup -> %1 Cleanup -> Cleanup
+combine first = Cleanup.elim (\_ -> %1 Cleanup -> Cleanup)
+  (\next -> next)
+  (\next -> Cleanup.elim (\_ -> Cleanup) Rejected Rejected Unconfirmed next)
+  (\next -> Cleanup.elim (\_ -> Cleanup) Unconfirmed Unconfirmed Unconfirmed next)
+  first
+
+recordClose : (%0 A : Type) -> %1 Exit A -> %1 Cleanup -> Exit A
+recordClose A result = Exit.elim A (\_ -> %1 Cleanup -> Exit A)
+  (\a old next -> Returned a (combine old next))
+  (\old next -> Stopped (combine old next)) result
+
+-- Keep the resource outside the body. A single linear join is used on
+-- normal return and on explicit cancellation, including a failed close.
+finally : (%0 es : Rows) -> (%0 A : Type) -> (%0 T : Type) ->
+  %1 T -> %1 (%1 T -> Eff es Cleanup) -> %1 Eff es (Exit A) -> Eff es (Exit A)
+finally es A T resource close body =
+  bind es (Exit A) (Exit A) body (\result ->
+    bind es Cleanup (Exit A) (close resource) (\status ->
+      pure es (Exit A) (recordClose A result status)))
+
+-- A skipped action must not contain a pending linear owner.
+onReply : (%0 es : Rows) -> (%0 A : Type) -> (%0 B : Type) ->
+  %1 Eff es (Decision A) -> (%1 A -> Eff es (Exit B)) -> Eff es (Exit B)
+onReply es A B m next = bind es (Decision A) (Exit B) m (\answer ->
+  Decision.elim {1} A (\_ -> Eff es (Exit B)) next (pure es (Exit B) (Stopped Clean)) answer)
+
+-- The same accumulated result survives both forms of exit.
+stopClose : (%0 A : Type) -> (%0 earlier : Cleanup) -> (%0 later : Cleanup) ->
+  Id (Exit A) (recordClose A (Stopped earlier) later) (Stopped (combine earlier later))
+stopClose A earlier later = Refl
+
+returnClose : (%0 A : Type) -> (%0 a : A) -> (%0 earlier : Cleanup) -> (%0 later : Cleanup) ->
+  Id (Exit A) (recordClose A (Returned a earlier) later) (Returned a (combine earlier later))
+returnClose A a earlier later = Refl

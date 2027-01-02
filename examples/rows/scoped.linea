@@ -1,0 +1,51 @@
+using ScopedEffects
+
+data Ticket : Type where
+  Acquire : %1 Bit -> Ticket
+
+effect Device where
+  receive : Bit
+
+openEach : Branches Ticket
+openEach = choose Ticket (\b -> pure empty Ticket (Acquire b))
+
+close : %1 Ticket -> Eff empty Cleanup
+close t = Ticket.elim {1} (\_ -> Eff empty Cleanup)
+  (\b -> pure empty Cleanup (Bit.elim (\_ -> Cleanup) Rejected Clean b)) t
+
+session : %1 Decision Bit -> Exit Bit
+session d = finish (Exit Bit)
+  (finally empty Bit Ticket (Acquire Off) close
+    (finally empty Bit Ticket (Acquire On) close
+      (onReply empty Bit Bit (pure empty (Decision Bit) d)
+        (\b -> pure empty (Exit Bit) (Returned b Clean)))))
+
+-- A different interpreter selects just one reply.
+pick : Branches Ticket -> Ticket
+pick m = finish Ticket (m Ticket (\resume -> resume Off))
+
+branches : Pair Ticket Ticket
+branches = runBoth Ticket openEach
+
+after : %1 Pair Ticket Ticket -> %1 Bit -> Pair (Pair Ticket Ticket) Bit
+after tickets b = Pair.Mk tickets b
+
+ioRow : Rows
+ioRow = List.Cons {1} Device empty
+
+once : Eff ioRow (Pair (Pair Ticket Ticket) Bit)
+once = do
+  ts : Pair Ticket Ticket <- pure ioRow (Pair Ticket Ticket) branches
+  b : Bit <- request Device (Here empty) receive
+  pure (after ts b)
+
+joined : Eff empty (Pair (Pair Ticket Ticket) Bit)
+joined = handle Device once with
+  receive k -> k On
+
+#run pick openEach
+#run finish (Pair (Pair Ticket Ticket) Bit) joined
+#run runBoth Ticket openEach
+#run session (Resume On)
+#run session Cancel
+#run combine Unconfirmed Clean

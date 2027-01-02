@@ -122,3 +122,38 @@ or clause per indented line. Use the explicit library functions in nested
 expressions. The forms require signed definitions. Keep the generated
 library names in scope. The separate [finite frontend](handlers.md)
 still supports inferred closed programs.
+
+## Scope a close and branch on a pure choice
+
+Run `.lake/build/bin/surface --prelude examples/rows/scoped.linea`.
+The first line `using ScopedEffects` adds [control operations](../Scoped.linea)
+to the ordered library.
+
+In [this example](../examples/rows/scoped.linea), `openEach` accepts two
+different handlers. The first picks Off. The second resumes with both
+bits and returns two independently acquired tickets. Each branch of
+`choose` consumes a single Bit. Its enclosing function must be reusable
+and produce `Eff empty A`. Closing over an existing linear ticket fails.
+So does returning a computation whose row merely mentions a device,
+even if the branch sends no requests. A single device operation can
+still occur outside the choice. The result contains the pair and On.
+
+The check applies at this library boundary. It does not prohibit an
+author from writing two explicit reads, or from returning a pure value
+that another program later interprets as instructions.
+
+`finally` takes custody of the ticket separately from the computation.
+When the computation returns an Exit, the join consumes the ticket
+and runs the finalizer. Nesting joins releases the inner ticket first.
+A Cancel delivered to `onReply` produces a stopped exit and skips the
+ordinary next action. The skipped action must therefore be reusable.
+Both exits in the test record the rejection from the outer close.
+An unconfirmed cleanup dominates a rejection, which dominates success.
+This report describes the provided finalizers. A caller could supply a
+different finalizer, and this library alone cannot ensure a host wait
+ends or an external write commits.
+
+The Linea equations `stopClose` and `returnClose` check that recording
+one more result preserves the kind of exit and combines both statuses.
+They quantify over earlier and later cleanup results. They assume an
+exit has already been obtained.

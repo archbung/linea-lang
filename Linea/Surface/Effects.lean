@@ -232,9 +232,16 @@ private def expandEquation (ops : List Signature) (ty : Row) (head : Row) (body 
 
 def library : String := include_str "../../Rows.linea"
 
-def expand (blocks : List Block) : Except Error (List Block) := do
-  let lib ← (UniverseSyntax.blocks library.toUTF8).mapError Error.invalid
-  let (families,defs) := lib.span fun b => b.head?.bind List.head? |>.any (·.text == "data")
+def controlSource : String := include_str "../../Scoped.linea"
+
+def expand (blocks : List Block) (control := false) : Except Error (List Block) := do
+  let mut families := []
+  let mut defs := []
+  for source in (if control then [library, controlSource] else [library]) do
+    let lib ← (UniverseSyntax.blocks source.toUTF8).mapError Error.invalid
+    let (data,code) := lib.span fun b => b.head?.bind List.head? |>.any (·.text == "data")
+    families := families ++ data
+    defs := defs ++ code
   let used := blocks.flatten.flatten.map Token.text
   let mut ops := []
   let mut dataBlocks := []
