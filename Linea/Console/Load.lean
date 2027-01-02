@@ -42,9 +42,14 @@ private def level (env : Surface.Environment d) (levels : List Nat) (name : Stri
 /-- Resolve qualified names, then independently check the constructor
 types, grades and family layouts in the actual admitted table. -/
 def protocol (env : Surface.Environment d) (ok : env.library.admit = true)
-    (ids : Option (Nat × Nat) := none) :
+    (ids : Option (Nat × Nat) := none) (origins : List Nat := []) :
     Option (Protocol env.library) := do
-  let get := level env []
+  -- A standalone prefix has fixed origins. A module graph supplies
+  -- declaration positions independently of these protocol field numbers.
+  let resolve := fun levels name (i : Nat) row => do
+    let origin ← if origins.isEmpty then some i else origins[i]?
+    level env levels name origin row
+  let get := resolve []
   let off ← get "Bit.Off" 0 1
   let on ← get "Bit.On" 0 2
   let bit ← mkEnum ok (← get "Bit" 0 0) [false,true]
@@ -77,7 +82,7 @@ def protocol (env : Surface.Environment d) (ok : env.library.admit = true)
       let yes ← get "Decision.Resume" decisionId 1
       let no ← get "Decision.Cancel" decisionId 2
       pure (stepId,← decision answer owner yes no,← decision ack owner yes no)
-  let step := level env [0]
+  let step := resolve [0]
   let i ← step "Step" origin 0
   let done ← step "Step.Done" origin 1
   let read ← step "Step.Read" origin 2
@@ -95,9 +100,9 @@ structure Loaded where
   library : Library size
   program : Program library
 
-def entry (s : Surface.Source) (ids : Option (Nat × Nat) := none) : Except String Loaded := do
+def entry (s : Surface.Source) (ids : Option (Nat × Nat) := none) (origins : List Nat := []) : Except String Loaded := do
   unless s.runs.isEmpty do throw "console files cannot contain #run"
-  let some p := protocol s.env s.admitted ids | throw "invalid console declaration table"
+  let some p := protocol s.env s.admitted ids origins | throw "invalid console declaration table"
   let some start := s.definitions.lookup "start" | throw "missing start : S"
   let some advance := s.definitions.lookup "advance" | throw "missing advance : %1 S -> Step S"
   let ds := s.env.library

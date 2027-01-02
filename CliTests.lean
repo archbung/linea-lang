@@ -419,6 +419,8 @@ def main : IO Unit := do
   unless (← imports.wait) = 0 do throw (IO.userError "module imports failed")
   let libraries ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_library_imports.py"] }
   unless (← libraries.wait) = 0 do throw (IO.userError "imported library clients failed")
+  let runner ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_module_console.py"] }
+  unless (← runner.wait) = 0 do throw (IO.userError "module console failed")
   let pulls ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_codata.py"] }
   unless (← pulls.wait) = 0 do throw (IO.userError "codata clients failed")
   check #["examples/successor.linea"] 0

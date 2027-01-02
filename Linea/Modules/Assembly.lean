@@ -431,7 +431,8 @@ private structure ModulePlan where
   depth : Nat
   trace : List String
 
-private def planModule (s : Source) (ctx : Context) (file : File) : Except Error ModulePlan := do
+private def planModule (s : Source) (ctx : Context) (file : File)
+    (stepOwner : Option String := none) : Except Error ModulePlan := do
   let scope ← connect s ctx file
   let mut names := dataNames file ++ scope.names
   let mut aliases := scope.aliases
@@ -460,7 +461,26 @@ private def planModule (s : Source) (ctx : Context) (file : File) : Except Error
       pure value
     checks := checks ++ [close ps (acceptance file.name.site (some (call (checkKey spec) file.name.site args)))]
   -- Abstract equations must pass before concrete witnesses can reduce.
-  let openRuns := file.runs.map fun e =>
+  let mut requests := file.runs
+  if let some owner := stepOwner then
+    if file.name.text == "Main" then
+      -- Check the transition before the witnesses can identify two
+      -- distinct abstract states with the same representation.
+      let some start := file.defs.find? (·.name.text == "start")
+        | throw (problem file.name "missing start : S")
+      let some advance := file.defs.find? (·.name.text == "advance")
+        | throw (problem file.name "missing advance : %1 S -> Step S")
+      for e in [start,advance] do
+        if (file.levels.binders.lookup e.name.site).isSome then
+          throw (problem e.name "expected a monomorphic entry")
+      let state := resolve locals start.signature
+      let site := file.name.site
+      let result := Expr.app (ref (familyKey owner "Step") site) state
+      let ty := Expr.pi site none .one state result false
+      let check : Equation := ⟨⟨⟨"_",site⟩,ty,resolve locals (.name advance.name)⟩,0⟩
+      checks := checks ++ [close ps check]
+      requests := [.name start.name,.name advance.name]
+  let openRuns := requests.map fun e =>
     ps.foldr (fun p t => Expr.lam p.name (some p.grade) (some p.type) t) (resolve locals e)
   let trace := scope.trace.reverse ++ ps.zipIdx.map fun (p,i) =>
     s!"{file.name.text} parameter {i} = {p.name.text}"
@@ -652,7 +672,8 @@ private def specialize (prior : Universes.Prefix) (files : List File) (data : Li
 
 -- Resolve aliases and seals before selecting any instances. Both abstract
 -- and instantiated runs use the same table and the same binder telescope.
-private def assemble (prior : Universes.Prefix) (units : List File) (library : Bool) :
+private def assemble (prior : Universes.Prefix) (units : List File) (library : Bool)
+    (stepOwner : Option String := none) :
     Except Issue (Source × List String) := do
   let mut files := []
   let mut blocks := []
@@ -673,7 +694,7 @@ private def assemble (prior : Universes.Prefix) (units : List File) (library : B
   let mut runs := []
   for f in files do
     unless f.interface do
-      let m ← atUnit f (planModule base ctx f)
+      let m ← atUnit f (planModule base ctx f stepOwner)
       defs := defs ++ m.equations
       trace := trace ++ m.trace
       ctx := {ctx with templates := m.template :: ctx.templates}
@@ -682,6 +703,11 @@ private def assemble (prior : Universes.Prefix) (units : List File) (library : B
         runs := m.abstracts ++ m.abstracts.map (fun e => m.witnesses.foldl Expr.app e)
   let s ← (specialize prior files blocks.reverse.flatten defs runs library).mapError (issueAt files)
   let some (f,depth) := entry | return (s,trace)
+  if stepOwner.isSome then
+    let [_,_,start,advance] := s.runs
+      | throw (located f.input f.offset (problem f.name "expected two checked exports"))
+    -- Only the closed, rechecked pair reaches protocol validation.
+    return ({s with definitions := [("start",start),("advance",advance)],runs := []},trace)
   for (e,c) in f.runs.zip s.runs do
     let ty ← atUnit f (normal (n := 0) e.site s.env c.type)
     unless observable (printable files) (n := 0) s.env depth ty do
@@ -697,6 +723,46 @@ def explicit (inputs : List Input) : Except Issue (Source × List String) := do
   let files ← parseUnits inputs
   let empty ← (Universes.checkedPrefix []).mapError (issueAt files)
   assemble empty (← ordered files) false
+
+/-- The driver names a public family and its required level tuple.
+Project its declaration position and its generated names together. -/
+structure FamilySelection where
+  owner : String
+  family : String
+  levels : List Nat := []
+
+def transition (inputs : List Input) (stepOwner : String) (required : List FamilySelection) :
+    Except Issue (Source × List Nat) := do
+  let files ← parseUnits inputs
+  let main :: _ := files | throw ⟨⟨"entry",.empty⟩,failure .scope default "missing entry"⟩
+  let reject := fun msg => located main.input main.offset (problem main.name msg)
+  unless main.name.text == "Main" && !main.interface && main.params.isEmpty &&
+      main.ascribed.isNone && files.all (·.runs.isEmpty) do
+    throw (reject "expected an unsealed, closed Main without #run")
+  let units ← ordered files
+  let empty ← (Universes.checkedPrefix []).mapError (issueAt files)
+  let (s,_) ← assemble empty units false (some stepOwner)
+  let families := units.flatMap fun f => f.decls.map (f,·)
+  let mut origins := []
+  let mut names := []
+  for request in required do
+    let owner := request.owner
+    let family := request.family
+    let some ((f,d),i) := families.zipIdx.find? (fun ((f,d),_) =>
+      f.name.text == owner && d.name.text == family && f.ascribed.isNone && !d.codata)
+      | throw (reject s!"missing public family {owner}.{family}")
+    let arity := ((f.levels.binders.lookup d.name.site).getD []).length
+    unless arity == request.levels.length do throw (reject s!"unexpected levels for {family}")
+    origins := i :: origins
+    let key := request.levels.foldl (fun x u => x ++ "{" ++ toString u ++ "}") (familyKey owner family)
+    let mut fields := [(family,key)]
+    for (x,_) in d.ctors do
+      fields := (family ++ "." ++ x.text,key ++ "." ++ ctorKey owner family x.text) :: fields
+    for (publicName,internalName) in fields do
+      let some slot := s.env.names.lookup internalName
+        | throw (reject s!"missing instance of {publicName}")
+      names := (publicName,slot) :: names
+  return ({s with env := {s.env with names}},origins.reverse)
 
 /-- Render only after the abstract observation check. Find constructor slots
 in this allocation, including when an unrelated specialization moved them. -/

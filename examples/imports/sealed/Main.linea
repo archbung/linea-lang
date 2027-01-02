@@ -1,0 +1,10 @@
+module Main where
+  import Std.Plain
+  import Machine as A
+  import Machine as B
+
+  start : A.State
+  start = A.start
+
+  advance : %1 B.State -> Plain.Step B.State
+  advance = B.advance
