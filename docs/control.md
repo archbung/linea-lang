@@ -98,3 +98,60 @@ Off paired with [On, On]. The equations `missLaw`, `handoffLaw` and
 request applies the supplied responder, and forwarding an answer leaves
 it alone. Stopping here transfers an obligation. It does not release
 an external resource or undo an attempted action.
+
+## Replace a handler while a request is pending
+
+Pass a request for one Bit and a one-use return function holding Off
+to [rotate](../examples/control/replace.linea). Replace the responder
+twice, restoring its original behavior. Try each key in order.
+
+```sh
+cat examples/rows/signatures.linea Segments.linea Keys.linea Delimited.linea \
+  Resumptions.linea Registry.linea examples/control/fetch.linea \
+  examples/control/replace.linea > .lake/replace.linea
+.lake/build/bin/surface --prelude .lake/replace.linea
+```
+
+In the first output, read the two leading flags and the final delivery.
+
+| Key | Flag | What happens to the request |
+| --- | --- | --- |
+| Original | Off | Remains waiting with the same length and owner |
+| First replacement | Off | Still waiting |
+| Current | | Answered with Off paired with [On] |
+
+The flags distinguish a genuine denial from an early answer with the
+right contents. An answered delivery also stays answered under further
+forwarding. The second example keeps an independent responder installed
+around this calculation. Its separate request returns On paired with
+[Off]. Both installations begin at generation zero. Trying to pass the
+outer key at the inner key type fails.
+
+[withHandler](../Registry.linea) introduces abstract key and state types
+for one responder. A key may be saved. Each use or replacement takes the
+state at grade %1. Pass the returned state to the next operation and
+return the final state alongside the result. A replacement issues the
+successor key and installs the new handler at that generation. A caller
+can stop by retaining `Waiting`. Submitting it under another key is an
+explicit decision.
+
+### Why do the two previous keys fail?
+
+[The equations](../examples/control/generations.linea) work for any
+request family, answer indices and segment. `replaceLaw` checks one
+replacement. `freshLaw` checks that the current key runs the responder
+on a waiting request. `staleLaw` checks that every positive gap returns
+the original operation, segment and current register. These proofs use
+the actual [comparison](../Registry.linea) and [register](../Keys.linea).
+The successor view exposes the predecessor. Induction on generations
+gives equality at the same generation and inequality in both directions
+across a positive gap. `count` relates that gap to one successor followed
+by d more. `prematureLaw` covers a future key at an earlier generation.
+
+This argument requires the latest state and nonrepeating generations.
+The [tests](../scripts/test_control.py) deliberately alternate zero and
+one. The old key then works again and both flags become On. Restoring
+an old concrete register would likewise restore access. The raw
+constructors are available outside the abstract client. This local
+protocol gives no global protection against forged keys, revocation of
+an already extracted function or guarantees about a physical device.

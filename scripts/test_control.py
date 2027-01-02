@@ -85,3 +85,43 @@ bad op = Pair.Mk op op
 """, error="both subterms spend linear binder 'op'")
 check(change(delivery, r"(\h op k -> Answered (h A X Y op k))", r"(\h op k -> Waiting op k)"),
       error="handoffLaw E A X Y h op k = Refl")
+
+registry = source("examples/rows/signatures", "Segments", "Keys", "Delimited",
+                  "Resumptions", "Registry")
+laws = registry + source("examples/control/generations")
+check(laws, laws=["replaceLaw", "staleLaw", "freshLaw", "prematureLaw"])
+check(change(laws, "same key n", "On"), error="(Id.Refl {1}) Off")
+check(change(laws, "(Active (Succ n) h)", "(Active n h)"), error="replaceLaw E R i old h k =")
+
+client = registry + source("examples/control/fetch", "examples/control/replace")
+t, on = block(1, "On")
+_, off = block(1, "Off")
+job = f"Fetch {t} (Pair Bit {t}) (Pair Bit {t})"
+d = f"(Delivery {job})"
+trace_type = f"(Pair Bit (Pair Bit {d}))"
+
+
+def trace(first, second, xs):
+    answer = f"(Answered {job} (Mk Bit {t} Off {xs}))"
+    return f"Mk Bit (Pair Bit {d}) {first} (Mk Bit {d} {second} {answer})"
+
+
+result = trace("Off", "Off", on)
+check(client, [result, f"Mk {trace_type} {d} ({result}) (Answered {job} (Mk Bit {t} On {off}))"])
+single = client.partition("#run withHandler")[0]
+check(change(single, "(serve On Off) t", "(serve Off On) t"), [trace("Off", "Off", off)])
+# Deliberately recycle the original generation on the second replacement.
+wrap = change(single, "replace : ", r"""toggle : Nat -> Nat
+toggle n = Bit.elim (\_ -> Nat) Zero (Succ Zero) (same n Zero)
+
+replace : """)
+check(change(wrap, "k (Succ n) (Active (Succ n) h)", "k (toggle n) (Active (toggle n) h)"),
+      [trace("On", "On", on)])
+check(change(single, "Q T use swap inner t\n\nnested", "Q T use swap outer t\n\nnested"),
+      error="expected Q")
+check(change(single, "tryKey n P S use first job u", "tryKey n P S use Zero job u"),
+      error="expected P")
+check(registry + """
+alias : (%0 S : Type 1) -> %1 S -> Pair {1} {1} S S
+alias S state = Pair.Mk {1} {1} state state
+""", error="both subterms spend linear binder 'state'")
