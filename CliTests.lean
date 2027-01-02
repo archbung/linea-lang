@@ -276,7 +276,60 @@ private def nativeConsoleTests : IO Unit := do
       unless result = outcome ∧ (← seen).data.toList = trace ++ [255] do
         throw (IO.userError "wrong order, replay, retry or missing cleanup")
 
+open Linea.Console in
+private def scopedConsoleTests : IO Unit := do
+  let path := "examples/rows/console.linea"
+  let src ← IO.FS.readBinFile path
+  let .ok loaded := load path src | throw (IO.userError "scoped console rejected")
+  let m := loaded.program
+  -- Request numbers, stale retry (9), device reads (10), writes and host release (255).
+  let rows : List (Nat × Nat × Ack × Bool × ScopedResult × List UInt8) := [
+    (0, 2, .ok, false, .cancelled .success, [0,9,66,65]),
+    (1, 2, .ok, false, .cancelled .success, [0,9,10,1,66,65]),
+    (0, 2, .refused, false, .cancelled .writeFailed, [0,9,66,65]),
+    (0, 2, .unknown, false, .cancelled .uncertain, [0,9,66,65]),
+    (0, 2, .ok, true, .cancelled .uncertain, [0,9,66,65]),
+    (0, 1, .unknown, false, .limit .uncertain, [0,9,66]),
+    (0, 0, .ok, false, .limit .success, [0,9]),
+    (4, 0, .ok, false, .finished .success, [0,9,10,1,88,2,66,3,65])]
+  for (stop,limit,ack,fault,expected,trace) in rows do
+    IO.FS.withTempFile fun log file => do
+      let mark := fun b => do
+        log.write (ByteArray.empty.push b)
+        log.flush
+      let provider : Provider := {
+        read := do mark 10; return .got 88
+        write := fun b => do
+          mark b
+          if decide (b = 66) && fault then throw (IO.userError "flush failed")
+          return if decide (b = 66) then ack else .ok }
+      let control : Request → IO Command := fun req => do
+        mark (if req.stale then 9 else req.number.toUInt8)
+        if req.number == 0 && !req.stale then return .cancel 99
+        return if req.number == stop then .cancel stop else .resume req.number
+      let result ← runScoped m provider control limit (mark 255)
+      unless result = expected ∧ (← IO.FS.readBinFile file).data.toList = trace ++ [255] do
+        throw (IO.userError "wrong scoped result or trace")
+  let probe ← IO.FS.readBinFile "examples/rows/cleanup-read.linea"
+  let .ok bad := load "cleanup read" probe | throw (IO.userError "bad cleanup probe")
+  let never : Provider := ⟨throw (IO.userError "read"), fun _ => throw (IO.userError "write")⟩
+  let .deniedRead .success ← runScoped bad.program never (fun _ => pure (.cancel 0)) 3
+    | throw (IO.userError "cleanup read was allowed")
+  IO.FS.withTempFile fun log file => do
+    let release := do
+      log.write (ByteArray.empty.push 255)
+      log.flush
+    let failed ← try
+      let _ ← runScoped m never (fun _ => throw (IO.userError "control failed")) 0 release
+      pure false
+    catch _ => pure true
+    unless failed ∧ (← IO.FS.readBinFile file).data.toList = [255] do
+      throw (IO.userError "host release missing on control exception")
+  let child ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_scoped_console.py"] }
+  unless (← child.wait) = 0 do throw (IO.userError "scoped console process tests failed")
+
 private def consoleTests : IO Unit := do
+  scopedConsoleTests
   nativeConsoleTests
   let src ← IO.FS.readBinFile "examples/console/copy.linea"
   let .ok p := Linea.Console.load "copy" src | throw (IO.userError "copy rejected")

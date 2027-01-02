@@ -31,7 +31,7 @@ It uses native codata for the suspended state and the same provider as echo.
 ## Write a client
 
 Start with [echo](../examples/console/echo.linea) or its
-[sum encoding](../examples/console/sum.linea). Console files get
+[sum encoding](../examples/console/sum.linea). Without a [scoped header](#cancel-with-source-cleanup), console files get
 [these declarations and functions](../Console.linea) automatically.
 They use [surface syntax](surface.md), including [universe
 parameters](universes.md), with their own data declarations before
@@ -145,6 +145,55 @@ on the same input exits 0 with both streams empty. The script for the
 changed file is just `read:41` and reports `Success`. The handler decides
 whether the client requests a write. No new operation can reach the host
 until the client interprets it as a console step.
+
+## Cancel with source cleanup
+
+Put `using ConsoleEffects` first to load the
+[ordered library](rows.md#take-a-ticket-through-a-device-wait).
+This single-file mode shares Bit through Outcome with ordinary console
+clients, adds the other prelude data families and supplies
+[Step, R, Device and advance](../ConsoleRows.linea). Define `start : R`.
+Keep data and effect declarations before equations.
+
+Try [the ticket example](../examples/rows/console.linea).
+
+```sh
+.lake/build/bin/console script examples/rows/console.linea read:58 write:58:ok write:42:unknown write:41:ok
+printf X | .lake/build/bin/console run examples/rows/console.linea
+printf X | .lake/build/bin/console cancel examples/rows/console.linea 1 2
+```
+
+The script reports `Uncertain` after B's unknown acknowledgement and
+A's success. The normal run prints `XBA`. The last command allows read
+zero, declines write one before touching stdout and permits up to two
+subsequent writes. It prints `BA` and reports `Cancelled (Success)` on
+stderr. Cancelling at zero skips the read too. Set the limit to one
+and only B is attempted. A zero limit permits no cleanup writes.
+Exhaustion requires a further pending write. Exactly two writes
+followed by completion fit a limit of two.
+
+The [host](../Linea/Console.lean) uses `runScoped program provider
+control limit release` for these clients. The request numbers and
+stale command rules are the same as for `runControlled`. The two
+interfaces reject each other's cancellation protocols. On cancellation
+the driver supplies `Cancel` to the current callback once. Every
+following request belongs to cleanup. The driver ignores further
+control commands and denies [input](../examples/rows/cleanup-read.linea)
+before calling the device. It charges every attempted write and gives
+the source its acknowledgement. A thrown write becomes `Unknown`.
+The library continues remaining closes after refusal or uncertainty.
+The host remembers the worst cleanup acknowledgement independently,
+even when a later write succeeds or the budget runs out. Neither side
+automatically retries. A blocked write can still stall indefinitely.
+
+`cancel` reports `Finished` if the program ends before reaching the
+requested number. A denied read or exhausted budget ends source
+execution immediately and reports the earlier cleanup write status in
+parentheses. Both exit 3, as do failed and uncertain terminal outcomes.
+The host release runs once on exit, including on errors. A source can
+choose its own continuation and writes. The host cannot tell whether a
+permitted write genuinely closes a resource, guarantee that all closes
+fit the budget, or undo a previous write.
 
 ## Cancel a live request
 

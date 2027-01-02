@@ -117,8 +117,17 @@ theorem legal (s : m.Cursor) {r : Stop d} {e : Event} {t : Term d}
     (h : m.observe s = some r) (a : Supplies m.port r e t) : Ok ds t m.state := by
   have z := m.responds s h
   cases a with
-  | read => exact z _
-  | write => exact z _
+  | read => exact z (m.port.answer.checked _)
+  | write => exact z (m.port.ack.checked _)
+
+/-- A declined wait consumes the very same callback. Retain the proof
+that this specific successor is checked at the machine state type. -/
+def decline (s : m.Cursor) (r : Stop d) (h : m.observe s = some r) :
+    Option {t : Term d // Ok ds t m.state} :=
+  match r with
+  | .done _ => none
+  | .read f => m.port.answer.cancel.map fun a => ⟨call f a.val,m.responds s h a.property⟩
+  | .write _ f => m.port.ack.cancel.map fun a => ⟨call f a.val,m.responds s h a.property⟩
 
 /-- A reference history mentions only reductions, constructor forms and
 the association of each reply with the corresponding request. -/

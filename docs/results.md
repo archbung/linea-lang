@@ -746,6 +746,18 @@ alone cannot prevent replay by a different host.
 
 ### Which console traces are possible?
 
+For [scoped cancellation](console.md#cancel-with-source-cleanup),
+[decision](../Linea/Console/Protocol.lean) checks both constructors at
+each reply type. [Resumes](../Linea/Console/Progress.lean) covers any
+checked argument of that type. [Program.decline](../Linea/Console/Machine.lean)
+therefore returns the application of the observed callback to a checked
+stop together with a proof that it has the machine state type, when
+a stop is available. The script theorem below covers ordinary events.
+Budget enforcement, masking, release order and the treatment of
+provider errors in the live loop have [host tests](../CliTests.lean)
+and [process tests](../scripts/test_scoped_console.py).
+
+
 For the [console runner](console.md), consider a checked closed start
 and transition in one admitted library with a validated protocol.
 [Program.progress](../Linea/Console/Machine.lean) says every checked

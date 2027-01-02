@@ -8,8 +8,8 @@ data Member (%0 E : %0 Type -> Type) : %0 List {1} (%0 Type -> Type) -> Type 1 w
 data Env (%0 A : Type 1) (%0 B : Type 1) : Type 1 where
   Extend : %w A -> %w B -> Env A B
 
-data End : Type 1 where
-  EndEnv : End
+data EmptyEnv : Type 1 where
+  EndEnv : EmptyEnv
 
 Rows : Type 1
 Rows = List {1} (%0 Type -> Type)
@@ -22,7 +22,7 @@ Clause E X = (%0 B : Type) -> %1 E B -> %1 (%1 B -> X) -> X
 
 -- Each entry can handle many requests. Each operation gets one continuation.
 Handlers : (%0 es : Rows) -> (%0 X : Type) -> Type 1
-Handlers es X = Ur {1} (List.elim {1} {2} (%0 Type -> Type) (\_ -> Type 1) End
+Handlers es X = Ur {1} (List.elim {1} {2} (%0 Type -> Type) (\_ -> Type 1) EmptyEnv
   (\F tail rec -> Env (Clause F X) (Ur {1} rec)) es)
 
 select : (%0 E : %0 Type -> Type) -> (%0 es : Rows) -> %1 Member E es ->

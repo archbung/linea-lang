@@ -1,0 +1,18 @@
+using ConsoleEffects
+
+-- A well-typed finalizer can request input. During cancellation the
+-- driver must stop before issuing that second read.
+close : %1 Unit -> Eff live Cleanup
+close u = Unit.elim {1} (\_ -> Eff live Cleanup)
+  (bind live (Decision Answer) Cleanup read (\d -> pure live Cleanup
+    (Decision.elim Answer (\_ -> Cleanup)
+      (\a -> Answer.elim (\_ -> Cleanup) Clean Rejected (\b -> Clean) a)
+      Rejected d))) u
+
+returned : %1 Answer -> Eff live (Exit Outcome)
+returned a = pure live (Exit Outcome)
+  (Returned (Answer.elim (\_ -> Outcome) Ended ReadFailed (\b -> Success) a) Clean)
+
+start : R
+start = interpret (finally live Outcome Unit Star close
+  (onReply live Answer Outcome read returned))

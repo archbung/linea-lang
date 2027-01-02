@@ -21,6 +21,7 @@ structure Encoder (ds : Library d) (α : Type) where
   ty : Term d
   put : α → Term d
   checked : ∀ a, Ok ds (put a) ty
+  cancel : Option {t : Term d // Ok ds t ty}
 
 def mkEnum {α : Type} [DecidableEq α] (ok : ds.admit = true) (ty : Fin d) (all : List α)
     (complete : ∀ a, a ∈ all) (put : α → Fin d) : Option (Codec ds α) := do
@@ -62,10 +63,21 @@ def mkAnswer (ok : ds.admit = true) (c : Codec ds UInt8) (ty eof err got : Fin d
             have x := c.checked b
             have t := (ready ok).apply (b := (slot ty).weaken) g.checks.typed x.checks.typed (.refl _)
             rw [Term.instantiate_weaken] at t
-            exact ⟨ok,trivial,t,useApp g.checks.usage x.checks.usage⟩⟩
+            exact ⟨ok,trivial,t,useApp g.checks.usage x.checks.usage⟩,none⟩
   none
 
 def applied (i : Fin d) (s : Term d) := Term.app .zero (slot i) s
+
+/-- Check both cases at this particular reply type. -/
+def decision {α : Type} (enc : Encoder ds α) (owner yes no : Fin d) :
+    Option (Encoder ds α) := do
+  guard (matchesTable ds owner [(yes,[.zero,.one]),(no,[.zero])])
+  let ty := applied owner enc.ty
+  let f := applied yes enc.ty
+  let stop := applied no enc.ty
+  let .isTrue hf := Checker.check ds .empty f (arrow enc.ty ty) Budget.empty | none
+  let .isTrue hs := Checker.check ds .empty stop ty Budget.empty | none
+  return ⟨ty,fun a => call f (enc.put a),fun a => applyOk hf (enc.checked a),some ⟨stop,hs⟩⟩
 
 def resultBody (i : Fin d) : Term (d+1) :=
   .app .zero (slot i).weaken (.var 0)
@@ -81,7 +93,7 @@ structure Protocol (ds : Library d) where
   admitted : ds.admit = true
   byte : Codec ds UInt8
   answer : Encoder ds Answer
-  ack : Codec ds Ack
+  ack : Encoder ds Ack
   outcome : Codec ds Outcome
   family : Fin d
   stop : Fin d

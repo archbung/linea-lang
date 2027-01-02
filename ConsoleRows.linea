@@ -1,0 +1,46 @@
+data Step {v : Level} (%0 S : Type v) : Type v where
+  Done : %1 Outcome -> Step {v} S
+  Read : %1 (%1 Decision Answer -> S) -> Step {v} S
+  Write : %1 Byte -> %1 (%1 Decision Ack -> S) -> Step {v} S
+
+codata R : Type where
+  observe : %1 R -> Step R
+
+data Device : %0 Type -> Type where
+  Input : Device (Decision Answer)
+  Output : %1 Byte -> Device (Decision Ack)
+
+live : Rows
+live = List.Cons {1} Device empty
+
+read : Eff live (Decision Answer)
+read = perform Device live (Decision Answer) (Here empty) Input
+
+write : %1 Byte -> Eff live (Decision Ack)
+write b = perform Device live (Decision Ack) (Here empty) (Output b)
+
+requestIO : Clause Device R
+requestIO B op = Device.elim (\D _ -> %1 (%1 D -> R) -> R)
+  (\k -> R.roll (Step.Read k))
+  (\b k -> R.roll (Step.Write b k)) B op
+
+withStatus : %1 Outcome -> %1 Cleanup -> Outcome
+withStatus o = Outcome.elim (\_ -> %1 Cleanup -> Outcome)
+  (\x -> Cleanup.elim (\_ -> Outcome) Success WriteFailed Uncertain x)
+  (\x -> Cleanup.elim (\_ -> Outcome) Ended WriteFailed Uncertain x)
+  (\x -> Cleanup.elim (\_ -> Outcome) ReadFailed WriteFailed Uncertain x)
+  (\x -> Cleanup.elim (\_ -> Outcome) WriteFailed WriteFailed Uncertain x)
+  (\x -> Cleanup.elim (\_ -> Outcome) Uncertain Uncertain Uncertain x)
+  o
+
+finishIO : %1 Exit Outcome -> Outcome
+finishIO result = Exit.elim Outcome (\_ -> Outcome)
+  (\o status -> withStatus o status)
+  (\status -> withStatus Success status) result
+
+interpret : %1 Eff live (Exit Outcome) -> R
+interpret m = m R (push Device empty R requestIO (Ur.MkUr {1} EndEnv))
+  (\result -> R.roll (Step.Done (finishIO result)))
+
+advance : %1 R -> Step R
+advance r = R.observe r
