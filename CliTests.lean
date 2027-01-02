@@ -378,6 +378,8 @@ private def effectTests : IO Unit := do
   unless (← rows.wait) = 0 do throw (IO.userError "handler examples failed")
   let ordered ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_rows.py"] }
   unless (← ordered.wait) = 0 do throw (IO.userError "ordered effect tests failed")
+  let control ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_control.py"] }
+  unless (← control.wait) = 0 do throw (IO.userError "delimited control tests failed")
   -- The six-request equations need more reduction steps than the CLI allows.
   -- Use the same loader and quantified prelude, changing only the test budget.
   let mut input := ByteArray.empty

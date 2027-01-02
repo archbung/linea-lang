@@ -21,6 +21,7 @@ Start at the [installation steps](getting-started.md) if you need the tools.
 | [Surface syntax](surface.md) | Look up binders, [hidden arguments](surface.md#hidden-arguments), declarations, [experimental cases](surface.md#experimental-constructor-notation) and [diagnostics](surface.md#read-a-diagnostic). |
 | [Static modules](modules.md) | Check clients against a signature, supply a provider and [share data across files](modules.md#declare-data-across-files). |
 | [Standard library](standard-library.md) | Try [addition](standard-library.md#fold-a-natural-number), [choice](standard-library.md#prove-two-linear-programs-equal), [mirror](standard-library.md#return-a-mirrored-tree-with-a-proof) and [sorting](standard-library.md#sort-records-without-losing-ties). |
+| [Delimited continuations](control.md) | Repeat a caller's suffix and keep a linear owner outside the boundary. |
 | [Ordered effects](rows.md) | Pass first-class handlers and check request-dependent replies. |
 | [Inline handlers](handlers.md) | Infer rows from a do block and forward requests to an outer handler. |
 | [User-defined effects](effects.md) | Compose linear requests, handle state and choose a logger. |

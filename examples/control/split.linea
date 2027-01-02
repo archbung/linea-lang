@@ -1,0 +1,29 @@
+Bits : Type
+Bits = Pair Bit Bit
+
+split : Frame Bit Bit Bits
+split = shift0 Bit Bit Bits (\k -> Pair.Mk (k On) (k Off))
+
+invert : %1 Bit -> Bit
+invert b = Bit.elim (\_ -> Bit) On Off b
+
+-- Only the caller knows what to do with the reply.
+bothWays : (%1 Bit -> Bit) -> Bits
+bothWays f = reset0 Bit Bit Bits
+  (thenF Bit Bit Bit Bit Bits split (\a -> yieldF Bit Bit (f a))) (\b -> b)
+
+bothWaysLaw : (%0 f : %1 Bit -> Bit) ->
+  Id Bits (bothWays f) (Pair.Mk (f On) (f Off))
+bothWaysLaw f = Refl
+
+outside : %1 Bit -> Pair Bits Bit
+outside owner = Pair.Mk (bothWays invert) owner
+
+inside : %1 Bit -> Bits
+inside owner = resetOnce Bit Bits Bits
+  (thenOnce Bit Bit Bits Bits Bits (shiftOnce Bit Bits Bits (\k -> k On))
+    (\b -> yieldOnce Bit Bits (invert b))) (\b -> Pair.Mk b owner)
+
+#run bothWays invert
+#run outside On
+#run inside Off
