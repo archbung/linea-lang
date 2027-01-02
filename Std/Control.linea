@@ -1,0 +1,26 @@
+module Std.Control where
+  import Prelude.Equality as Eq
+  import Prelude.Foundation as Base
+
+  -- Finite, observable cleanup. No external capability is created here.
+  data Ticket : Type where
+    Open : %1 Base.Bit -> Ticket
+
+  data Report (%0 A : Type) : Type where
+    Returned : %1 A -> Report A
+    Cancelled : Report A
+    Closed : %1 Base.Bit -> %1 Report A -> Report A
+    Attempted : %1 Base.Bit -> %1 Report A -> Report A
+    Branch : %1 Report A -> %1 Report A -> Report A
+
+  data Decision (%0 A : Type) : Type where
+    Stop : Decision A
+    Reply : %1 A -> Decision A
+
+  release : (%0 A : Type) -> %1 Ticket -> %1 Report A -> Report A
+  release A f = Ticket.elim (\_ -> %1 Report A -> Report A) (\b r -> Closed {A = A} b r) f
+
+  -- Release consumes the ticket, preserving an arbitrary remaining trace.
+  releaseLaw : (%0 A : Type) -> (%0 b : Base.Bit) -> (%0 rest : Report A) ->
+    Eq.Id {0} (Report A) (release A (Open b) rest) (Closed {A = A} b rest)
+  releaseLaw A b rest = Eq.Id.Refl {0}

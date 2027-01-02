@@ -1,0 +1,25 @@
+module Std.FetchHandler where
+  import Std.Requests as Ops
+  import Std.Segments
+  import Std.Resumptions
+  import Prelude.Foundation as Base
+  import Prelude.Nat as Num
+  import Prelude.Pair as Pairs
+  import Prelude.Reusable as Reuse
+  import Prelude.Vector as Vectors
+
+  Block : (%0 n : Num.Nat) -> Type
+  Block n = Vectors.Vec Base.Bit n
+
+  -- Consume the length once to obtain a reusable vector builder.
+  builder : (%1 n : Num.Nat) -> Reuse.Ur (Base.Bit -> Block n)
+  builder n = Num.Nat.elim (\i -> Reuse.Ur (Base.Bit -> Block i)) (Reuse.Ur.MkUr (\_ -> Vectors.Vec.Nil))
+    (\i prev -> Reuse.Ur.elim (Base.Bit -> Block i) (\_ -> Reuse.Ur (Base.Bit -> Block (Num.Succ i)))
+      (\build -> Reuse.Ur.MkUr (\b -> Vectors.Vec.Cons i b (build b))) prev) n
+
+  serve : Base.Bit -> Base.Bit -> Resumptions.Responder Ops.Fetch
+  serve x y A X Y op = Ops.Fetch.elim (\D _ -> %1 Segments.Segment D X Y -> Y)
+    (\n -> Reuse.Ur.elim (Base.Bit -> Block n) (\_ -> %1 Segments.Segment (Block n) X Y -> Y)
+      (\build -> Segments.Segment.elim (Block n) X (\Z _ -> Z)
+        (\k -> k (build x)) (\k -> Pairs.Pair.Mk (k (build x)) (k (build y))) Y)
+      (builder n)) A op

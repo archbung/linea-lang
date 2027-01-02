@@ -1,0 +1,50 @@
+module Std.Resumptions where
+  import Std.Segments
+  import Std.Delimited
+  import Prelude.Equality as Eq
+  import Prelude.Pair as Pairs
+
+  -- A single installation can serve many different reply and answer types.
+  Responder : (%0 E : %0 Type -> Type) -> Type 1
+  Responder E = (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+    %1 E A -> %1 Segments.Segment A X Y -> Y
+
+  -- Inspect the entry before passing either linear argument to a handler.
+  deliver : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+    %1 Segments.Entry (Responder E) -> %1 E A -> %1 Segments.Segment A X Y -> Segments.Delivery E A X Y
+  deliver E A X Y = Segments.Entry.elim {0} (Responder E)
+    (\_ -> %1 E A -> %1 Segments.Segment A X Y -> Segments.Delivery E A X Y)
+    (\op k -> Segments.Waiting op k)
+    (\h op k -> Segments.Answered (h A X Y op k))
+
+  -- A new route can take a pending request, never an already returned answer.
+  forwardTo : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+    Segments.Entry (Responder E) -> %1 Segments.Delivery E A X Y -> Segments.Delivery E A X Y
+  forwardTo E A X Y slot = Segments.Delivery.elim E A X Y (\_ -> Segments.Delivery E A X Y)
+    (deliver E A X Y slot) (\answer -> Segments.Answered answer)
+
+  sendOnce : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) ->
+    Segments.Entry (Responder E) -> %1 E A -> Delimited.Once A X (Segments.Delivery E A X X)
+  sendOnce E A X slot op = Delimited.shiftOnce A X (Segments.Delivery E A X X)
+    (\k -> deliver E A X X slot op (Segments.Single k))
+
+  sendBoth : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) ->
+    Segments.Entry (Responder E) -> %1 E A -> Delimited.Frame A X (Segments.Delivery E A X (Pairs.Pair X X))
+  sendBoth E A X slot op = Delimited.shift0 A X (Segments.Delivery E A X (Pairs.Pair X X))
+    (\k -> deliver E A X (Pairs.Pair X X) slot op (Segments.Double k))
+
+  missLaw : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+    (%0 op : E A) -> (%0 k : Segments.Segment A X Y) ->
+    Eq.Id (Segments.Delivery E A X Y) (deliver E A X Y Segments.Missing op k) (Segments.Waiting op k)
+  missLaw E A X Y op k = Eq.Refl
+
+  handoffLaw : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+    (%0 h : Responder E) -> (%0 op : E A) -> (%0 k : Segments.Segment A X Y) ->
+    Eq.Id (Segments.Delivery E A X Y) (forwardTo E A X Y (Segments.Found h) (Segments.Waiting op k))
+      (Segments.Answered (h A X Y op k))
+  handoffLaw E A X Y h op k = Eq.Refl
+
+  answeredLaw : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+    (%0 slot : Segments.Entry (Responder E)) -> (%0 y : Y) ->
+    Eq.Id (Segments.Delivery E A X Y) (forwardTo E A X Y slot (Segments.Answered y)) (Segments.Answered y)
+  answeredLaw E A X Y slot y = Eq.Refl

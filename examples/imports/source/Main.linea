@@ -1,0 +1,48 @@
+module Main where
+  import Std.Rows as R
+  import Std.Coinduction as Co
+  import Std.Scoped as Scope
+  import Prelude.Foundation as F
+  import Prelude.Pair as P
+  import Prelude.List as L
+
+  effect Ask where
+    submit : %1 F.Bit -> Scope.Decision F.Bit
+
+  queue : R.Rows
+  queue = L.Cons {1} Ask R.empty
+
+  resume : R.Handler Ask
+  resume = handler Ask where
+    submit b k -> k (Scope.Resume b)
+
+  cancel : R.Handler Ask
+  cancel = handler Ask where
+    submit b k -> k (F.Bit.elim (\_ -> Scope.Decision F.Bit) Scope.Cancel Scope.Cancel b)
+
+  stop : %1 F.Bit -> F.Unit
+  stop b = F.Bit.elim (\_ -> F.Unit) F.Star F.Star b
+
+  next : %1 F.Bit -> P.Pair F.Bit F.Bit
+  next b = F.Bit.elim (\_ -> P.Pair F.Bit F.Bit) (P.Mk F.Off F.On) (P.Mk F.On F.Off) b
+
+  source : Co.Source F.Bit
+  source = Co.Source.intro F.Bit F.Bit next stop F.On
+
+  close : %1 Co.Source F.Bit -> %1 Scope.Decision F.Bit -> F.Bit
+  close s d = F.Unit.elim (\_ -> F.Bit)
+    (Scope.Decision.elim F.Bit (\_ -> F.Bit) (\b -> b) F.Off d) (Co.Source.close F.Bit s)
+
+  requestOne : %1 F.Bit -> R.Eff queue (Scope.Decision F.Bit)
+  requestOne b = do
+    answer : Scope.Decision F.Bit <- request Ask (R.Here R.empty) (submit b)
+    pure answer
+
+  use : R.Handler Ask -> %1 Co.Source F.Bit -> F.Bit
+  use h s = P.Pair.elim F.Bit (Co.Source F.Bit) (\_ -> F.Bit)
+    (\b rest -> R.finish F.Bit (R.install Ask R.empty F.Bit h
+      (R.bind queue (Scope.Decision F.Bit) F.Bit (requestOne b)
+        (\d -> R.pure queue F.Bit (close rest d))))) (Co.Source.next F.Bit s)
+
+  #run use resume source
+  #run use cancel source

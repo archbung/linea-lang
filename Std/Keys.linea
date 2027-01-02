@@ -1,0 +1,9 @@
+module Std.Keys where
+  import Prelude.Nat as Num
+
+  data View : Type where
+    AtZero : View
+    AtSucc : %1 Num.Nat -> View
+
+  data Register (%0 H : Type 1) : Type 1 where
+    Active : %w Num.Nat -> %w H -> Register H

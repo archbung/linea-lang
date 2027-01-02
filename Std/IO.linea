@@ -1,0 +1,71 @@
+module Std.IO where
+  import Std.Plain
+  import Std.Console as Protocol
+  import Std.Effects as Single
+  import Prelude.Equality as Eq
+
+  Reply : Plain.ConsoleOp -> Type
+  Reply op = Plain.ConsoleOp.elimW {1} (\_ -> Type) Protocol.Answer (\_ -> Protocol.Ack) op
+
+  IO : (%0 A : Type) -> Type 1
+  IO A = Single.Eff Plain.ConsoleOp Reply A
+
+  read : IO Protocol.Answer
+  read = Single.perform Plain.ConsoleOp Reply Plain.Input
+
+  write : %1 Protocol.Byte -> IO Protocol.Ack
+  write b = Single.perform Plain.ConsoleOp Reply (Plain.Output b)
+
+  -- Each invocation consumes the operation and exactly one reply continuation.
+  -- R is the carrier. A native resumption must supply roll and observe at R.
+  request : (%0 R : Type) -> (%1 Plain.Step R -> R) -> Single.Clause Plain.ConsoleOp Reply R
+  request R roll op =
+    Plain.ConsoleOp.elim (\o -> %1 (%1 Reply o -> R) -> R)
+      (\k -> roll (Plain.Step.Read k)) (\b k -> roll (Plain.Step.Write b k)) op
+
+  interpretIO : (%0 R : Type) -> (%1 Plain.Step R -> R) -> %1 IO Protocol.Outcome -> R
+  interpretIO R roll m =
+    Single.run Plain.ConsoleOp Reply Protocol.Outcome m R (request R roll) (\o -> roll (Plain.Step.Done o))
+
+  -- The observations below do not assume an inverse or function eta.
+  finishLaw : (%0 R : Type) -> (%0 roll : %1 Plain.Step R -> R) -> (%0 o : Protocol.Outcome) ->
+    Eq.Id {0} R (interpretIO R roll (Single.pure Plain.ConsoleOp Reply Protocol.Outcome o)) (roll (Plain.Step.Done o))
+  finishLaw R roll o = Eq.Id.Refl {0}
+
+  readLaw : (%0 R : Type) -> (%0 roll : %1 Plain.Step R -> R) ->
+    (%0 f : %1 Protocol.Answer -> IO Protocol.Outcome) ->
+    Eq.Id {0} R (interpretIO R roll (Single.bind Plain.ConsoleOp Reply Protocol.Answer Protocol.Outcome read f))
+      (roll (Plain.Step.Read (\a -> interpretIO R roll (f a))))
+  readLaw R roll f = Eq.Id.Refl {0}
+
+  writeLaw : (%0 R : Type) -> (%0 roll : %1 Plain.Step R -> R) ->
+    (%0 b : Protocol.Byte) -> (%0 f : %1 Protocol.Ack -> IO Protocol.Outcome) ->
+    Eq.Id {0} R (interpretIO R roll (Single.bind Plain.ConsoleOp Reply Protocol.Ack Protocol.Outcome (write b) f))
+      (roll (Plain.Step.Write b (\a -> interpretIO R roll (f a))))
+  writeLaw R roll b f = Eq.Id.Refl {0}
+
+  -- The remaining obligation belongs to the native carrier. No unfolding
+  -- in the reverse direction is needed.
+  ObserveRoll : (%0 R : Type) -> (%0 roll : %1 Plain.Step R -> R) ->
+    (%0 observe : %1 R -> Plain.Step R) -> Type
+  ObserveRoll R roll observe = (%0 t : Plain.Step R) -> Eq.Id {0} (Plain.Step R) (observe (roll t)) t
+
+  observeReturn : (%0 R : Type) -> (%0 roll : %1 Plain.Step R -> R) ->
+    (%0 observe : %1 R -> Plain.Step R) -> %1 ObserveRoll R roll observe ->
+    (%0 o : Protocol.Outcome) ->
+    Eq.Id {0} (Plain.Step R) (observe (interpretIO R roll (Single.pure Plain.ConsoleOp Reply Protocol.Outcome o))) (Plain.Step.Done o)
+  observeReturn R roll observe law o = law (Plain.Step.Done o)
+
+  observeRead : (%0 R : Type) -> (%0 roll : %1 Plain.Step R -> R) ->
+    (%0 observe : %1 R -> Plain.Step R) -> %1 ObserveRoll R roll observe ->
+    (%0 f : %1 Protocol.Answer -> IO Protocol.Outcome) ->
+    Eq.Id {0} (Plain.Step R) (observe (interpretIO R roll (Single.bind Plain.ConsoleOp Reply Protocol.Answer Protocol.Outcome read f)))
+      (Plain.Step.Read (\a -> interpretIO R roll (f a)))
+  observeRead R roll observe law f = law (Plain.Step.Read (\a -> interpretIO R roll (f a)))
+
+  observeWrite : (%0 R : Type) -> (%0 roll : %1 Plain.Step R -> R) ->
+    (%0 observe : %1 R -> Plain.Step R) -> %1 ObserveRoll R roll observe ->
+    (%0 b : Protocol.Byte) -> (%0 f : %1 Protocol.Ack -> IO Protocol.Outcome) ->
+    Eq.Id {0} (Plain.Step R) (observe (interpretIO R roll (Single.bind Plain.ConsoleOp Reply Protocol.Ack Protocol.Outcome (write b) f)))
+      (Plain.Step.Write b (\r -> interpretIO R roll (f r)))
+  observeWrite R roll observe law b f = law (Plain.Step.Write b (\r -> interpretIO R roll (f r)))

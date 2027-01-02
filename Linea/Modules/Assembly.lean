@@ -1,5 +1,6 @@
 import Linea.Modules.Link
 import Linea.Modules.Levels
+import Linea.Surface.Effects
 
 /-! Static modules over one jointly admitted declaration table. See `assemble` for the two checks.
 All generated binders and definition names contain '@', outside the lexer. -/
@@ -29,6 +30,8 @@ private structure File where
   defs : List Equation
   runs : List Expr
   levels : Levels.Notes
+  effects : List Effects.Signature
+  items : List Universes.Row
 
 private def validName (t : Token) : Except Error Unit := do
   unless surfaceName t.text && t.binding.isSome && !["import","as"].contains t.text do
@@ -61,7 +64,7 @@ private def parseImport (row : List Token) : Except Error Import := do
   | [_,a] => validName a; return ⟨target,args,a⟩
   | _ => throw (failure .grammar kw.site "expected import NAME [ARG ...] [as NAME]")
 
-private def parseFile (input : Input) (offset : Nat) : Except Error File := do
+private def parseHeader (input : Input) (offset : Nat) : Except Error File := do
   let shift := fun (s : Span) => {s with line := s.line + offset}
   let move := fun (t : Token) => {t with site := shift t.site}
   let (header,rows) ← (ModuleSyntax.rows input.bytes).mapError fun d =>
@@ -94,6 +97,24 @@ private def parseFile (input : Input) (offset : Nat) : Except Error File := do
     | _ => throw (failure .grammar name.site "expected a header ending in 'where'")
   let (imports,body) := items.span fun row => row.head?.any fun x => x.text == "import"
   let imports ← imports.mapM parseImport
+  let (effects,items) ← Effects.moduleFamilies body
+  return ⟨input,offset,name,interface,params.reverse,ascribed,imports,[],[],[],[],{},effects,items⟩
+
+private def parseBody (files : List File) (f : File) : Except Error File := do
+  let name := f.name
+  let interface := f.interface
+  let params := f.params
+  let ascribed := f.ascribed
+  let mut ops := f.effects
+  let mut aliases := []
+  for imp in f.imports do
+    let some owner := files.find? (·.name.text == imp.target.text) | continue
+    if owner.interface || owner.ascribed.isSome || !owner.params.isEmpty then continue
+    if owner.name.text == "Std.Rows" then aliases := imp.alias.text :: aliases
+    for sig in owner.effects do
+      let label := {sig.name with text := imp.alias.text ++ "." ++ sig.name.text}
+      ops := {sig with name := label} :: ops
+  let body ← Effects.moduleEquations f.items ops aliases
   let (body,levels) ← Levels.rows body
   let (blocks,body) := body.span fun row => row.head?.any fun x => x.text == "data" || x.text == "codata"
   if !blocks.isEmpty && (interface || !params.isEmpty) then
@@ -130,7 +151,7 @@ private def parseFile (input : Input) (offset : Nat) : Except Error File := do
     defs.flatMap (fun e => Universes.scopedNames [] e.signature ++ Universes.scopedNames [] e.body) ++
     runs.flatMap (fun e => Universes.scopedNames [] e)
   levels.check names
-  return ⟨input,offset,name,interface,params.reverse,ascribed,imports,decls,fields.reverse,defs.reverse,runs.reverse,levels⟩
+  return {f with decls,fields := fields.reverse,defs := defs.reverse,runs := runs.reverse,levels}
 
 private abbrev Names := List (String × Expr)
 
@@ -539,13 +560,13 @@ private def parseUnits (inputs : List Input) : Except Issue (List File) := do
   let mut todo := []
   let mut seen := []
   for input in inputs do
-    let f ← (parseFile input offset).mapError (located input offset)
+    let f ← (parseHeader input offset).mapError (located input offset)
     if seen.contains f.name.text then
       throw (located input offset (problem f.name s!"duplicate unit '{f.name.text}'"))
     seen := f.name.text :: seen
     todo := f :: todo
     offset := offset + input.bytes.size + 1
-  return todo.reverse
+  todo.reverse.mapM fun f => atUnit f (parseBody todo f)
 
 -- Remove import qualifiers on the public view of a closed library.
 -- Only actual exports can lose a qualifier. The private module check
@@ -692,9 +713,9 @@ def results (s : Source) : List String := Id.run do
 /-- The search graph includes type dependencies. Only the import graph
 determines implementation order in ordered. -/
 def dependencies (input : Input) : Except Issue (Token × List Token × Bool) := do
-  let f ← (parseFile input 0).mapError (located input 0)
+  let f ← (parseHeader input 0).mapError (located input 0)
   return (f.name, f.imports.map (·.target) ++ f.params.map Prod.snd ++ f.ascribed.toList,
-    !f.runs.isEmpty)
+    f.items.any (fun row => row.head?.any (·.text == "#run")))
 
 private def closed (files : List File) (empty : Universes.Prefix) : Except Issue (Bundle × Source) := do
   let bundle ← flatBundle files

@@ -1,0 +1,14 @@
+module Std.Plain where
+  import Std.Console as Protocol
+
+  data Step {v : Level} (%0 S : Type v) : Type v where
+    Done : %1 Protocol.Outcome -> Step {v} S
+    Read : %1 (%1 Protocol.Answer -> S) -> Step {v} S
+    Write : %1 Protocol.Byte -> %1 (%1 Protocol.Ack -> S) -> Step {v} S
+
+  data ConsoleOp : Type where
+    Input : ConsoleOp
+    Output : %1 Protocol.Byte -> ConsoleOp
+
+  codata R : Type where
+    observe : %1 R -> Step R

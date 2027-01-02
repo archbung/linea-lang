@@ -2,6 +2,8 @@
 
 [All guides](README.md) · [Ordered effects](rows.md) · [Inline handlers](handlers.md) · [Checked equations](results.md#which-effect-laws-hold) · [Binary I/O](console.md)
 
+See [ordinary library imports](standard-library.md#import-the-libraries) for a multi-file client.
+
 A program can ask for a bit without knowing where the answer comes
 from. The caller supplies a **handler**, a function that receives
 the request and the rest of the program. Try the same request twice.

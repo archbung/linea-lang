@@ -2,6 +2,8 @@
 
 [Guides](README.md) · [Single-signature Eff](effects.md) · [Layout examples](handlers.md)
 
+See [ordinary library imports](standard-library.md#import-the-libraries) for a multi-file client.
+
 The [ordered library](../Rows.linea) uses the prelude List. It has its
 own Eff definition. Load it separately from Effects.linea. Build with
 `lake build`, then run this from the checkout root.

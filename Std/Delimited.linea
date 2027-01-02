@@ -1,0 +1,58 @@
+module Std.Delimited where
+  import Prelude.Equality as Eq
+
+  -- A gives the reply, I the answer from the caller, O the answer at the boundary.
+  -- Each invocation consumes its own reply. Only Frame can repeat the caller.
+  Frame {u : Level} : (%0 A : Type) -> (%0 I : Type u) -> (%0 O : Type u) -> Type u
+  Frame A I O = (%1 A -> I) -> O
+
+  shift0 {u : Level} : (%0 A : Type) -> (%0 I : Type u) -> (%0 O : Type u) ->
+    %1 ((%1 A -> I) -> O) -> Frame {u} A I O
+  shift0 A I O body k = body k
+
+  reset0 {u : Level} : (%0 A : Type) -> (%0 I : Type u) -> (%0 O : Type u) ->
+    %1 Frame {u} A I O -> (%1 A -> I) -> O
+  reset0 A I O m ret = m ret
+
+  yieldF {u : Level} : (%0 A : Type) -> (%0 I : Type u) -> %1 A -> Frame {u} A I I
+  yieldF A I a k = k a
+
+  -- The answer produced by the suffix must match the answer expected by m.
+  thenF {u : Level} : (%0 A : Type) -> (%0 B : Type) ->
+    (%0 I : Type u) -> (%0 J : Type u) -> (%0 O : Type u) ->
+    %1 Frame {u} A J O -> (%1 A -> Frame {u} B I J) -> Frame {u} B I O
+  thenF A B I J O m f k = m (\a -> f a k)
+
+  Once {u : Level} : (%0 A : Type) -> (%0 I : Type u) -> (%0 O : Type u) -> Type u
+  Once A I O = %1 (%1 A -> I) -> O
+
+  shiftOnce {u : Level} : (%0 A : Type) -> (%0 I : Type u) -> (%0 O : Type u) ->
+    %1 (%1 (%1 A -> I) -> O) -> Once {u} A I O
+  shiftOnce A I O body k = body k
+
+  resetOnce {u : Level} : (%0 A : Type) -> (%0 I : Type u) -> (%0 O : Type u) ->
+    %1 Once {u} A I O -> %1 (%1 A -> I) -> O
+  resetOnce A I O m ret = m ret
+
+  yieldOnce {u : Level} : (%0 A : Type) -> (%0 I : Type u) -> %1 A -> Once {u} A I I
+  yieldOnce A I a k = k a
+
+  thenOnce {u : Level} : (%0 A : Type) -> (%0 B : Type) ->
+    (%0 I : Type u) -> (%0 J : Type u) -> (%0 O : Type u) ->
+    %1 Once {u} A J O -> %1 (%1 A -> Once {u} B I J) -> Once {u} B I O
+  thenOnce A B I J O m f k = m (\a -> f a k)
+
+  -- Observe sequencing at arbitrary answer types, including a changed outer answer.
+  captureLaw : (%0 A : Type) -> (%0 B : Type) -> (%0 I : Type) -> (%0 J : Type) ->
+    (%0 O : Type) -> (%0 body : (%1 A -> J) -> O) ->
+    (%0 f : %1 A -> Frame B I J) -> (%0 ret : %1 B -> I) ->
+    Eq.Id O (reset0 B I O (thenF A B I J O (shift0 A J O body) f) ret)
+      (body (\a -> reset0 B I J (f a) ret))
+  captureLaw A B I J O body f ret = Eq.Refl
+
+  captureOnceLaw : (%0 A : Type) -> (%0 B : Type) -> (%0 I : Type) -> (%0 J : Type) ->
+    (%0 O : Type) -> (%0 body : %1 (%1 A -> J) -> O) ->
+    (%0 f : %1 A -> Once B I J) -> (%0 ret : %1 B -> I) ->
+    Eq.Id O (resetOnce B I O (thenOnce A B I J O (shiftOnce A J O body) f) ret)
+      (body (\a -> resetOnce B I J (f a) ret))
+  captureOnceLaw A B I J O body f ret = Eq.Refl

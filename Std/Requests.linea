@@ -1,0 +1,14 @@
+module Std.Requests where
+  import Prelude.Foundation as Base
+  import Prelude.Nat as Num
+  import Prelude.Vector as Vectors
+
+  data Fetch : %0 Type -> Type where
+    From : (%1 n : Num.Nat) -> Fetch (Vectors.Vec Base.Bit n)
+
+  data State : %0 Type -> Type where
+    Get : State Base.Bit
+    Put : %1 Base.Bit -> State Base.Unit
+
+  data Reader (%0 A : Type) : %0 Type -> Type where
+    Ask : Reader A A

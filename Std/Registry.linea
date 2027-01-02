@@ -1,0 +1,56 @@
+module Std.Registry where
+  import Std.Segments
+  import Std.Resumptions
+  import Std.Keys
+  import Prelude.Foundation as Base
+  import Prelude.Nat as Num
+  import Prelude.Pair as Pairs
+
+  view : %1 Num.Nat -> Keys.View
+  view n = Num.Nat.elim (\_ -> Keys.View) Keys.AtZero
+    (\i v -> Keys.View.elim (\_ -> Keys.View) (Keys.AtSucc Num.Zero) (\p -> Keys.AtSucc (Num.Succ p)) v) n
+
+  ignoreBit : %1 Base.Bit -> Base.Bit
+  ignoreBit b = Base.Bit.elim (\_ -> Base.Bit) Base.Off Base.Off b
+
+  same : Num.Nat -> Num.Nat -> Base.Bit
+  same n m = Num.Nat.elim (\_ -> %1 Num.Nat -> Base.Bit)
+    (\j -> Num.Nat.elim (\_ -> Base.Bit) Base.On (\i b -> ignoreBit b) j)
+    (\i rec j -> Keys.View.elim (\_ -> %1 (%1 Num.Nat -> Base.Bit) -> Base.Bit)
+      (\f -> ignoreBit (f Num.Zero)) (\p f -> f p) (view j) rec) n m
+
+  -- A scoped client can call or replace a responder, but cannot look it up
+  -- once and cache it. Both operations consume the current register.
+  Use : (%0 E : %0 Type -> Type) -> (%0 P : Type) -> (%0 S : Type 1) -> Type 1
+  Use E P S = P -> (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+    %1 Segments.Delivery E A X Y -> %1 S -> Pairs.Pair {0} {1} (Segments.Delivery E A X Y) S
+
+  Replace : (%0 E : %0 Type -> Type) -> (%0 P : Type) -> (%0 S : Type 1) -> Type 2
+  Replace E P S = (%0 R : Type 1) -> Resumptions.Responder E -> %1 S -> %1 (P -> %1 S -> R) -> R
+
+  Bank : (%0 E : %0 Type -> Type) -> Type 1
+  Bank E = Keys.Register (Resumptions.Responder E)
+
+  gate : (%0 E : %0 Type -> Type) -> Base.Bit -> Resumptions.Responder E -> Segments.Entry (Resumptions.Responder E)
+  gate E live h = Base.Bit.elim {1} (\_ -> Segments.Entry (Resumptions.Responder E)) Segments.Missing (Segments.Found h) live
+
+  invoke : (%0 E : %0 Type -> Type) -> Use E Num.Nat (Bank E)
+  invoke E key A X Y job state = Keys.Register.elim {1} (Resumptions.Responder E)
+    (\_ -> %1 Segments.Delivery E A X Y -> Pairs.Pair {0} {1} (Segments.Delivery E A X Y) (Bank E))
+    (\n h packet -> Pairs.Pair.Mk {0} {1}
+      (Resumptions.forwardTo E A X Y (gate E (same key n) h) packet) (Keys.Active n h)) state job
+
+  replace : (%0 E : %0 Type -> Type) -> Replace E Num.Nat (Bank E)
+  replace E R h state = Keys.Register.elim {1} (Resumptions.Responder E)
+    (\_ -> %1 (Num.Nat -> %1 Bank E -> R) -> R)
+    (\n old k -> k (Num.Succ n) (Keys.Active (Num.Succ n) h)) state
+
+  Region : (%0 E : %0 Type -> Type) -> (%0 R : Type) -> Type 2
+  Region E R = (%0 P : Type) -> (%0 S : Type 1) -> Use E P S -> Replace E P S ->
+    P -> %1 S -> Pairs.Pair {0} {1} R S
+
+  withHandler : (%0 E : %0 Type -> Type) -> (%0 R : Type) ->
+    Resumptions.Responder E -> %1 Region E R -> R
+  withHandler E R h client = Pairs.Pair.elim {0} {1} {0} R (Bank E) (\_ -> R)
+    (\result s -> Keys.Register.elim {0} (Resumptions.Responder E) (\_ -> %1 R -> R) (\_ _ r -> r) s result)
+    (client Num.Nat (Bank E) (invoke E) (replace E) Num.Zero (Keys.Active Num.Zero h))
