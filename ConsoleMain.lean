@@ -19,11 +19,24 @@ private def decimal (s : String) : Option Nat := do
 
 def main (args : List String) : IO UInt32 := do
   let usage := "usage: console (check FILE | run FILE | script FILE [EVENT ...] | cancel FILE REQUEST LIMIT)"
+  let (modules,args) := match args with
+    | "--entry" :: root :: rest => (some (root,false),rest)
+    | "--scoped-entry" :: root :: rest => (some (root,true),rest)
+    | _ => (none,args)
   let mode :: path :: rest := args | return ← fail usage
   unless mode == "script" || (mode == "cancel" && rest.length == 2) || (["run","check"].contains mode && rest.isEmpty) do
     return ← fail usage
-  let bytes ← try IO.FS.readBinFile path catch _ => return ← fail s!"cannot read {path}"
-  let loaded ← match load path bytes with
+  let result ← match modules with
+    | some (root,isScoped) => do
+      let inputs ← try Linea.Modules.discover path [root] catch e =>
+        match e with
+        | .userError msg => return ← fail msg
+        | _ => return ← fail s!"cannot resolve {path}"
+      pure (loadModules inputs isScoped)
+    | none => do
+      let bytes ← try IO.FS.readBinFile path catch _ => return ← fail s!"cannot read {path}"
+      pure (load path bytes)
+  let loaded ← match result with
     | .ok p => pure p
     | .error e =>
       let err ← IO.getStderr

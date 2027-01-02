@@ -1,6 +1,7 @@
 import Linea.Console.Load
 import Linea.Surface.Effects
 import Linea.Prelude
+import Linea.Modules.Discovery
 
 /-! Console entry checking and the two providers. Only the controlled
 loop calls the live provider. No standard streams enter the checker. -/
@@ -71,6 +72,19 @@ def load (path : String) (src : ByteArray) : Except Failure Loaded := do
   let file ← (Surface.Universes.checkDecls ds).mapError
     (diagnostic path src offset)
   (entry file.source).mapError fun msg => ⟨1, s!"{path}: {msg}\n".toUTF8⟩
+
+/-- Choose the protocol before loading a module. This function has
+no streams and grants no access to a provider. -/
+def loadModules (inputs : List Modules.Input) (cancellable : Bool) : Except Failure Loaded := do
+  let owner := if cancellable then "Std.ConsoleRows" else "Std.Plain"
+  let fields : List Modules.FamilySelection :=
+    [⟨"Prelude.Foundation","Bit",[]⟩] ++
+    ["Duo","Nibble","Byte","Answer","Ack","Outcome"].map (fun x => ⟨"Std.Console",x,[]⟩) ++
+    [⟨owner,"Step",[0]⟩] ++ (if cancellable then [⟨"Std.Scoped","Decision",[]⟩] else [])
+  let (source,origins) ← (Modules.transition inputs owner fields).mapError fun issue =>
+    render issue.input.path issue.input.bytes issue.error
+  (entry source (if cancellable then some (7,8) else none) origins).mapError fun msg =>
+    ⟨1,(msg ++ "\n").toUTF8⟩
 
 structure Provider where
   read : IO Answer

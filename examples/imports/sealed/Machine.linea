@@ -1,0 +1,12 @@
+module Machine : Driver where
+  import Std.Plain
+  import Std.Console as C
+
+  State : Type
+  State = Plain.R
+
+  start : State
+  start = Plain.R.roll (Plain.Done C.Success)
+
+  advance : %1 State -> Plain.Step State
+  advance s = Plain.R.observe s

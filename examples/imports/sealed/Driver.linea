@@ -1,0 +1,5 @@
+signature Driver where
+  import Std.Plain
+  State : Type
+  start : State
+  advance : %1 State -> Plain.Step State

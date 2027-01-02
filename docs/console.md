@@ -2,6 +2,43 @@
 
 [All guides](README.md) · [What is proved](results.md#which-console-traces-are-possible)
 
+## Run an imported program
+
+Build with `lake build console`. The runner searches the entry directory
+and the supplied source root, here `.`. Use `--entry` for plain replies
+and `--scoped-entry` for cancellable replies.
+
+```sh
+.lake/build/bin/console --entry . check examples/imports/reverse/Main.linea
+.lake/build/bin/console --entry . script examples/imports/reverse/Main.linea read:41 read:42 write:42:ok write:41:ok
+printf AB | .lake/build/bin/console --entry . run examples/imports/reverse/Main.linea
+printf X | .lake/build/bin/console --scoped-entry . cancel examples/imports/console/Main.linea 0 2
+```
+
+Checking is silent. The script reports Success on stderr. The live
+[reverse client](../examples/imports/reverse/Main.linea) writes exactly
+BA. An unknown first write ends the script with Uncertain and consumes
+no second reply. The [cancellable client](../examples/imports/console/Main.linea)
+cancels before reading X and writes BA during cleanup. Expect
+`Cancelled (Success)` on stderr.
+
+Use an unsealed, parameterless Main with no run requests. Define
+`start : S` and `advance : %1 S -> Step S` at concrete levels. Both
+are checked under the same abstract dependencies, closed over the
+same ordered witnesses and rechecked. The [sealed example](../examples/imports/sealed/Main.linea)
+uses two aliases for one state. Substituting a different seal fails
+even if it has the same representation.
+
+The runner selects Bit from Prelude.Foundation and the byte and reply
+families from Std.Console. It checks Step at level zero from Std.Plain
+or Std.ConsoleRows, with Std.Scoped.Decision in the latter case.
+It validates the selected declaration positions, constructor order,
+layouts, types and grades against the admitted table. These are logical
+source identities. Choose roots you trust for live execution. The
+checker does not authenticate file contents or open streams.
+
+## Run a standalone file
+
 From the checkout root, build once and use the executable directly
 to keep build messages out of a pipe.
 
