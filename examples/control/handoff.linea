@@ -1,0 +1,21 @@
+-- Both calls share the same entry. The first continuation owns a Bit.
+sample : Entry (Responder Fetch) -> %1 Bit -> (%1 n : Nat) ->
+  Pair (Delivery Fetch (Block (Succ Zero)) (Pair Bit (Block (Succ Zero))) (Pair Bit (Block (Succ Zero))))
+    (Delivery Fetch (Block n) (Block n) (Pair (Block n) (Block n)))
+sample slot owner n = Pair.Mk
+  (sendOnce Fetch (Block (Succ Zero)) (Pair Bit (Block (Succ Zero))) slot (From (Succ Zero))
+    (\xs -> Pair.Mk owner xs))
+  (sendBoth Fetch (Block n) (Block n) slot (From n) (\xs -> xs))
+
+-- A stop before dispatch leaves the entire request available to another caller.
+pause : (%1 n : Nat) -> %1 Bit ->
+  Delivery Fetch (Block n) (Pair Bit (Block n)) (Pair Bit (Block n))
+pause n owner = Waiting (From n) (Single (\xs -> Pair.Mk owner xs))
+
+resume : (%1 n : Nat) -> %1 Bit ->
+  Delivery Fetch (Block n) (Pair Bit (Block n)) (Pair Bit (Block n))
+resume n owner = forwardTo Fetch (Block n) (Pair Bit (Block n)) (Pair Bit (Block n))
+  (Found (serve On Off)) (pause n owner)
+
+#run sample (Found (serve On Off)) Off (Succ Zero)
+#run resume (Succ (Succ Zero)) Off

@@ -57,3 +57,44 @@ An [ordered clause](../examples/control/ordered.linea) already consumes
 its continuation once. `requestLaw` checks the adapter at an arbitrary
 reply and answer. Run `python3 -I -B scripts/test_control.py` for both
 clients, the equations and the rejected programs.
+
+## Hand a request to a responder
+
+Run two requests with one installed responder.
+
+```sh
+cat examples/rows/signatures.linea Segments.linea Delimited.linea Resumptions.linea \
+  examples/control/fetch.linea examples/control/handoff.linea > .lake/handoff.linea
+.lake/build/bin/surface --prelude .lake/handoff.linea
+```
+
+[Segments.linea](../Segments.linea) records how to resume a request
+for A. The continuation returns X. The caller specifies a result
+shape Y by choosing a constructor.
+
+| Segment | Allowed uses of its function | Y | What the example does |
+| --- | --- | --- | --- |
+| `Single` | Exactly once | X | Return the first vector with its owner |
+| `Double` | Zero or more | `Pair X X` | Pair the two branch results |
+
+[sendOnce and sendBoth](../Resumptions.linea) obtain the continuation
+through `shiftOnce` and `shift0`. A `Responder E` accepts a linear
+operation of family E and one segment for its reply. The type requires
+a pair in the second case. The particular responder chooses how to
+compute that pair. It can be passed to another function as a value.
+
+[serve](../examples/control/fetch.linea) consumes the requested length
+once to build a reusable function. That function fills a vector of the
+right length with its argument. In [sample](../examples/control/handoff.linea)
+the first call returns Off paired with [On]. The second gets [On] and
+[Off]. Its continuation holds no owner. Change only the second reply
+to see which branch depends on it.
+
+If lookup fails, `deliver` returns `Waiting` with both fields intact.
+A caller can also stop before dispatch by constructing `Waiting`.
+`resume` hands that request to another entry with `forwardTo`. Expect
+Off paired with [On, On]. The equations `missLaw`, `handoffLaw` and
+`answeredLaw` check that a miss preserves the inputs, a hit on a pending
+request applies the supplied responder, and forwarding an answer leaves
+it alone. Stopping here transfers an obligation. It does not release
+an external resource or undo an attempted action.

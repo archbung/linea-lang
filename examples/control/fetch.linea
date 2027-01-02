@@ -1,0 +1,15 @@
+Block : (%0 n : Nat) -> Type
+Block n = Vec Bit n
+
+-- Consume the length once to obtain a reusable vector builder.
+builder : (%1 n : Nat) -> Ur (Bit -> Block n)
+builder n = Nat.elim (\i -> Ur (Bit -> Block i)) (Ur.MkUr (\_ -> Vec.Nil))
+  (\i prev -> Ur.elim (Bit -> Block i) (\_ -> Ur (Bit -> Block (Succ i)))
+    (\build -> Ur.MkUr (\b -> Vec.Cons i b (build b))) prev) n
+
+serve : Bit -> Bit -> Responder Fetch
+serve x y A X Y op = Fetch.elim (\D _ -> %1 Segment D X Y -> Y)
+  (\n -> Ur.elim (Bit -> Block n) (\_ -> %1 Segment (Block n) X Y -> Y)
+    (\build -> Segment.elim (Block n) X (\Z _ -> Z)
+      (\k -> k (build x)) (\k -> Pair.Mk (k (build x)) (k (build y))) Y)
+    (builder n)) A op

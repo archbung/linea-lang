@@ -1,0 +1,12 @@
+-- Request and suffix travel together. The result index records the answer shape.
+data Segment (%0 A : Type) (%0 X : Type) : %0 Type -> Type where
+  Single : %1 (%1 A -> X) -> Segment A X X
+  Double : %w (%1 A -> X) -> Segment A X (Pair X X)
+
+data Delivery (%0 E : %0 Type -> Type) (%0 A : Type) (%0 X : Type) (%0 Y : Type) : Type where
+  Waiting : %1 E A -> %1 Segment A X Y -> Delivery E A X Y
+  Answered : %1 Y -> Delivery E A X Y
+
+data Entry (%0 H : Type 1) : Type 1 where
+  Missing : Entry H
+  Found : %w H -> Entry H

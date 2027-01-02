@@ -1,0 +1,44 @@
+-- A single installation can serve many different reply and answer types.
+Responder : (%0 E : %0 Type -> Type) -> Type 1
+Responder E = (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+  %1 E A -> %1 Segment A X Y -> Y
+
+-- Inspect the entry before passing either linear argument to a handler.
+deliver : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+  %1 Entry (Responder E) -> %1 E A -> %1 Segment A X Y -> Delivery E A X Y
+deliver E A X Y = Entry.elim {0} (Responder E)
+  (\_ -> %1 E A -> %1 Segment A X Y -> Delivery E A X Y)
+  (\op k -> Waiting op k)
+  (\h op k -> Answered (h A X Y op k))
+
+-- A new route can take a pending request, never an already returned answer.
+forwardTo : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+  Entry (Responder E) -> %1 Delivery E A X Y -> Delivery E A X Y
+forwardTo E A X Y slot = Delivery.elim E A X Y (\_ -> Delivery E A X Y)
+  (deliver E A X Y slot) (\answer -> Answered answer)
+
+sendOnce : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) ->
+  Entry (Responder E) -> %1 E A -> Once A X (Delivery E A X X)
+sendOnce E A X slot op = shiftOnce A X (Delivery E A X X)
+  (\k -> deliver E A X X slot op (Single k))
+
+sendBoth : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) ->
+  Entry (Responder E) -> %1 E A -> Frame A X (Delivery E A X (Pair X X))
+sendBoth E A X slot op = shift0 A X (Delivery E A X (Pair X X))
+  (\k -> deliver E A X (Pair X X) slot op (Double k))
+
+missLaw : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+  (%0 op : E A) -> (%0 k : Segment A X Y) ->
+  Id (Delivery E A X Y) (deliver E A X Y Missing op k) (Waiting op k)
+missLaw E A X Y op k = Refl
+
+handoffLaw : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+  (%0 h : Responder E) -> (%0 op : E A) -> (%0 k : Segment A X Y) ->
+  Id (Delivery E A X Y) (forwardTo E A X Y (Found h) (Waiting op k))
+    (Answered (h A X Y op k))
+handoffLaw E A X Y h op k = Refl
+
+answeredLaw : (%0 E : %0 Type -> Type) -> (%0 A : Type) -> (%0 X : Type) -> (%0 Y : Type) ->
+  (%0 slot : Entry (Responder E)) -> (%0 y : Y) ->
+  Id (Delivery E A X Y) (forwardTo E A X Y slot (Answered y)) (Answered y)
+answeredLaw E A X Y slot y = Refl
