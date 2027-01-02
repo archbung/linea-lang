@@ -54,7 +54,7 @@ def rows (input : List Row) : Except Error (List Row × Notes) := do
   let mut pending := none
   for row in input do
     let t :: tail := row | throw (failure .grammar default "empty module item")
-    let data := t.text == "data"
+    let data := t.text == "data" || t.text == "codata"
     let name :: args := (if data then tail else row) | throw (failure .grammar t.site "missing name")
     let eqn := pending == some name.text && !args.head?.any (·.text == ":")
     let signature := data || (!eqn && args.head?.any (fun x => x.text == ":" || x.text == "{"))
@@ -127,6 +127,9 @@ abbrev Members := List (String × String × String)
 
 def members (d : DataDecl) : Members :=
   let owner := d.name.text
+  if d.codata then
+    (["roll","intro"] ++ d.ctors.map (·.1.text)).map (fun m => (owner ++ "." ++ m, owner, m))
+  else
   let modes := ["elim","elimW","elim0"].map (fun m => (owner ++ "." ++ m, owner, m))
   modes ++ d.ctors.flatMap (fun (x,_) =>
     [(x.text,owner,x.text),(owner ++ "." ++ x.text,owner,x.text)])
@@ -173,6 +176,7 @@ def declare (notes : Notes) (ops : Members) (id : Nat) (name : Token) (body : It
     let (e,[]) ← walk fill x body (rows.drop header.length)
       | throw (failure .scope x.site "extra module reference")
     return e
-  return {id,name,vars,kind,rows := header ++ refs.reverse, template := some template}
+  let codata := match body with | .inl d => d.codata | _ => false
+  return {id,name,vars,kind,codata,rows := header ++ refs.reverse, template := some template}
 
 end Linea.Modules.Levels

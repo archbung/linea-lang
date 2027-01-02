@@ -1,0 +1,11 @@
+module Main where
+  import Prelude.Nat as N
+  import Compiler.Parser as P
+  import Compiler.Token as T
+  import Compiler.Token as Again
+
+  id : %1 T.Token -> Again.Token
+  id x = x
+
+  #run P.measure (P.Leaf (id (T.Identifier (N.Succ N.Zero))))
+  #run P.measure (P.Leaf Again.Token.LeftParen)

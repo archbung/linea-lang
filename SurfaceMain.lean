@@ -8,18 +8,27 @@ private def report (issue : Linea.Modules.Issue) : IO UInt32 := do
   stderr.flush
   return match issue.error with | .invalid _ => 1 | .exhausted _ | .levelLimit _ => 2
 
-private def modules (verbose : Bool) (paths : List String) : IO UInt32 := do
+private def modules (verbose : Bool) (paths : List String) (explicit := false)
+    (entry : Option String := none) : IO UInt32 := do
   let mut inputs := []
+  if let some path := entry then
+    try inputs := (← Linea.Modules.discover path paths).reverse
+    catch e =>
+      match e with
+      | .userError msg => IO.eprintln msg
+      | _ => IO.eprintln s!"cannot resolve {path}"
+      return 1
+  let paths := if entry.isSome then [] else paths
   for path in paths do
     let bytes ← try IO.FS.readBinFile path catch _ =>
       IO.eprintln s!"cannot read {path}"
       return 2
     inputs := Linea.Modules.Input.mk path bytes :: inputs
-  match Linea.Modules.link inputs.reverse with
+  match (if explicit then Linea.Modules.explicit else Linea.Modules.link) inputs.reverse with
   | .ok (result,trace) =>
     if verbose then
       for line in trace do IO.println line
-    for value in result.results do IO.println value
+    for value in Linea.Modules.results result do IO.println value
     return 0
   | .error issue => report issue
 
@@ -33,6 +42,15 @@ private def prelude : IO UInt32 := do
 
 def main (args : List String) : IO UInt32 := do
   if let ["--check-prelude"] := args then return ← prelude
+  if let "--explicit" :: paths := args then
+    unless paths.isEmpty do return ← modules false paths true
+    IO.eprintln "usage: surface --explicit FILE ..."
+    return 2
+  if let "--entry" :: paths := args then
+    let path :: roots := paths | do
+      IO.eprintln "usage: surface --entry FILE [ROOT ...]"
+      return 2
+    return ← modules false roots true (some path)
   if let "--modules" :: paths := args then
     let verbose := decide (paths.head? = some "--trace")
     let paths := if verbose then paths.drop 1 else paths

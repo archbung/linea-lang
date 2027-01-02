@@ -1,0 +1,5 @@
+module Reader (S : Store) where
+  import Prelude.Foundation as F
+  import Prelude.Nat as N
+  read : (%0 n : N.Nat) -> %1 F.Bit -> S.Key n
+  read n r = S.get n r

@@ -6,6 +6,47 @@ A reader produces a key. A writer consumes it. We want both to agree on
 the key's origin and index while leaving its representation up to the
 program that connects them.
 
+## Start with an entry file
+
+Run from the repository root after `lake build`.
+
+```sh
+lake exe surface --entry examples/imports/box/Main.linea .
+lake exe surface --entry examples/imports/tokens/Main.linea .
+lake exe surface --entry examples/imports/store/Main.linea .
+lake exe surface --explicit Prelude/*.linea
+```
+
+The [box client](../examples/imports/box/Main.linea) imports one codata
+family twice. It constructs with `X.Box.roll` and `X.Box.intro` and
+observes with `Y.Box.get`. Expect `On` and `Off`. The [token client](../examples/imports/tokens/Main.linea)
+prints `Succ Zero` and `Zero`. The [store](../examples/imports/store/Main.linea)
+prints `On`, `Off`, `On`, `Off`. The last command checks every supplied
+unit silently. Both modes start empty. Removing a direct import makes
+its alias unavailable even when another file imports the same unit.
+
+Use `--entry FILE [ROOT ...]` to search the entry directory and any
+additional roots. Here `.` supplies the ordinary library sources.
+A dependency named `Compiler.Token` lives in `Compiler/Token.linea`.
+Use exact spelling and matching headers. The search rejects redirected
+paths and competing files across roots. It follows imports, parameter
+signatures and result signatures once per unit. An import cycle fails.
+A signature may refer back to a module using its implementation.
+Unreachable siblings are ignored. Only the selected entry may run.
+
+Use `--explicit FILE ...` for a whole collection, including unused units.
+The same rules apply to user libraries and shipped files. Headers supply
+the names, so the files may have arbitrary paths. A family belongs in
+a parameterless module. A seal keeps generated constructors, eliminators,
+observations, roll and intro private. The level tuple identifies a family
+instance independently of the motive or seed level.
+
+The driver prints public `Prelude.Foundation.Bit` and `Prelude.Nat.Nat`
+with their standard constructors. It rejects opaque results and unrelated
+families with the same short names. Case branches keep short labels
+in declaration order. The pilot recognizes the imported foundation Bit
+and Decision in `Std.Scoped` or `Std.Control`. These conventions supply no imports.
+
 ## Check the clients first
 
 Run these commands at the repository root.
@@ -178,13 +219,12 @@ exercise this boundary.
 
 ## How names and applications work
 
-- Supply all files explicitly, in any order. Names come from headers.
+- In file-list modes supply all files explicitly, in any order. Names come from headers.
   A missing module, duplicate unit or import cycle is an error. The
   checker checks all supplied files, including unused ones.
 - Write imports before definitions. `import Bits` binds `Bits`.
   `import Bits as X` binds only `X`. Use qualified member names.
-  Choose aliases, module parameters and members distinct from prelude
-  names. Reserve `as` and `import` in headers and imports. References
+  In `--modules`, choose names distinct from prelude names. Reserve `as` and `import` in headers and imports. References
   to parameters use the same qualified syntax.
 - A header can take several parameters, each with a named signature.
   Supply earlier sealed imports in order, one per parameter. The

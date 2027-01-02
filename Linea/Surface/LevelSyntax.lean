@@ -275,6 +275,11 @@ private def bareRow (row : List (Part p)) : Row :=
     | .ref t _ suffix _ => t :: suffix
 
 private def bareFamily (d : Decl) (head : Row) (rest : List Row) : Except Error DataDecl :=
+  if let some build := d.template then do
+    let .inl family ← build d.name (head :: rest)
+      | throw (failure .scope d.name.site "expected a family template")
+    return family
+  else
   let header := ⟨if d.codata then "codata" else "data",d.name.site⟩ :: d.name :: head
   (UniverseSyntax.family header rest).mapError Error.invalid
 
@@ -329,6 +334,10 @@ private def resolveBare (byId : Array Decl) (d : Decl) (rows : List (List (Part 
   return (rows,deps)
 
 private def rootsAt (ds : List Decl) (d : Decl) (levels : List (Level p)) : List (Request p) :=
+  -- Resolved module templates carry every free family occurrence,
+  -- including constructors. Standalone short names still need the
+  -- earlier monomorphic families to resolve ambiguous constructors.
+  if d.template.isSome && !d.prelude then [⟨d.id,levels⟩] else
   ⟨d.id,levels⟩ :: (ds.filterMap fun x =>
     if x.id < d.id && x.kind == .family && x.vars.isEmpty && !x.prelude then some ⟨x.id,[]⟩ else none)
 
@@ -344,8 +353,12 @@ def codataRoots (ds : List Decl) (d : Decl) : List (Request (d.vars.length + 1))
 private def carrierSlots (ds : List Decl) (d : Decl) : Except Error (List (Nat × Nat)) := do
   if d.kind != .family || d.codata || d.vars.isEmpty then return []
   let vars := List.finRange d.vars.length
-  let header ← readRow (ds.take (d.id+1)) (d.vars.zip (vars.map Level.var)) (d.rows.headD [])
-  let family ← bareFamily d (bareRow header) []
+  -- A resolved module template stores parameter references after its sort row.
+  let rows := if d.template.isSome then d.rows else d.rows.take 1
+  let parts ← rows.mapM (readRow (ds.take (d.id+1)) (d.vars.zip (vars.map Level.var)))
+  let head :: body := parts.map bareRow | throw (failure .grammar d.name.site "missing header")
+  let family ← bareFamily d head body
+  let header := parts.flatten
   return family.params.zipIdx.filterMap fun ((_,ty),i) => do
     let site ← match ty with
       | .sort s | .pi _ _ .zero _ (.sort s) false => some s

@@ -76,8 +76,23 @@ private def caseHead (env : Environment d) (scrut : Expr) (ty : Term (d+n))
   let some (key,args) := Dispatch.view (d := d) (n := n) domain [] | throw bad
   let some f := env.library.families.find? fun f => f.key.level.val == key.val | throw bad
   let family := globalName env.library env.names key
-  unless ["Bit","Decision"].contains family && !f.recursive && f.index.isNone &&
+  -- The module resolver generates these keys only for the selected owners.
+  -- A label is interpreted inside the scrutinee family, never as a free name.
+  let owner := match family with
+    | "@data.Prelude.Foundation.@Bit" => some "@ctor.Prelude.Foundation.@Bit.@"
+    | "@data.Std.Scoped.@Decision" => some "@ctor.Std.Scoped.@Decision.@"
+    | "@data.Std.Control.@Decision" => some "@ctor.Std.Control.@Decision.@"
+    | _ => none
+  unless (owner.isSome || ["Bit","Decision"].contains family) && !f.recursive && f.index.isNone &&
       f.arity == args.length && f.ctors.length == 2 && f.scrut == .one do throw bad
+  if let some prefixKey := owner then
+    let expected := match family with
+      | "@data.Prelude.Foundation.@Bit" => (0,["Off","On"])
+      | "@data.Std.Scoped.@Decision" => (1,["Resume","Cancel"])
+      | _ => (1,["Stop","Reply"])
+    unless f.universeLevel == 0 && f.arity == expected.1 do throw bad
+    for (c,x) in f.ctors.zip expected.2 do
+      unless env.names.lookup (family ++ "." ++ prefixKey ++ x) == some c.key.name do throw bad
   if let some (extra,_) := labels[2]? then throw (failure .grammar extra.site "extra case branch")
   for (c,i) in f.ctors.zipIdx do
     let full := globalName env.library env.names c.key.level
@@ -85,7 +100,8 @@ private def caseHead (env : Environment d) (scrut : Expr) (ty : Term (d+n))
       | [_,short] => String.ofList short
       | _ => full
     let some (label,count) := labels[i]? | throw (failure .grammar scrut.site s!"missing branch for {name}")
-    unless env.names.lookup (family ++ "." ++ label.text) == some c.key.name do
+    let field := (owner.getD "") ++ label.text
+    unless env.names.lookup (family ++ "." ++ field) == some c.key.name do
       throw (failure .grammar label.site s!"expected branch for {name} in declaration order")
     let arity := (Dispatch.fieldGrades c.fields).length
     unless count == arity do
