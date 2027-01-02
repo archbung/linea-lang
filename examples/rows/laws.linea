@@ -1,0 +1,21 @@
+leftUnit : (%0 es : Rows) ->
+  (%0 A : Type) -> (%0 B : Type) -> (%0 a : A) -> (%0 f : %1 A -> Eff es B) ->
+  (%0 X : Type) -> (%0 h : Handlers es X) -> (%0 k : %1 B -> X) ->
+  Id {0} X (runRows es B (bind es A B (pure es A a) f) X h k)
+    (runRows es B (f a) X h k)
+leftUnit es A B a f X h k = Id.Refl {0}
+
+rightUnit : (%0 es : Rows) ->
+  (%0 A : Type) -> (%0 m : Eff es A) ->
+  (%0 X : Type) -> (%0 h : Handlers es X) -> (%0 k : %1 A -> X) ->
+  Id {0} X (runRows es A (bind es A A m (pure es A)) X h k)
+    (runRows es A m X h k)
+rightUnit es A m X h k = Id.Refl {0}
+
+associativity : (%0 es : Rows) ->
+  (%0 A : Type) -> (%0 B : Type) -> (%0 C : Type) ->
+  (%0 m : Eff es A) -> (%0 f : %1 A -> Eff es B) -> (%0 g : %1 B -> Eff es C) ->
+  (%0 X : Type) -> (%0 h : Handlers es X) -> (%0 k : %1 C -> X) ->
+  Id {0} X (runRows es C (bind es B C (bind es A B m f) g) X h k)
+    (runRows es C (bind es A C m (\a -> bind es B C (f a) g)) X h k)
+associativity es A B C m f g X h k = Id.Refl {0}

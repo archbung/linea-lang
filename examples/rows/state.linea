@@ -1,0 +1,39 @@
+device : Rows
+device = List.Cons {1} Fetch empty
+
+full : Rows
+full = List.Cons {1} State device
+
+-- Change the answer type to thread a bit through the continuation.
+update : (%0 X : Type) -> Clause State (Bit -> X)
+update X B op = State.elim (\D _ -> %1 (%1 D -> Bit -> X) -> Bit -> X)
+  (\k b -> k b b)
+  (\v k old -> Bit.elim (\_ -> X) (k Star Off) (k Star On) v) B op
+
+-- Forward any operation through the same state, including indexed replies.
+relay : (%0 E : %0 Type -> Type) -> (%0 X : Type) -> Clause E X -> Clause E (Bit -> X)
+relay E X h B op k b = h B op (\reply -> k reply b)
+
+withState : (%0 A : Type) -> Bit -> %1 Eff full A -> Eff device (Pair Bit A)
+withState A initial m X env done =
+  m (Bit -> X)
+    (push State device (Bit -> X) (update X)
+      (push Fetch empty (Bit -> X)
+        (relay Fetch X (select Fetch device (Here empty) X env)) (Ur.MkUr {1} EndEnv)))
+    (\a b -> done (Pair.Mk b a)) initial
+
+workflow : Eff full (Vec Bit (Succ Zero))
+workflow X env k = perform State full Unit (Here device) (Put On) X env
+  (\u -> Unit.elim (\_ -> X)
+    (perform Fetch full (Vec Bit (Succ Zero)) (There State device (Here empty)) (From (Succ Zero)) X env k) u)
+
+reply : Handler Fetch
+reply X B op = Fetch.elim (\D _ -> %1 (%1 D -> X) -> X)
+  (\n k -> k (Nat.elim (\i -> Vec Bit i) Vec.Nil (\i rec -> Vec.Cons i Off rec) n)) B op
+
+result : Pair Bit (Vec Bit (Succ Zero))
+result = finish (Pair Bit (Vec Bit (Succ Zero)))
+  (install Fetch empty (Pair Bit (Vec Bit (Succ Zero))) reply
+    (withState (Vec Bit (Succ Zero)) Off workflow))
+
+#run result

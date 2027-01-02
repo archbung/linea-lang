@@ -1,6 +1,6 @@
 # Give one program different handlers
 
-[All guides](README.md) · [Inline handlers](handlers.md) · [Checked equations](results.md#which-effect-laws-hold) · [Binary I/O](console.md)
+[All guides](README.md) · [Ordered effects](rows.md) · [Inline handlers](handlers.md) · [Checked equations](results.md#which-effect-laws-hold) · [Binary I/O](console.md)
 
 A program can ask for a bit without knowing where the answer comes
 from. The caller supplies a **handler**, a function that receives

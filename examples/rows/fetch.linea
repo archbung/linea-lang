@@ -1,0 +1,18 @@
+repeatBit : Bit -> (%1 n : Nat) -> Vec Bit n
+repeatBit b n = Nat.elim (\i -> Vec Bit i) Vec.Nil (\i rec -> Vec.Cons i b rec) n
+
+fill : Bit -> Handler Fetch
+fill b X B op = Fetch.elim (\D _ -> %1 (%1 D -> X) -> X)
+  (\n k -> k (repeatBit b n)) B op
+
+fetch : (%0 es : Rows) -> %1 Member Fetch es -> (%1 n : Nat) -> Eff es (Vec Bit n)
+fetch es m n = perform Fetch es (Vec Bit n) m (From n)
+
+example : Handler Fetch -> Vec Bit (Succ Zero)
+example h = finish (Vec Bit (Succ Zero))
+  (install Fetch empty (Vec Bit (Succ Zero)) h
+    (fetch (List.Cons {1} Fetch empty) (Here empty) (Succ Zero)))
+
+
+#run example (fill On)
+#run example (fill Off)

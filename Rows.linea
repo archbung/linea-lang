@@ -1,0 +1,74 @@
+-- Effects are small request families indexed by the type of their reply.
+-- A path is a value. Two paths in the same list can select different handlers.
+data Member (%0 E : %0 Type -> Type) : %0 List {1} (%0 Type -> Type) -> Type 1 where
+  Here : (%0 es : List {1} (%0 Type -> Type)) -> Member E (List.Cons {1} E es)
+  There : (%0 F : %0 Type -> Type) -> (%0 es : List {1} (%0 Type -> Type)) ->
+    %1 Member E es -> Member E (List.Cons {1} F es)
+
+data Env (%0 A : Type 1) (%0 B : Type 1) : Type 1 where
+  Extend : %w A -> %w B -> Env A B
+
+data End : Type 1 where
+  EndEnv : End
+
+Rows : Type 1
+Rows = List {1} (%0 Type -> Type)
+
+empty : Rows
+empty = List.Nil {1}
+
+Clause : (%0 E : %0 Type -> Type) -> (%0 X : Type) -> Type 1
+Clause E X = (%0 B : Type) -> %1 E B -> %1 (%1 B -> X) -> X
+
+-- Each entry can handle many requests. Each operation gets one continuation.
+Handlers : (%0 es : Rows) -> (%0 X : Type) -> Type 1
+Handlers es X = Ur {1} (List.elim {1} {2} (%0 Type -> Type) (\_ -> Type 1) End
+  (\F tail rec -> Env (Clause F X) (Ur {1} rec)) es)
+
+select : (%0 E : %0 Type -> Type) -> (%0 es : Rows) -> %1 Member E es ->
+  (%0 X : Type) -> Handlers es X -> Clause E X
+select E es m = Member.elim {1} E (\s _ -> (%0 X : Type) -> Handlers s X -> Clause E X)
+  (\s X env -> Ur.elim {1} (Env (Clause E X) (Handlers s X)) (\_ -> Clause E X)
+    (\z -> Env.elim (Clause E X) (Handlers s X) (\_ -> Clause E X) (\h t -> h) z) env)
+  (\F s p rec X env -> Ur.elim {1} (Env (Clause F X) (Handlers s X)) (\_ -> Clause E X)
+    (\z -> Env.elim (Clause F X) (Handlers s X) (\_ -> Clause E X) (\h t -> rec X t) z) env) es m
+
+Eff : (%0 es : Rows) -> (%0 A : Type) -> Type 1
+Eff es A = (%0 X : Type) -> Handlers es X -> %1 (%1 A -> X) -> X
+
+perform : (%0 E : %0 Type -> Type) -> (%0 es : Rows) -> (%0 A : Type) ->
+  %1 Member E es -> %1 E A -> Eff es A
+perform E es A m op X env k = select E es m X env A op k
+
+-- Answer at any result type, including one chosen by the caller.
+Handler : (%0 E : %0 Type -> Type) -> Type 1
+Handler E = (%0 X : Type) -> Clause E X
+
+push : (%0 E : %0 Type -> Type) -> (%0 es : Rows) -> (%0 X : Type) ->
+  Clause E X -> Handlers es X -> Handlers (List.Cons {1} E es) X
+push E es X h env = Ur.MkUr {1} (Extend h env)
+
+-- An open handler may delegate to the outer environment.
+handleWith : (%0 E : %0 Type -> Type) -> (%0 es : Rows) -> (%0 A : Type) ->
+  ((%0 X : Type) -> Handlers es X -> Clause E X) ->
+  %1 Eff (List.Cons {1} E es) A -> Eff es A
+handleWith E es A h m X env k = m X (push E es X (h X env) env) k
+
+install : (%0 E : %0 Type -> Type) -> (%0 es : Rows) -> (%0 A : Type) ->
+  Handler E -> %1 Eff (List.Cons {1} E es) A -> Eff es A
+install E es A h m = handleWith E es A (\X _ -> h X) m
+
+finish : (%0 A : Type) -> %1 Eff empty A -> A
+finish A prog = prog A (Ur.MkUr {1} EndEnv) (\x -> x)
+
+pure : (%0 es : Rows) -> (%0 A : Type) -> %1 A -> Eff es A
+pure es A a X env k = k a
+
+bind : (%0 es : Rows) -> (%0 A : Type) -> (%0 B : Type) ->
+  %1 Eff es A -> %1 (%1 A -> Eff es B) -> Eff es B
+bind es A B m f X env k = m X env (\x -> f x X env k)
+
+-- Compare at each answer type with an explicit linear return path.
+runRows : (%0 es : Rows) -> (%0 A : Type) -> %1 Eff es A ->
+  (%0 X : Type) -> Handlers es X -> %1 (%1 A -> X) -> X
+runRows es A m X env k = m X env (\x -> k x)
