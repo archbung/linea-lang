@@ -415,6 +415,8 @@ private def codataTests : IO Unit := do
 
 def main : IO Unit := do
   codataTests
+  let imports ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_imports.py"] }
+  unless (← imports.wait) = 0 do throw (IO.userError "module imports failed")
   let pulls ← IO.Process.spawn { cmd := "python3", args := #["-I","-B","scripts/test_codata.py"] }
   unless (← pulls.wait) = 0 do throw (IO.userError "codata clients failed")
   check #["examples/successor.linea"] 0

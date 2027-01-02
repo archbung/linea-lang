@@ -1,0 +1,15 @@
+module Main where
+  import Prelude.Foundation as F
+  import Boxes as X
+  import Boxes as Y
+
+  move : %1 X.Box -> Y.Box
+  move b = b
+
+  flip : %1 F.Bit -> F.Bit
+  flip b = case b of
+    Off -> F.On
+    On -> F.Off
+
+  #run Y.Box.get (move (X.Box.roll F.On))
+  #run flip (Y.Box.get (move (X.Box.intro F.Bit (\b -> b) F.On)))

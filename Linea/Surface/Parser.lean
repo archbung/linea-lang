@@ -566,7 +566,7 @@ The header determines where the constructor sub-block begins. -/
 def dataBlock (tokens : List Token) : Except Diagnostic DataDecl := do
   let site := start tokens
   let (head,tail) := tokens.span fun t => t.site.line == site.line
-  let (decl, _) ← ((header false).run head).mapError (locate head)
+  let (decl, _) ← ((header (head.head?.any (·.text == "codata"))).run head).mapError (locate head)
   let mut rows := []
   for tok in tail do
     match rows with

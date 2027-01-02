@@ -1,0 +1,5 @@
+module Compiler.Token where
+  import Prelude.Nat as N
+  data Token : Type where
+    Identifier : %1 N.Nat -> Token
+    LeftParen : Token

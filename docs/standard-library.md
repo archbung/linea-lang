@@ -2,6 +2,10 @@
 
 [All guides](README.md)
 
+Use [explicit imports](modules.md#start-with-an-entry-file) to depend on
+individual files without opening the prelude. For example, run
+`lake exe surface --entry examples/imports/box/Main.linea .`.
+
 The prelude supports both [small and large types](universes.md#use-the-library).
 Use it with [the effects library](effects.md) to compose requests
 or [the coinduction library](coinduction.md) to pull a finite prefix

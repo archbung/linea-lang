@@ -1,0 +1,9 @@
+signature Store where
+  import Prelude.Foundation as F
+  import Prelude.Nat as N
+  Key : %0 N.Nat -> Type
+  get : (%0 n : N.Nat) -> %1 F.Bit -> Key n
+  put : (%0 n : N.Nat) -> %1 F.Bit -> %1 Key n -> F.Bit
+
+  index : %1 N.Nat -> N.Nat
+  index n = n

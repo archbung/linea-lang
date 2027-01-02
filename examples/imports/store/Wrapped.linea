@@ -1,0 +1,15 @@
+module Wrapped : Store where
+  import Prelude.Foundation as F
+  import Prelude.Nat as N
+  import Prelude.Pair as P
+  Key : %0 N.Nat -> Type
+  Key _ = P.Pair F.Unit F.Bit
+
+  get : (%0 n : N.Nat) -> %1 F.Bit -> Key n
+  get _ r = P.mkPair F.Unit F.Bit F.Star r
+
+  put : (%0 n : N.Nat) -> %1 F.Bit -> %1 Key n -> F.Bit
+  put _ w k =
+    P.Pair.elim F.Unit F.Bit (\_ -> F.Bit)
+      (\tag b -> F.Unit.elim (\_ -> F.Bit)
+        (F.Bit.elim (\_ -> F.Bit) b (F.Bit.elim (\_ -> F.Bit) F.On F.Off b) w) tag) k

@@ -1,0 +1,5 @@
+module Boxes where
+  import Prelude.Foundation as F
+
+  codata Box : Type where
+    get : %1 Box -> F.Bit

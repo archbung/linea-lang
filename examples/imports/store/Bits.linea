@@ -1,0 +1,14 @@
+module Bits : Store where
+  import Prelude.Foundation as F
+  import Prelude.Nat as N
+  Key : %0 N.Nat -> Type
+  Key _ = F.Bit
+
+  get : (%0 n : N.Nat) -> %1 F.Bit -> Key n
+  get _ r = r
+
+  flip : %1 F.Bit -> F.Bit
+  flip b = F.Bit.elim (\_ -> F.Bit) F.On F.Off b
+
+  put : (%0 n : N.Nat) -> %1 F.Bit -> %1 Key n -> F.Bit
+  put _ w k = F.Bit.elim (\_ -> F.Bit) k (flip k) w

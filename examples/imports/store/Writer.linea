@@ -1,0 +1,5 @@
+module Writer (S : Store) where
+  import Prelude.Foundation as F
+  import Prelude.Nat as N
+  write : (%0 n : N.Nat) -> %1 F.Bit -> %1 S.Key (S.index n) -> F.Bit
+  write n w key = S.put n w key

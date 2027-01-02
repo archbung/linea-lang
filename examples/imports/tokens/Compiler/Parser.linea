@@ -1,0 +1,10 @@
+module Compiler.Parser where
+  import Prelude.Nat as N
+  import Compiler.Token as T
+
+  data Node : Type where
+    Leaf : %1 T.Token -> Node
+
+  measure : %1 Node -> N.Nat
+  measure node = Node.elim (\_ -> N.Nat)
+    (\tok -> T.Token.elim (\_ -> N.Nat) (\n -> n) N.Zero tok) node

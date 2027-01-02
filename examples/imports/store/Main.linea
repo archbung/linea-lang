@@ -1,0 +1,18 @@
+module Main where
+  import Prelude.Foundation as F
+  import Prelude.Nat as N
+  import Bits as X
+  import Bits as Y
+  import Reader X as R
+  import Writer Y as W
+  import Wrapped as Z
+  import Reader Z as R2
+  import Writer Z as W2
+
+  relay : (%0 n : N.Nat) -> %1 F.Bit -> %1 F.Bit -> F.Bit
+  relay n r w = W.write n w (R.read n r)
+
+  #run relay N.Zero F.On F.Off
+  #run relay N.Zero F.On F.On
+  #run W2.write N.Zero F.Off (R2.read N.Zero F.On)
+  #run W2.write N.Zero F.On (R2.read N.Zero F.On)

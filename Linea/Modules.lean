@@ -1,4 +1,5 @@
 import Linea.Library
+import Linea.Modules.Discovery
 
 namespace Linea.Modules
 

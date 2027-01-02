@@ -95,7 +95,7 @@ private def parseFile (input : Input) (offset : Nat) : Except Error File := do
   let (imports,body) := items.span fun row => row.head?.any fun x => x.text == "import"
   let imports ← imports.mapM parseImport
   let (body,levels) ← Levels.rows body
-  let (blocks,body) := body.span fun row => row.head?.any fun x => x.text == "data"
+  let (blocks,body) := body.span fun row => row.head?.any fun x => x.text == "data" || x.text == "codata"
   if !blocks.isEmpty && (interface || !params.isEmpty) then
     throw (problem name "data declarations require a parameterless module")
   let decls ← blocks.mapM fun row => (ModuleSyntax.dataBlock row).mapError Error.invalid
@@ -106,8 +106,6 @@ private def parseFile (input : Input) (offset : Nat) : Except Error File := do
   for _ in body do
     let row :: rows := todo | break
     let x :: more := row | throw (problem name "empty item")
-    if x.text == "codata" && more.head?.any (fun t => identifier t.text) then
-      throw (failure .grammar x.site "codata declarations require a standalone file")
     if x.text == "#run" then
       if interface || !params.isEmpty || ascribed.isSome || name.text != "Main" then
         throw (problem x "only an unsealed, closed Main may run expressions")
@@ -176,6 +174,10 @@ private def members (owner : String) (d : DataDecl) : Names := Id.run do
   let family := d.name.text
   let key := familyKey owner family
   let mut out := [(family,ref key d.name.site)]
+  if d.codata then
+    for m in ["roll","intro"] ++ d.ctors.map (·.1.text) do
+      out := (family ++ "." ++ m,ref (key ++ "." ++ m) d.name.site) :: out
+    return out
   for suffix in [".elim",".elimW",".elim0"] do
     out := (family ++ suffix,ref (key ++ suffix) d.name.site) :: out
   for (x,_) in d.ctors do
@@ -198,7 +200,7 @@ private def renameData (owner : String) (scope : Names) (d : DataDecl) : DataDec
   let index := d.index.map (resolve ctx)
   let body := (d.name.text,ref family d.name.site) :: ctx
   let ctors := d.ctors.map fun (x,ty) =>
-    ({x with text := ctorKey owner d.name.text x.text},resolve body ty)
+    (if d.codata then x else {x with text := ctorKey owner d.name.text x.text},resolve body ty)
   return {d with name := {d.name with text := family}, params := params.reverse, index, ctors}
 
 
@@ -340,8 +342,13 @@ private def definitions (s : Source) (file : File) (ps : Telescope) (scope : Nam
       names := (name,call key e.name.site (vars ps)) :: names
   return (equations.reverse,names)
 
-private def bitEquation (site : Span) (value : Expr) : Equation :=
-  ⟨⟨⟨"_",site⟩,ref "Bit" site,value⟩,0⟩
+-- A closed linear identity needs no imported data or free variables.
+private def acceptance (site : Span) (value : Option Expr := none) : Equation :=
+  let a := ref "@A" site
+  let ty := Expr.pi site (some "@A") .zero (.sort site) (.pi site none .one a a false) false
+  let id := Expr.lam ⟨"@A",site⟩ (some .zero) none
+    (.lam ⟨"@x",site⟩ (some .one) none (ref "@x" site))
+  ⟨⟨⟨"_",site⟩,ty,value.getD id⟩,if value.isSome then 0 else 2⟩
 
 -- A function over the signature checks formation even with no provider.
 -- Applying that same function checks every witness at its dependent type.
@@ -361,17 +368,38 @@ private def specEquations (s : Source) (file : File) : Except Error (List Equati
   let ps := abstractFields inst file.name.site
   let names := (file.fields.map (·.1.text)).zip (vars ps)
   let (defs,_) ← definitions s file ps names seen
-  let e := bitEquation file.name.site (ref "On" file.name.site)
+  let e := acceptance file.name.site
   return close ps {e with name := ⟨checkKey file,file.name.site⟩} :: defs
 
 -- A run can observe public data. Reject an opaque result even if its
 -- witness will turn out to be Bit. Inspect the abstract result type.
-private def observable {d n : Nat} (env : Environment d) (count : Nat)
+-- Check the selected public declarations before granting a result printer.
+-- Neither equal shape elsewhere nor a sealed implementation is sufficient.
+private def printable (files : List File) : List String := Id.run do
+  let mut names := ["Bit","Nat"]
+  for (owner,name) in [("Prelude.Foundation","Bit"),("Prelude.Nat","Nat")] do
+    let some f := files.find? (·.name.text == owner) | continue
+    if f.ascribed.isSome then continue
+    let some d := f.decls.find? (·.name.text == name) | continue
+    if d.codata || !d.params.isEmpty || d.index.isSome || (f.levels.binders.lookup d.name.site).isSome then
+      continue
+    if f.levels.uses.any (fun (site,args) =>
+        site.line == d.sortSite.line && site.column == d.sortSite.column &&
+        args.map Token.text != ["0"]) then continue
+    let ok := match name,d.ctors with
+      | "Bit",[(⟨"Off",_⟩,.name x),(⟨"On",_⟩,.name y)] => x.text == name && y.text == name
+      | "Nat",[(⟨"Zero",_⟩,.name x),(⟨"Succ",_⟩,.pi _ none .one (.name y) (.name z) false)] =>
+        x.text == name && y.text == name && z.text == name
+      | _,_ => false
+    if ok then names := familyKey owner name :: names
+  return names
+
+private def observable (allowed : List String) {d n : Nat} (env : Environment d) (count : Nat)
     (ty : Core.Term (d+n)) : Bool :=
   match count,ty with
-  | k+1,.pi _ _ body => observable (n := n+1) env k body
+  | k+1,.pi _ _ body => observable allowed (n := n+1) env k body
   | 0,.var i => Core.Slot.split (n := n) (fun _ => false)
-      (fun j => ["Bit","Nat"].contains (globalName env.library env.names j)) i
+      (fun j => allowed.contains (globalName env.library env.names j)) i
   | _,_ => false
 
 private structure ModulePlan where
@@ -396,7 +424,7 @@ private def planModule (s : Source) (ctx : Context) (file : File) : Except Error
   unless decide (Link.Layout (ps.map Binder.key)) do
     throw (problem file.name "ambiguous generated module parameter")
   for d in file.decls do
-    for tok in d.name :: d.ctors.map Prod.fst do
+    for tok in d.name :: (if d.codata then [] else d.ctors.map Prod.fst) do
       ensureFresh s [] tok
   let (defs,locals) ← definitions s file ps names []
   let result ← file.ascribed.mapM (signatureOf ctx)
@@ -409,7 +437,7 @@ private def planModule (s : Source) (ctx : Context) (file : File) : Except Error
       let some value := locals.lookup x.text
         | throw (problem file.name s!"missing field '{x.text}' for '{spec.name.text}'")
       pure value
-    checks := checks ++ [close ps (bitEquation file.name.site (call (checkKey spec) file.name.site args))]
+    checks := checks ++ [close ps (acceptance file.name.site (some (call (checkKey spec) file.name.site args)))]
   -- Abstract equations must pass before concrete witnesses can reduce.
   let openRuns := file.runs.map fun e =>
     ps.foldr (fun p t => Expr.lam p.name (some p.grade) (some p.type) t) (resolve locals e)
@@ -447,7 +475,7 @@ private def prepare (done : List File) (f : File) : Except Error (File × List D
   let mut seen := []
   let mut ds := []
   for d in f.decls do
-    for tok in d.name :: d.ctors.map Prod.fst do
+    for tok in d.name :: (if d.codata then [] else d.ctors.map Prod.fst) do
       if seen.contains tok.text || f.imports.any (·.alias.text == tok.text) ||
           f.defs.any (·.name.text == tok.text) then
         throw (problem tok s!"conflicting data name '{tok.text}'")
@@ -635,13 +663,38 @@ private def assemble (prior : Universes.Prefix) (units : List File) (library : B
   let some (f,depth) := entry | return (s,trace)
   for (e,c) in f.runs.zip s.runs do
     let ty ← atUnit f (normal (n := 0) e.site s.env c.type)
-    unless observable (n := 0) s.env depth ty do
+    unless observable (printable files) (n := 0) s.env depth ty do
       throw (located f.input f.offset (failure .typing e.site "module #run expects a public Bit or Nat"))
   return ({s with runs := s.runs.drop f.runs.length},trace)
 
 def linkWith (prior : Universes.Prefix) (inputs : List Input) :
     Except Issue (Source × List String) := do
   assemble prior (← ordered (← parseUnits inputs)) false
+
+/-- Check all supplied files without opening any ambient names. -/
+def explicit (inputs : List Input) : Except Issue (Source × List String) := do
+  let files ← parseUnits inputs
+  let empty ← (Universes.checkedPrefix []).mapError (issueAt files)
+  assemble empty (← ordered files) false
+
+/-- Render only after the abstract observation check. Find constructor slots
+in this allocation, including when an unrelated specialization moved them. -/
+def results (s : Source) : List String := Id.run do
+  let mut names := s.env.names
+  for (owner,family,labels) in [("Prelude.Foundation","Bit",["Off","On"]),
+      ("Prelude.Nat","Nat",["Zero","Succ"])] do
+    for label in labels do
+      let key := familyKey owner family ++ "." ++ ctorKey owner family label
+      if let some slot := s.env.names.lookup key then names := (label,slot) :: names
+  return s.runs.map fun e =>
+    showTerm (globalName s.env.library names) (n := 0) [] (Core.Checker.evaluateTotal e.valid).value
+
+/-- The search graph includes type dependencies. Only the import graph
+determines implementation order in ordered. -/
+def dependencies (input : Input) : Except Issue (Token × List Token × Bool) := do
+  let f ← (parseFile input 0).mapError (located input 0)
+  return (f.name, f.imports.map (·.target) ++ f.params.map Prod.snd ++ f.ascribed.toList,
+    !f.runs.isEmpty)
 
 private def closed (files : List File) (empty : Universes.Prefix) : Except Issue (Bundle × Source) := do
   let bundle ← flatBundle files
